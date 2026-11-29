@@ -1282,7 +1282,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			if mb.pressed:
 				var fam: Dictionary = over_tray.fam
 				tray_step(_fam_key(fam), fam.items, tray_index(fam) + (1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1))
-		elif mb.pressed and tool == "select" and _wheel_value(mb.position, 1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1): pass
+		# 0.7 (Tess 0.6, Mina, Tomás 0.7: each zoomed with the pointer on the part they had just placed and turned 220 Ω into 1 kΩ
+		# without seeing it): the plain wheel always zooms; Shift+wheel steps a part's value. The pad's LB / RB step it while the ring shows.
+		elif mb.pressed and tool == "select" and _wheel_value(mb.position, 1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1, not (mb.shift_pressed or (pad != null and pad.active))): pass
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed: g_dist = clampf(g_dist * 0.9, 0.12, 1.6)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed: g_dist = clampf(g_dist * 1.1, 0.12, 1.6)
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE: _drag = "pan" if mb.pressed else ""
@@ -1513,7 +1515,7 @@ func _set_pick_hl(it: Dictionary) -> void:
 	if not it.is_empty() and str(it.kind) == "part":
 		for p in backend.parts: if str(p.uid) == str(it.id) and p.get("value", null) != null and not bool(p.get("fixed", false)): has_vals = true
 	var what := str(it.get("label", "")) if str(it.get("kind", "")) == "part" else "Wire %s" % wire_name(str(it.get("id", "")))
-	hover_tip = ("%s: %sright-click removes it" % [what, "wheel changes the value, " if has_vals else ""]) if not it.is_empty() else ""
+	hover_tip = ("%s: %sright-click removes it" % [what, "Shift+wheel changes the value, " if has_vals else ""]) if not it.is_empty() else ""
 	changed.emit()
 var hover_tip := ""
 
@@ -2077,7 +2079,7 @@ func _demo(name: String) -> void:
 
 ## 0.5: the wheel over a placed part steps its value through what the box stocks for it (wires stay), so a repair swaps a value
 ## in place. False when the mouse is not over a part with values (the wheel then zooms as before).
-func _wheel_value(mp: Vector2, dir: int) -> bool:
+func _wheel_value(mp: Vector2, dir: int, plain := false) -> bool:
 	if not (mb_wheel_ok()): return false
 	var it := _pick_item(mp)
 	if it.is_empty() or str(it.kind) != "part": return false
@@ -2096,6 +2098,7 @@ func _wheel_value(mp: Vector2, dir: int) -> bool:
 		note = "Knob at %d %%." % int(round((1.0 - a) * 100.0)) if rp.get("ok", false) else str(rp.get("message", ""))
 		changed.emit(); return true
 	if part.is_empty() or part.get("value", null) == null or bool(part.get("fixed", false)): return false
+	if plain: return false   # 0.7: a plain wheel over a valued part zooms (Shift+wheel steps the value); a panel pot above still turns
 	var vals: Array = []
 	for d in drawer():
 		if str(d.get("partId", "")) == str(part.partId) and d.get("value", null) != null and not vals.has(float(d.value)): vals.append(float(d.value))

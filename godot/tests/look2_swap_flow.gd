@@ -17,13 +17,13 @@ func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
 	_run()
 
-func _wheel_at(uid: String, up: bool, rest := true) -> void:
+func _wheel_at(uid: String, up: bool, rest := true, shift := true) -> void:
 	var n: Node3D = wb.parts3d.get(uid, null)
 	var mp: Vector2 = wb.cam.unproject_position(n.global_position + Vector3(0, 0.004, 0))
 	var mv := InputEventMouseMotion.new(); mv.position = wb.get_viewport().get_final_transform() * mp; Input.parse_input_event(mv); await process_frame
 	if rest: await create_timer(0.4).timeout   # 0.6: the value steps once the pointer has rested on the part
 	for down in [true, false]:
-		var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN; e.pressed = down
+		var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN; e.pressed = down; e.shift_pressed = shift
 		e.position = wb.get_viewport().get_final_transform() * mp; Input.parse_input_event(e); await process_frame
 
 func _says(txt: String) -> bool:
@@ -57,6 +57,10 @@ func _repair(t: String, pid: String, target: float) -> void:
 		wb.set_tool("select"); await _frames(2)
 		await _wheel_at(uid, up, false); await _frames(2)
 		ok(float(_part(pid).value) == v0, "3-1: a wheel without a rest on the part leaves its value (%s)" % str(_part(pid).value))
+		# 0.7 (Tomás): a plain wheel, even after a rest on the part, zooms: 220 Ω had turned into 1 kΩ unseen
+		var d0: float = wb.g_dist
+		await _wheel_at(uid, up, true, false); await _frames(2)
+		ok(float(_part(pid).value) == v0 and wb.g_dist != d0, "3-1: a plain wheel resting on the part zooms and leaves its value (%s, dist %.3f -> %.3f)" % [str(_part(pid).value), d0, wb.g_dist])
 		await create_timer(0.5).timeout
 	for i in 40:
 		if absf(float(_part(pid).value) - target) <= target * 0.001: break
