@@ -85,17 +85,18 @@ func audit(tag: String) -> void:
 				cross += 1
 				if cfirst == "": cfirst = "%s and %s %.2f mm apart at %s" % [ws[i][0], ws[j][0], d[0] * 1000.0, str(d[2])]
 	ok(cross == 0, "%s: no wire passes through another%s" % [tag, (" (first: " + cfirst + ")") if cfirst != "" else ""])
-	# 0.7: a lead lies like a lead: no sawtooth (two crests 2 mm over the dip between them, under 25 mm apart) and no hairpin (the
-	# line turning back more than 150 degrees within 10 mm). The ends (6 mm) are left out: a lead bends hard into its terminal
+	# 0.7: a lead lies like a lead: no sawtooth (two crests 2 mm over the dip between them, under 25 mm apart) and no kink (the
+	# line turning more than 60 degrees within 10 mm: a bend tighter than about 10 mm radius). The ends (6 mm) are left out: a lead bends hard into its terminal
 	var ugly := 0; var ufirst := ""
 	for w in ws:
-		var why := _shape(w[1])
+		var why := _shape(w[1], not str(w[0]).begins_with("wire"))   # on-board jumpers are bent square at their pads: sawtooth rule only
 		if why != "":
 			ugly += 1
 			if ufirst == "": ufirst = "%s: %s" % [w[0], why]
+			if OS.get_environment("WIRES_VERBOSE") != "": print("    shape [%s] %s: %s (ends %s %s)" % [tag, w[0], why, str(w[1][0]), str(w[1][w[1].size() - 1])])
 	ok(ugly == 0, "%s: %d wires lie smoothly, %d do not%s" % [tag, ws.size() - ugly, ugly, (" (first: " + ufirst + ")") if ufirst != "" else ""])
 
-func _shape(l: PackedVector3Array) -> String:
+func _shape(l: PackedVector3Array, kinks := true) -> String:
 	var sm := _samples(l)
 	var pts: Array = []; var arc: Array = []
 	var acc := 0.0
@@ -122,14 +123,14 @@ func _shape(l: PackedVector3Array) -> String:
 		if ext[k][0] == -1 and ext[k - 1][0] == 1 and ext[k + 1][0] == 1:
 			var rise := minf(ext[k - 1][1], ext[k + 1][1]) - float(ext[k][1])
 			if rise >= 0.002 and float(ext[k + 1][2]) - float(ext[k - 1][2]) < 0.025: return "sawtooth %.1f mm deep at %s" % [rise * 1000.0, str(ext[k][3])]
-	# hairpins
+	if not kinks: return ""
 	var j := 0
 	for i in pts.size():
 		while j < pts.size() - 1 and float(arc[j]) - float(arc[i]) < 0.010: j += 1
 		if j <= i + 1: continue
 		var m := (i + j) / 2
 		var u: Vector3 = (pts[m] as Vector3) - pts[i]; var v: Vector3 = (pts[j] as Vector3) - pts[m]
-		if u.length() > 1e-4 and v.length() > 1e-4 and rad_to_deg(u.angle_to(v)) > 150.0: return "hairpin at %s" % str(pts[m])
+		if u.length() > 1e-4 and v.length() > 1e-4 and rad_to_deg(u.angle_to(v)) > 60.0: return "kink of %d degrees in 10 mm at %s" % [int(rad_to_deg(u.angle_to(v))), str(pts[m])]
 	return ""
 
 ## closest distance between two polylines away from their ends (6 mm), and whether that closest pair is at a shared end (a joint)
