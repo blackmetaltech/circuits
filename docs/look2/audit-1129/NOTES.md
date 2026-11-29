@@ -78,3 +78,20 @@ Left, in the order I would take it:
    attempts; 21 ms on 5-3). Options: route the cable with a cheaper first pass while the probe is being dragged, then the full one at
    the settle; or reuse the previous waypoints when the probe moved less than 2 cm. Timings above were taken at load average 60-80.
 5. Then the full flow, RAISE=1 (not done: the quick set is not green, so no minimum was raised), and the items 2 to 6 of the earlier list.
+
+### Full flow and tests at 351a3bf (machine at load 8, so these timings are real)
+
+- look2_wires_flow (all 6 chapters + testbeds), 171 s: 459 ok, 69 FAIL of 528 checks (the 282 of pass 1 had fewer rules). Not green, so no
+  minimum was raised and nothing was lowered.
+  - 15 cold-routing budget misses: 5.1 to 11.1 ms per job (worst 6-2 11.1, 4-1 9.6, 6-7 9.9, 6-3 9.2); 5 ms stands.
+  - 39 probe-move budget misses: 2.1 to 20.0 ms (worst 5-3 20.0, 6-1/6-3 17.7, 6-5 16.8, 4-3 15.9, 4-4 15.6, 6-6 15.4); 2 ms was a guess,
+    but a probe move that costs 15-20 ms is a hitch, so it stands as a problem.
+  - 15 shape / penetration / crossing: 4-1 lead 0 bend 7.5 mm (3 states) and ground lead 6.8 mm + f1 0.01 mm; 1-2 ground lead kink 67 deg
+    (drawing); 2-3 meter lead 7.7 mm (moved); 4-4 ground lead 7.2 mm; 5-1 cable 7.2 mm and into the board 0.2 mm (moved); 5-2 cable 7.9 mm;
+    5-5 cable 7.7 mm; ground lead and cable 0.6-1.3 mm apart on 6-1, 6-2, 6-3, 6-6 and 5-4 (wire being drawn vs ground lead 0.93 mm);
+    jumper sawtooth on the wire being drawn 1-5 (7 mm), 2-1, 3-2, 3-4, 6-3 and w14 on 6-7 (the on-board hop router, not touched in this pass).
+  - The testbed devices all pass (no FAIL line for them).
+- make test equivalent (vitest with 2 workers, 144 files): 1115 passed, 4 todo, 0 failed; tsc: no errors. scripts/flows.sh: every other
+  flow PASS (look2_ch1/ch23/ch45/ch6/swap/testbed/tools/pad/frame/async, sfx, save, camera 12/12, boot, stall, drag, ch1-5 engine, n5,
+  layout 8710, save_migrate); only look2_wires_flow FAILED.
+- The jumper (wire being drawn) sawtooth and the ground-lead/cable crossing at 0.6-1.3 mm are the next cheapest fixes after the budgets.
