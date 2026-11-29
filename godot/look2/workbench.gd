@@ -2,7 +2,7 @@ class_name Workbench
 extends Node3D
 ## LOOK2 vertical slice: the tech wizard's workbench in 3D on top of the unchanged engine (EngineBench drives the sidecar exactly as
 ## the old stall did). Jobs: ticket 5-1 Fan Driver. Free bench: the engine's sandbox mode on the same bench.
-## Env: CB_L2=title|job|free (start screen), CB_L2_REF=1 (reference build), CB_L2_NODIODE=1 (reference without the flyback diode),
+## Env: CB_L2=title|job|free (start screen; a job needs CB_L2_TICKET=<id>), CB_L2_REF=1 (reference build), CB_LEADS=1 (probe and meter leads on), CB_L2_NODIODE=1 (reference without the flyback diode),
 ## CB_POWER=1, CB_METER=rx,ry,bx,by, CB_PIN=0|1|2, CB_VIEW=1..4, CB_SCHEM=1, CB_QUALITY=high|medium|low, CB_FRAMETIME=<seconds> (prints FRAMETIME and quits).
 
 signal changed
@@ -521,6 +521,8 @@ func start_job(id := "") -> void:
 	if cs in ["open", "handed"] and case_node: case_node.set_state("open", false)
 	if OS.get_environment("CB_PROBE") != "" and id == TICKET:
 		backend.set_probe("ch1", [16, 8]); backend.set_dial("V"); backend.set_probe("red", [16, 2]); backend.set_probe("black", [22, 2])
+	if OS.get_environment("CB_LEADS") == "1" and board != null:   # shot hook: the scope probe and both meter leads on the board, as tests/look2_wires_flow puts them
+		backend.set_probe("ch1", [board.w - 3, 2]); backend.set_probe("red", [3, 3]); backend.set_probe("black", [board.w - 4, board.h - 4])
 	if OS.get_environment("CB_METER") != "":   # QA/shot hook: CB_METER=rx,ry,bx,by puts the red and black leads on two pads, dial on V
 		var m := OS.get_environment("CB_METER").split(",")
 		if m.size() == 4: backend.set_dial("V"); backend.set_probe("red", [int(m[0]), int(m[1])]); backend.set_probe("black", [int(m[2]), int(m[3])])

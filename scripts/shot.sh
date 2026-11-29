@@ -2,6 +2,8 @@
 # scripts/shot.sh <WxH> <out.png|out.jpg> [VAR=VAL ...]: ONE GPU screenshot of the game through core/qa/gpu-shot.sh, in a throwaway
 # save folder. Guard: the run never sees the player's own save (XDG_DATA_HOME is forced to a scratch folder; the script refuses to run
 # if that folder would be the player's ~/.local/share). A .jpg target is converted from the PNG (quality 88, at most 2000 px wide).
+# A job with its leads: scripts/shot.sh 1920x1080 out.jpg CB_L2=job CB_L2_TICKET=4-1 CB_L2_REF=1 CB_LEADS=1 CB_OPEN=1 CB_VIEW=2 SHOT_AT=9
+#   (CB_L2=job is what opens a job; without it the shot is the title screen; a testbed device: CB_L2=testbed CB_TESTBED=<id>).
 #   SHOT_DATA=<dir> (default build/shot-data, wiped per shot)  plus everything gpu-shot.sh takes (SHOT_AT, GPU_TIMEOUT, ...)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
