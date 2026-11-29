@@ -126,7 +126,9 @@ func _init() -> void:
 	Instruments3D.cyl(self, 0.0565, 0.002, MeshKit.m("rubber"), Vector3(0, 0.001, 0), Vector3.ZERO, 64)
 	# leads (0 red, 1 black) from the back of the frame down to the desk, ends bare
 	var wire_r := 0.0012
-	var starts := [Vector3(0.012, FC - 0.036, -DEPTH * 0.5), Vector3(0.019, FC - 0.036, -DEPTH * 0.5)]
+	# 0.7 (W2): the leads leave the bottom of the frame at its front, towards the board (they run there along a strut), forwards and down;
+	# from the back of the frame they had to turn round within 3 cm over the stand and the base, and the bracket closes the sides
+	var starts := [Vector3(-0.022, FC - HALF + 0.001, DEPTH * 0.5 - 0.004), Vector3(-0.015, FC - HALF + 0.001, DEPTH * 0.5 - 0.004)]
 	var ends_xz := [Vector2(0.099, 0.10), Vector2(0.118, 0.108)]
 	for i in 2:
 		var s: Vector3 = starts[i]; var e: Vector2 = ends_xz[i]
@@ -185,7 +187,7 @@ var _lead_mats: Array = []
 func lead_dir() -> Vector3: return global_transform.basis.z.normalized()
 ## where lead i leaves the back of the frame (world) and its direction (backwards), and its colour
 func lead_start_world(i: int) -> Vector3: return to_global(_starts[clampi(i, 0, 1)])
-func lead_start_dir() -> Vector3: return -global_transform.basis.z.normalized()
+func lead_start_dir() -> Vector3: return (global_transform.basis * Vector3(-0.15, -0.55, 1.0)).normalized()
 func lead_mat(i: int) -> Material: return _lead_mats[clampi(i, 0, 1)]
 func lead_end_world(i: int) -> Vector3:
 	return to_global(_ends[clampi(i, 0, 1)])

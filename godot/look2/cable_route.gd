@@ -18,6 +18,7 @@ const BIG := 1.0             ## a mesh wider than this is the room (walls, floor
 const META_CABLE := "cable"  ## a node (and its subtree) that is a drawn wire: not a solid
 const META_GROUP := "solid_group"   ## a node whose meshes make one solid (an instrument case and what is mounted on it)
 const META_NONE := "nosolid"        ## a subtree that is not in the way (light cones, labels, the room)
+const META_PARTS := "solid_parts"   ## a subtree inside a solid group that is not part of the group's box: each of its meshes is its own solid
 
 ## A box in world axes (a part body, a laid jumper's segment) in the solid format.
 static func world_box(bb: AABB, name: String) -> Array: return [bb, name, Transform3D.IDENTITY, bb]
@@ -93,7 +94,7 @@ static func _path_name(n: Node) -> String:
 
 static func _nested_groups(n: Node, skip: Array, out: Array) -> void:
 	for c in n.get_children():
-		if c.has_meta(META_GROUP): _walk(c, skip, out)
+		if c.has_meta(META_GROUP) or c.has_meta(META_PARTS): _walk(c, skip, out)
 		elif not c.has_meta(META_CABLE): _nested_groups(c, skip, out)
 
 ## Merged world AABB of the visible meshes under `n` (cables, skipped nodes and nested solid groups left out).
@@ -104,7 +105,7 @@ static func merged(n: Node3D, skip: Array = [], local := false) -> AABB:
 	while not stack.is_empty():
 		var c: Node = stack.pop_back()
 		if skip.has(c) or c.has_meta(META_CABLE) or c.has_meta(META_NONE) or c.is_queued_for_deletion(): continue
-		if c != n and c.has_meta(META_GROUP): continue
+		if c != n and (c.has_meta(META_GROUP) or c.has_meta(META_PARTS)): continue
 		if c is Node3D and not (c as Node3D).is_visible_in_tree(): continue
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
 			var bb := (c as MeshInstance3D).global_transform * (c as MeshInstance3D).get_aabb()
@@ -114,243 +115,471 @@ static func merged(n: Node3D, skip: Array = [], local := false) -> AABB:
 		for k in c.get_children(): stack.append(k)
 	return acc
 
-## ------------------------------------------------------------------------------------------------ off-board leads
+## ------------------------------------------------------------------------------------------------ off-board leads (0.7, W2 and W6)
 
-## The centre line of a lead from terminal a (outward direction da) to terminal b (outward db), radius r. slack: rope length over the
-## straight distance between the two stub ends. Returns a dense polyline starting at a and ending at b.
-static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Array, r: float, slack := 1.12, n := 22) -> PackedVector3Array:
+## A lead is a few control points, not a path search. It leaves each terminal straight along the terminal's outward direction (a stub),
+## then runs through a handful of nodes on cubic Bezier spans that share their tangents (no corner anywhere):
+##  - free spans hang with a sag that grows with their length; a long one rests on the mat between two touchdown nodes and bows a little
+##    to one side there (one smooth arc seen from above, never a sawtooth);
+##  - a solid in the way adds one or two waypoints, over its top edge or round its nearer side, whichever is shorter;
+##  - a bend tighter than MIN_R moves the nodes outward (longer stubs, higher waypoints, touchdowns further out); it never subdivides;
+##  - a lead routed earlier (`prior`) is crossed with a short smooth bump over it (or under it, when there is room above the mat).
+## At most MAX_CTRL nodes besides the two terminals. Deterministic: the same ends and solids always give the same line.
+const STUB := 0.014           ## the straight run out of a terminal
+const MIN_R := 0.0095         ## the bend radius the router keeps (the flow checks 8 mm)
+const MAX_CTRL := 6           ## nodes besides the two terminals
+const STEP := 0.006           ## sample spacing while routing (a 6 mm chord of a 9.5 mm bend strays 0.5 mm from it: inside CLEAR)
+const DRAW_STEP := 0.003      ## sample spacing of the drawn lead
+const HANDLE := 0.36          ## Bezier handle length as a share of the span's chord
+static var last_ctrl := 0     ## nodes used by the last route() (stub ends, waypoints, touchdowns)
+static var last_blocked := false
+static var _debug := OS.get_environment("CB_ROUTE_DEBUG") != ""
+static var _t0 := 0
+static var _last_nodes: Array = []
+static var prof := {}   ## microseconds per phase (CB_ROUTE_DEBUG)
+static func _pf(k: String, t: int) -> void: prof[k] = int(prof.get(k, 0)) + Time.get_ticks_usec() - t
+
+## A uniform grid over the bench (XZ cells) of the solids, built once per collected set: a lead's segment tests the few solids in its
+## cells, not every solid on the bench (W6). Each solid is entered grown by GRID_PAD, so queries with a pad up to that need no growing.
+const GRID_CELL := 0.03
+const GRID_PAD := 0.004
+static func grid_of(solids: Array) -> Dictionary:
+	var m := {}
+	for i in solids.size():
+		if (solids[i][0] as AABB).end.y <= FLOOR - 0.0001: continue   # the mat itself (and anything flat under the floor level): the floor
+		var bb := (solids[i][0] as AABB).grow(GRID_PAD)
+		var x0 := floori(bb.position.x / GRID_CELL); var x1 := floori(bb.end.x / GRID_CELL)
+		var z0 := floori(bb.position.z / GRID_CELL); var z1 := floori(bb.end.z / GRID_CELL)
+		for x in range(x0, x1 + 1):
+			for z in range(z0, z1 + 1):
+				var k := Vector2i(x, z)
+				if m.has(k): (m[k] as Array).append(i)   # an Array (by reference): a PackedInt32Array in m[k] would be appended as a copy
+				else: m[k] = [i]
+	return {"m": m, "s": solids}
+
+## the solids whose (grown) boxes may meet `bb`
+static func cands(grid: Dictionary, bb: AABB) -> Array:
+	var m: Dictionary = grid.m; var sols: Array = grid.s
+	var xs: Array = grid.get("x", [])
+	if not xs.is_empty():   # solids kept out of the grid (moving ones): always asked
+		var out0 := _cands_grid(m, sols, bb)
+		for sl in xs: if (sl[0] as AABB).grow(GRID_PAD).intersects(bb): out0.append(sl)
+		return out0
+	return _cands_grid(m, sols, bb)
+
+static func _cands_grid(m: Dictionary, sols: Array, bb: AABB) -> Array:
+	var x0 := floori(bb.position.x / GRID_CELL); var x1 := floori(bb.end.x / GRID_CELL)
+	var z0 := floori(bb.position.z / GRID_CELL); var z1 := floori(bb.end.z / GRID_CELL)
+	if x0 == x1 and z0 == z1:
+		var out: Array = []
+		for i in m.get(Vector2i(x0, z0), []):
+			if (sols[i][0] as AABB).grow(GRID_PAD).intersects(bb): out.append(sols[i])
+		return out
+	var seen := {}
+	var out2: Array = []
+	for x in range(x0, x1 + 1):
+		for z in range(z0, z1 + 1):
+			for i in m.get(Vector2i(x, z), []):
+				if seen.has(i): continue
+				seen[i] = true
+				if (sols[i][0] as AABB).grow(GRID_PAD).intersects(bb): out2.append(sols[i])
+	return out2
+
+static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Array, r: float, slack := 1.1, prior: Array = [], lateral := 0.0, grid: Dictionary = {}) -> PackedVector3Array:
 	var pad := r + CLEAR
+	var rest := FLOOR + pad
+	_t0 = Time.get_ticks_usec()
+	if grid.is_empty(): grid = grid_of(solids)
 	da = da.normalized() if da.length() > 1e-6 else Vector3.UP
 	db = db.normalized() if db.length() > 1e-6 else Vector3.UP
-	# the corridor: only solids near the lead take part
-	var span := a.distance_to(b)
-	var cor := AABB(a, Vector3.ZERO).expand(b).grow(maxf(0.10, span * 0.45))
-	cor.size.y += 0.35
-	var near: Array = []
-	for sl in solids:
-		if (sl[0] as AABB).grow(pad).intersects(cor): near.append(sl)
-	# leave each terminal along its outward direction until clear of every solid (its own jack or post included)
-	var sa := _stub(a, da, near, pad); var sb := _stub(b, db, near, pad)
-	var a1: Vector3 = sa[sa.size() - 1]; var b1: Vector3 = sb[sb.size() - 1]
-	var d := a1.distance_to(b1)
-	var pts := PackedVector3Array()
-	var rest := maxf(d * slack, d + 0.004) / float(n - 1)
-	for i in n:
-		var t := float(i) / float(n - 1)
-		var p := a1.lerp(b1, t)
-		p.y -= d * 0.25 * 4.0 * t * (1.0 - t)
-		p.y = maxf(p.y, FLOOR + pad)
-		pts.append(p)
-	# a coarse rope settles under gravity (fast), then a dense curve through it is pushed clear point by point and segment by segment
-	var g := 0.004
-	# the rope leaves each stub along the stub (a lead bends with a radius, it does not fold back at its jack)
-	var ta := (a1 - a).normalized() if a1.distance_to(a) > 1e-5 else da
-	var tb := (b1 - b).normalized() if b1.distance_to(b) > 1e-5 else db
-	for it in 60:
-		for i in range(1, n - 1): pts[i].y -= g
-		for k in 3: _lengths(pts, rest)
-		if n > 4:
-			var pa := a1 + ta * rest; var pb := b1 + tb * rest
-			var ok_a := true; var ok_b := true
-			for sl in near:
-				if ok_a and inside(sl, pa, pad): ok_a = false
-				if ok_b and inside(sl, pb, pad): ok_b = false
-			if ok_a: pts[1] = pa
-			if ok_b: pts[n - 2] = pb
-		_collide(pts, near, pad)
-	_smooth(pts)
-	var dense := _resample(pts, 0.005)
-	for k in 60:
-		_collide(dense, near, pad)
-		if not _fix_segments(dense, near, pad): break
-	# 0.7: tension. A lead is stiff over a few centimetres: lumps and folds left by the rope relax towards their neighbours, each
-	# round pushed clear again (the shape check in look2_wires_flow: no sawtooth, no hairpin)
-	for k in 30:
-		var prev := dense.duplicate()
-		for i in range(2, dense.size() - 2): dense[i] = dense[i].lerp((prev[i - 1] + prev[i + 1]) * 0.5, 0.5)
-		for i in range(1, dense.size() - 1): dense[i].y = maxf(dense[i].y, FLOOR + pad)
-		_collide(dense, near, pad)
-	for k in 30:
-		_collide(dense, near, pad)
-		if not _fix_segments(dense, near, pad): break
-	for k in 40:   # last resort, lift only (it converges: heights only grow): a segment still cutting a solid goes over its top
-		if not _lift_segments(dense, near, pad): break
-	# 0.7 (shot of 5-1: the leads ran along the case rim in a sawtooth): a lead lies across the tops it rests on, it does not dip
-	# between them. Lift only, so nothing clear becomes blocked except under an overhang, which the lift pass then clears again
-	for k in 4:
-		_drape(dense, 0.15, near, pad)   # a test lead is stiff over a few centimetres
-		var lifted := false
-		for j in 20:
-			if not _lift_segments(dense, near, pad): break
-			lifted = true
-		if not lifted: break
-	var out := PackedVector3Array()
-	for p in sa: out.append(p)
-	for i in range(1, dense.size() - 1): out.append(dense[i])
-	for i in range(sb.size() - 1, -1, -1): out.append(sb[i])
-	return out
+	if _debug: print("    route %s -> %s (%d us)" % [str(a), str(b), Time.get_ticks_usec() - _t0])
+	# a lead leaving a terminal straight up (a clip on a post, a pin) leans towards the other end as it rises, as a lead does
+	var hv := Vector3(b.x - a.x, 0, b.z - a.z)
+	if hv.length() > 0.02:
+		hv = hv.normalized()
+		if da.y > 0.95: da = (Vector3.UP + hv * 0.7).normalized()
+		if db.y > 0.95: db = (Vector3.UP - hv * 0.7).normalized()
+	var smax := maxf(0.3 * a.distance_to(b), 0.004)   # two stubs never meet: a short lead (a probe's ground lead) gets short stubs
+	var la := minf(STUB, smax); var lb := minf(STUB, smax); var xf := 1.5
+	var stubs := {}   # stub length -> stub (a: +length, b: -length), kept across attempts
+	var own_a: Array = []; var own_b: Array = []   # the solids each terminal sits in (its jack, post, module)
+	for sl in cands_of(grid, a, pad): if inside(sl, a, pad): own_a.append(sl)
+	for sl in cands_of(grid, b, pad): if inside(sl, b, pad): own_b.append(sl)
+	var wps: Array = []   # [position, "over"|"side", the solid it passes]
+	var arched := false
+	var best := PackedVector3Array(); var best_r := -INF; var best_n := 0; var best_hit := true
+	var best_args: Array = []
+	for attempt in 8:
+		var tq := Time.get_ticks_usec()
+		if not stubs.has(la): stubs[la] = _stub(a, da, grid, pad, la)
+		if not stubs.has(-lb): stubs[-lb] = _stub(b, db, grid, pad, lb)
+		var sa: PackedVector3Array = stubs[la]; var sb: PackedVector3Array = stubs[-lb]
+		_pf("stub", tq); tq = Time.get_ticks_usec()
+		var a1: Vector3 = sa[1]; var b1: Vector3 = sb[1]
+		var ta := (a1 - a).normalized(); var tb := (b - b1).normalized()
+		var res := _curve(a, a1, ta, b1, tb, b, wps, slack, lateral, rest, xf)
+		_pf("curve", tq); tq = Time.get_ticks_usec()
+		var hit := _first_hit(res.line, grid, pad)
+		_pf("hit", tq); tq = Time.get_ticks_usec()
+		if not hit.is_empty() and int(hit[1]) < res.line.size() / 3 and own_a.has(hit[0]) and la < minf(0.04, smax):
+			la = minf(la * 1.5, maxf(smax, 0.04) if smax > 0.04 else smax); continue   # back into the terminal's own body just past the stub: a longer stub, not a waypoint
+		if not hit.is_empty() and int(hit[1]) > res.line.size() * 2 / 3 and own_b.has(hit[0]) and lb < minf(0.04, smax):
+			lb = minf(lb * 1.5, maxf(smax, 0.04) if smax > 0.04 else smax); continue
+		if not hit.is_empty():
+			var w := _waypoints(res, hit, grid, pad, rest)
+			if not w.is_empty() and wps.size() + w.size() + 2 <= MAX_CTRL:
+				var at: int = hit[1]
+				var ins := 0
+				while ins < wps.size() and int(res.sup_of[at]) > ins: ins += 1   # into the support span that was hit
+				for q in w: wps.insert(ins, q); ins += 1
+				_settle(wps)
+			elif not arched:   # no room for more: one high arch over everything between the stubs
+				arched = true
+				var top := maxf(a1.y, b1.y)
+				var span_bb := AABB(a1, Vector3.ZERO).expand(b1); span_bb.position.y = -1.0; span_bb.size.y = 3.0
+				for sl in cands(grid, span_bb):
+					if _seg_box_xz(a1, b1, (sl[0] as AABB).grow(pad)): top = maxf(top, (sl[0] as AABB).end.y + pad + 0.002)
+				wps = [[a1.lerp(b1, 0.3) * Vector3(1, 0, 1) + Vector3(0, top, 0), "over", null], [a1.lerp(b1, 0.7) * Vector3(1, 0, 1) + Vector3(0, top, 0), "over", null]]
+			else:
+				for wq in wps: if str(wq[1]) == "over": wq[0] += Vector3(0, 0.008, 0)
+			if _debug: print("      route attempt %d: hit %s, waypoints %d (%d us)" % [attempt, str(hit[0][1]), wps.size(), Time.get_ticks_usec() - _t0])
+			if best.is_empty(): best = res.line; best_n = res.ctrl
+			continue
+		var mr := _min_radius(res.line, 0.006)
+		_pf("radius", tq)
+		if float(mr[0]) > best_r or best_hit:
+			best = res.line; best_r = mr[0]; best_n = res.ctrl; best_hit = false
+			best_args = [a, a1, ta, b1, tb, b, wps.duplicate(true), slack, lateral, rest, xf]
+		if _debug: print("      route attempt %d: kinds %s rmin %.1f mm in span %d (%d us)" % [attempt, str(res.kinds), float(mr[0]) * 1000.0, int(res.span_of[int(mr[1])]), Time.get_ticks_usec() - _t0])
+		if float(mr[0]) >= MIN_R: break
+		# too tight: the nodes of the tight span move outward (a waypoint higher or further out, touchdowns further out, longer stubs)
+		var sp: int = res.span_of[int(mr[1])]
+		var src: Array = res.src
+		var moved := false
+		for j in [sp, sp + 1]:
+			var k: int = src[j]
+			if k >= 0:
+				var wq: Array = wps[k]
+				if str(wq[1]) == "over": wq[0] += Vector3(0, 0.006, 0)
+				elif wq[2] != null:
+					var c := (wq[2][0] as AABB).get_center(); var o := Vector3(wq[0].x - c.x, 0, wq[0].z - c.z)
+					wq[0] += o.normalized() * 0.005 if o.length() > 1e-6 else Vector3.ZERO
+				moved = true
+		if moved: _settle(wps); continue
+		if str(res.kinds[sp]) == "rest" or str(res.kinds[sp]) == "low" or str(res.kinds[sp + 1]) == "rest" or str(res.kinds[sp + 1]) == "low": xf *= 1.4
+		if int(src[sp]) == -1: la = minf(la * 1.4, minf(0.026, smax))
+		if int(src[sp + 1]) == -2: lb = minf(lb * 1.4, minf(0.026, smax))
+	var line := best
+	if not best_args.is_empty():   # the drawn lead: the same nodes, sampled finer
+		var ba := best_args
+		line = _curve(ba[0], ba[1], ba[2], ba[3], ba[4], ba[5], ba[6], ba[7], ba[8], ba[9], ba[10], DRAW_STEP).line
+	var tb0 := Time.get_ticks_usec()
+	if not prior.is_empty() and not best_hit: line = _bumps(line, prior, r, rest, grid, pad)
+	_pf("bumps", tb0); prof["attempts"] = int(prof.get("attempts", 0)) + 1
+	if _debug:
+		print("      NODES %s" % str(_last_nodes))
+		print("      LINE %s" % str(line))
+		for i in range(1, line.size() - 2):
+			for sl in solids:
+				if _seg_hits(sl, line[i], line[i + 1], pad):
+					print("      BRUTE hit seg %d of %d %s-%s into %s; grid cands %d has it %s" % [i, line.size(), str(line[i]), str(line[i + 1]), str(sl[1]), cands(grid, AABB(line[i], Vector3.ZERO).expand(line[i + 1]).grow(pad)).size(), str(cands(grid, AABB(line[i], Vector3.ZERO).expand(line[i + 1]).grow(pad)).has(sl))])
+					break
+	last_ctrl = best_n; last_blocked = best_hit
+	return line
 
-## Valleys between the points that rest on a solid's top (a rim, a case edge, an instrument) are filled up to a line falling at most
-## `slope` (rise over horizontal run) from each such support, so the lead bridges between supports instead of dipping between them.
-## Free spans (a lead hanging from a jack to the mat) are left alone: only rested points lift their neighbours. The ends stay.
-static func _drape(pts: PackedVector3Array, slope: float, near: Array, pad: float) -> void:
-	var n := pts.size()
-	if n < 3: return
-	var sup := PackedFloat32Array(); sup.resize(n)
-	var any := false
-	for i in n:
-		sup[i] = -INF
-		if i == 0 or i == n - 1: continue
-		var q := pts[i]
-		for sl in near:
-			var bb: AABB = sl[0]
-			if q.x < bb.position.x - pad or q.x > bb.end.x + pad or q.z < bb.position.z - pad or q.z > bb.end.z + pad: continue
-			if absf(q.y - (bb.end.y + pad)) < 0.0012: sup[i] = q.y; any = true; break
-	if not any: return
-	var h := sup.duplicate()
-	for i in range(1, n):
-		var run := Vector2(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z).length()
-		h[i] = maxf(h[i], h[i - 1] - slope * run)
-	for i in range(n - 2, -1, -1):
-		var run := Vector2(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z).length()
-		h[i] = maxf(h[i], h[i + 1] - slope * run)
-	# fill only between two supports (a valley), not the run from the last support down to a terminal or the mat
-	var last := -1
-	for i in n:
-		if sup[i] > -INF:
-			if last >= 0 and i - last > 1:
-				for k in range(last + 1, i): pts[k].y = maxf(pts[k].y, h[k])
-			last = i
+## over-the-top waypoints: a lead lies across tops, it does not dip between them: a lower top near a higher one is lifted to a 45 degree
+## line from it, and two tops closer than 14 mm become one
+static func _settle(wps: Array) -> void:
+	for it in 2:
+		for i in range(1, wps.size()):
+			_lift_to(wps[i], wps[i - 1])
+		for i in range(wps.size() - 2, -1, -1):
+			_lift_to(wps[i], wps[i + 1])
+	var i := 0
+	while i < wps.size() - 1:
+		var p: Vector3 = wps[i][0]; var q: Vector3 = wps[i + 1][0]
+		if str(wps[i][1]) == "over" and str(wps[i + 1][1]) == "over" and Vector2(p.x - q.x, p.z - q.z).length() < 0.014:
+			wps[i][0] = Vector3((p.x + q.x) * 0.5, maxf(p.y, q.y), (p.z + q.z) * 0.5)
+			wps.remove_at(i + 1)
+		else: i += 1
 
-## Catmull-Rom through pts, one point every `step` metres (the two ends kept)
-static func _resample(pts: PackedVector3Array, step: float) -> PackedVector3Array:
-	var out := PackedVector3Array([pts[0]])
-	var n := pts.size()
-	for i in range(0, n - 1):
-		var p0 := pts[maxi(i - 1, 0)]; var p1 := pts[i]; var p2 := pts[i + 1]; var p3 := pts[mini(i + 2, n - 1)]
-		var m := maxi(1, int(ceil(p1.distance_to(p2) / step)))
-		for k in range(1, m + 1):
-			var t := float(k) / float(m)
-			var t2 := t * t; var t3 := t2 * t
-			out.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
-	out[out.size() - 1] = pts[n - 1]
-	return out
+static func _lift_to(w: Array, o: Array) -> void:
+	if str(w[1]) != "over" or str(o[1]) != "over": return
+	var p: Vector3 = w[0]; var q: Vector3 = o[0]
+	var h := Vector2(p.x - q.x, p.z - q.z).length()
+	if p.y < q.y - h: w[0] = Vector3(p.x, q.y - h, p.z)
 
-static func _stub(p: Vector3, dir: Vector3, near: Array, pad: float) -> PackedVector3Array:
+## The nodes and the sampled line. wps: [[position, "over"|"side", solid], ...] between the stub ends.
+static func _curve(a: Vector3, a1: Vector3, ta: Vector3, b1: Vector3, tb: Vector3, b: Vector3, wps: Array, slack: float, lateral: float, rest: float, xf: float, step := STEP) -> Dictionary:
+	var sup: Array = [[a1, "stub", -1, ta]]
+	for k in wps.size(): sup.append([wps[k][0], wps[k][1], k, Vector3.ZERO])
+	sup.append([b1, "stub", -2, tb])
+	# free spans sag (spans between two tops do not, nor short spans that start or end steeply: they bend already). The longest spans
+	# get their nodes first (the budget)
+	var extra := {}
+	var budget := MAX_CTRL - sup.size()
+	var order: Array = []
+	for i in sup.size() - 1: order.append([-(sup[i][0] as Vector3).distance_to(sup[i + 1][0]), i])
+	order.sort()
+	for o in order:
+		if budget <= 0: break
+		var i: int = o[1]
+		if str(sup[i][1]) == "over" and str(sup[i + 1][1]) == "over": continue
+		var c := (sup[i][0] as Vector3).distance_to(sup[i + 1][0])
+		if c < 0.1 and (absf((sup[i][3] as Vector3).y) > 0.6 or absf((sup[i + 1][3] as Vector3).y) > 0.6 or str(sup[i][1]) == "over" or str(sup[i + 1][1]) == "over"): continue
+		var e := _sag(sup[i][0], sup[i + 1][0], slack, lateral, rest, xf, ta if i == 0 else Vector3.ZERO, budget)
+		if not e.is_empty(): extra[i] = e; budget -= e.size()
+	var nodes: Array = []   # [position, kind, source (-1 stub a, -2 stub b, k waypoint k, -3 sag node), support span]
+	for i in sup.size():
+		nodes.append([sup[i][0], sup[i][1], sup[i][2], i])
+		if extra.has(i): for e in extra[i]: nodes.append([e[0], e[1], -3, i])
+	var n := nodes.size()
+	var tans: Array = []
+	for i in n:
+		var t: Vector3
+		if i == 0: t = ta
+		elif i == n - 1: t = tb
+		else:
+			t = (nodes[i + 1][0] as Vector3) - (nodes[i - 1][0] as Vector3)
+			if str(nodes[i][1]) != "side": t.y = 0.0   # over a top, at the low point and on the mat a lead runs level
+			if t.length() < 1e-6: t = (nodes[i + 1][0] as Vector3) - (nodes[i][0] as Vector3)
+			t = t.normalized()
+		tans.append(t)
+	var line := PackedVector3Array([a])
+	var span_of: Array = [0]; var sup_of: Array = [0]
+	for i in n - 1:
+		var p0: Vector3 = nodes[i][0]; var p1: Vector3 = nodes[i + 1][0]
+		var c := p0.distance_to(p1)
+		var h0: Vector3 = p0 + (tans[i] as Vector3) * c * HANDLE; var h1: Vector3 = p1 - (tans[i + 1] as Vector3) * c * HANDLE
+		var m := maxi(2, int(ceil(c / step)))
+		for k in range(0 if i == 0 else 1, m + 1):
+			var t := float(k) / float(m); var u := 1.0 - t
+			var q := p0 * (u * u * u) + h0 * (3.0 * u * u * t) + h1 * (3.0 * u * t * t) + p1 * (t * t * t)
+			q.y = maxf(q.y, rest - CLEAR + 0.0003)   # a span that swings a little under the floor level rests on the mat
+			line.append(q)
+			span_of.append(i); sup_of.append(int(nodes[i][3]))
+	line.append(b); span_of.append(n - 2); sup_of.append(sup.size() - 2)
+	var kinds: Array = []; var src: Array = []
+	for nd in nodes: kinds.append(nd[1]); src.append(nd[2])
+	if _debug:
+		_last_nodes = []
+		for i in n: _last_nodes.append([str(nodes[i][1]), (nodes[i][0] as Vector3).snapped(Vector3.ONE * 0.0001), (tans[i] as Vector3).snapped(Vector3.ONE * 0.01)])
+	return {"line": line, "span_of": span_of, "sup_of": sup_of, "kinds": kinds, "src": src, "ctrl": n}
+
+## The nodes a free span from p0 to p1 adds: none (short), a low point (it hangs), or two touchdowns (it rests on the mat between them).
+static func _sag(p0: Vector3, p1: Vector3, slack: float, lateral: float, rest: float, xf: float, lead_dir: Vector3, budget: int) -> Array:
+	var c := p0.distance_to(p1)
+	var hz := Vector2(p1.x - p0.x, p1.z - p0.z); var D := hz.length()
+	if c < 0.035 or D < 0.02: return []
+	var s := c * sqrt(3.0 * maxf(slack - 1.0, 0.02) / 8.0)
+	var t := clampf(0.5 - (p1.y - p0.y) / (8.0 * s), 0.2, 0.8)
+	var ymin := lerpf(p0.y, p1.y, t) - 4.0 * s * t * (1.0 - t)
+	var u := hz / D; var nrm := Vector2(-u.y, u.x)
+	if ymin > rest + 0.003:
+		var q := p0.lerp(p1, t); q.y = ymin
+		var o := nrm * lateral
+		return [[q + Vector3(o.x, 0, o.y), "low"]]
+	var x0 := maxf(xf * (p0.y - rest), 0.02); var x1 := maxf(xf * (p1.y - rest), 0.02)
+	if budget < 2 or x0 + x1 + 0.02 > D:
+		var f := clampf(x0 / (x0 + x1), 0.25, 0.75)
+		var q := p0.lerp(p1, f); q.y = rest
+		var o := nrm * lateral
+		return [[q + Vector3(o.x, 0, o.y), "rest"]]
+	# on the mat the spare length bows the lead to one side: the side the lead already leans to as it leaves its terminal
+	var side := 1.0
+	var ld := Vector2(lead_dir.x, lead_dir.z)
+	if ld.length() > 0.2: side = 1.0 if u.cross(ld) < 0.0 else -1.0
+	elif lateral != 0.0: side = signf(lateral)
+	var bow := nrm * (side * minf(0.05 * D, 0.015) + lateral)
+	var t1 := Vector2(p0.x, p0.z) + u * x0 + bow; var t2 := Vector2(p1.x, p1.z) - u * x1 + bow
+	return [[Vector3(t1.x, rest, t1.y), "rest"], [Vector3(t2.x, rest, t2.y), "rest"]]
+
+## [solid, segment index] of the first segment that cuts a solid (the two stubs are left out: _stub cleared them). The grid is asked
+## once per run of 8 segments.
+static func _first_hit(line: PackedVector3Array, grid: Dictionary, pad: float) -> Array:
+	var i := 1
+	var last := line.size() - 2
+	while i < last:
+		var e := mini(i + 8, last)
+		var cb := AABB(line[i], Vector3.ZERO)
+		for k in range(i + 1, e + 1): cb = cb.expand(line[k])
+		var cs := cands(grid, cb.grow(pad))
+		if not cs.is_empty():
+			for k in range(i, e):
+				var p := line[k]; var q := line[k + 1]
+				var sb := AABB(p, Vector3.ZERO).expand(q).grow(pad)
+				for sl in cs:
+					if (sl[0] as AABB).intersects(sb) and _seg_hits(sl, p, q, pad): return [sl, k]
+		i = e
+	return []
+
+static func _seg_hits(sl: Array, p: Vector3, q: Vector3, g: float) -> bool:
+	var inv: Transform3D = sl[2]
+	var bb := (sl[3] as AABB).grow(g)
+	if (inv.basis.y).y > 0.9: bb.size.y -= CLEAR - 0.0003   # on top of an upright solid a lead may rest (0.3 mm of air), beside it keeps CLEAR
+	var lp := inv * p
+	if bb.has_point(lp): return true
+	return bb.intersects_segment(lp, inv * q) != null
+
+static func _seg_box_xz(p: Vector3, q: Vector3, bb: AABB) -> bool:
+	var b2 := AABB(Vector3(bb.position.x, -1.0, bb.position.z), Vector3(bb.size.x, 2.0, bb.size.z))
+	return b2.has_point(Vector3(p.x, 0, p.z)) or b2.intersects_segment(Vector3(p.x, 0, p.z), Vector3(q.x, 0, q.z)) != null
+
+## One or two waypoints that take the line past the solid it hit, made from the line's own points just before and after the solid (so
+## the lead keeps its course and never doubles back): lifted over the solid's top, or stepped out round its nearer side, whichever
+## makes the shorter lead.
+static func _waypoints(res: Dictionary, hit: Array, grid: Dictionary, pad: float, rest: float) -> Array:
+	var line: PackedVector3Array = res.line
+	var n := line.size()
+	var sl: Array = hit[0]
+	var i0: int = hit[1]
+	var i1 := i0
+	for i in range(i0 + 1, n - 2):
+		if _seg_hits(sl, line[i], line[i + 1], pad): i1 = i
+	var bb := (sl[0] as AABB).grow(pad + 0.002)
+	var j0 := maxi(i0 - 2, 1); var j1 := mini(i1 + 3, n - 2)
+	var p0 := line[j0]; var p1 := line[j1]
+	var prev := line[1]; var nxt := line[n - 2]
+	var cands: Array = []
+	var top := bb.end.y + 0.0005
+	if Vector2(p1.x - p0.x, p1.z - p0.z).length() < 0.014:
+		var m := (p0 + p1) * 0.5
+		cands.append([[Vector3(m.x, maxf(top, m.y), m.z), "over", sl]])
+	else:
+		cands.append([[Vector3(p0.x, maxf(top, p0.y), p0.z), "over", sl], [Vector3(p1.x, maxf(top, p1.y), p1.z), "over", sl]])
+	# round the nearer side, at the height the line had there
+	var d := Vector3(p1.x - p0.x, 0, p1.z - p0.z)
+	if d.length() > 1e-4 and minf(p0.y, p1.y) < bb.end.y - 0.004:
+		d = d.normalized()
+		var nrm := Vector3(-d.z, 0, d.x)
+		var c := bb.get_center()
+		var mid := line[(i0 + i1) / 2]
+		var sg := 1.0 if nrm.dot(Vector3(mid.x - c.x, 0, mid.z - c.z)) >= 0.0 else -1.0
+		var off := 0.0
+		for cx in [bb.position.x, bb.end.x]:
+			for cz in [bb.position.z, bb.end.z]:
+				off = maxf(off, sg * nrm.dot(Vector3(cx - mid.x, 0, cz - mid.z)))
+		off += 0.003
+		if off < 0.12:
+			var o := nrm * sg * off
+			cands.append([[Vector3(p0.x + o.x, maxf(rest, p0.y), p0.z + o.z), "side", sl], [Vector3(p1.x + o.x, maxf(rest, p1.y), p1.z + o.z), "side", sl]])
+	var best: Array = []; var best_len := INF
+	for cnd in cands:
+		var ok := true
+		for w in cnd:
+			for s2 in cands_of(grid, w[0], pad):
+				if s2 != sl and inside(s2, w[0], pad): ok = false; break
+			if not ok: break
+		if not ok: continue
+		var L := 0.0; var last := prev
+		for w in cnd: L += last.distance_to(w[0]); last = w[0]
+		L += last.distance_to(nxt)
+		if L < best_len: best_len = L; best = cnd
+	return best
+
+static func cands_of(grid: Dictionary, p: Vector3, pad: float) -> Array: return cands(grid, AABB(p, Vector3.ZERO).grow(pad))
+
+## where a line from p going along dir (horizontal) leaves the box's footprint
+static func _xz_exit(p: Vector3, dir: Vector3, bb: AABB) -> Vector3:
+	var t := INF
+	if absf(dir.x) > 1e-6: t = minf(t, maxf((bb.position.x - p.x) / dir.x, (bb.end.x - p.x) / dir.x))
+	if absf(dir.z) > 1e-6: t = minf(t, maxf((bb.position.z - p.z) / dir.z, (bb.end.z - p.z) / dir.z))
+	if t == INF or t < 0.0: t = 0.0
+	return p + dir * t
+
+## [smallest circumradius of three consecutive samples, the middle sample's index], the `skip` metres at each end left out
+static func _min_radius(line: PackedVector3Array, skip: float) -> Array:
+	var total := 0.0
+	for i in range(1, line.size()): total += line[i].distance_to(line[i - 1])
+	var best := INF; var at := 0; var s := 0.0
+	for i in range(1, line.size() - 1):
+		s += line[i].distance_to(line[i - 1])
+		if s < skip or total - s < skip: continue
+		var a := line[i - 1]; var b := line[i]; var c := line[i + 1]
+		var cr := (b - a).cross(c - a).length()
+		if cr < 1e-12: continue
+		var R := a.distance_to(b) * b.distance_to(c) * c.distance_to(a) / (2.0 * cr)
+		if R < best: best = R; at = i
+	return [best, at]
+
+static func _stub(p: Vector3, dir: Vector3, grid: Dictionary, pad: float, length: float) -> PackedVector3Array:
+	var reach := length + 0.05
+	var near := cands(grid, AABB(p, Vector3.ZERO).expand(p + dir * reach).expand(p + (dir * 0.5 + Vector3.UP).normalized() * reach).grow(pad))
 	# the solids the terminal sits in (its jack, post or pad) may be crossed by the stub; any other solid may not: the stub then
 	# turns upwards until its straight run is clear (a pen leaning over a device's wall leaves upwards, not through the wall)
 	var own: Array = []
 	for sl in near: if inside(sl, p, pad): own.append(sl)
 	var q := p
 	for attempt in 5:
-		q = p + dir * 0.005
-		for k in 14:
+		q = p + dir * length
+		for k in 12:   # a terminal deep in its own solid: out until clear
 			var hit := false
-			for sl in near:
+			for sl in own:
 				if inside(sl, q, pad): hit = true; break
 			if not hit: break
-			q += dir * 0.005
+			q += dir * 0.004
 		var crosses := false
-		var m := maxi(2, int(ceil(p.distance_to(q) / 0.001)))
-		for k in range(1, m + 1):
-			var t := p.lerp(q, float(k) / float(m))
-			for sl in near:
-				if not own.has(sl) and inside(sl, t, pad): crosses = true; break
-			if crosses: break
+		for sl in near:
+			if own.has(sl): continue
+			if _seg_hits(sl, p, q, pad): crosses = true; break
 		if not crosses: break
 		dir = (dir * 0.5 + Vector3.UP).normalized()
-	if q.y < FLOOR + pad: q.y = FLOOR + pad
 	return PackedVector3Array([p, q])
 
-## rope: no segment longer than `rest` (a slack rope may bunch, it may not stretch); the two ends are pinned
-static func _lengths(pts: PackedVector3Array, rest: float) -> void:
-	var n := pts.size()
-	for i in range(0, n - 1):
-		var a := pts[i]; var b := pts[i + 1]
-		var v := b - a; var L := v.length()
-		if L <= rest or L < 1e-9: continue
-		var corr := v * ((L - rest) / L)
-		if i == 0: pts[i + 1] = b - corr
-		elif i + 1 == n - 1: pts[i] = a + corr
-		else: pts[i] = a + corr * 0.5; pts[i + 1] = b - corr * 0.5
-
-static func _smooth(pts: PackedVector3Array) -> void:
-	var c := pts.duplicate()
-	for i in range(2, pts.size() - 2): pts[i] = c[i] * 0.5 + (c[i - 1] + c[i + 1]) * 0.25
-
-## push every free point out of the (already grown) solids and above the mat. A point leaves by the top unless a side is much nearer
-## (a lead hanging beside a tall case slides off its side, a lead crossing a low board goes over it); never down under a solid (that
-## threaded leads between a part's body and the board).
-static func _collide(pts: PackedVector3Array, near: Array, pad: float) -> void:
-	for i in range(1, pts.size() - 1):
-		var p := pts[i]
-		for pass_i in 3:
-			var moved := false
-			for sl in near:
-				if not inside(sl, p, pad): continue
-				p = _push_out(p, sl, pad)
-				moved = true
-			if not moved: break
-		p.y = maxf(p.y, FLOOR + pad)
-		pts[i] = p
-
-static func _push_out(pw: Vector3, sl: Array, pad: float) -> Vector3:
-	var inv: Transform3D = sl[2]
-	var bb: AABB = (sl[3] as AABB).grow(pad)
-	var p := inv * pw
-	var xf := inv.affine_inverse()
-	var e := bb.end
-	var low := bb.size.y < 0.06 and inv.basis.y.normalized().y > 0.9   # a low upright solid (a board, a wall, a part): over the top
-	# the six faces: [distance to the face, the point moved onto it, the face's outward normal in local axes]
-	var cand := [[e.y - p.y, Vector3(p.x, e.y + 1e-4, p.z), Vector3.UP], [p.y - bb.position.y, Vector3(p.x, bb.position.y - 1e-4, p.z), Vector3.DOWN],
-		[p.x - bb.position.x, Vector3(bb.position.x - 1e-4, p.y, p.z), Vector3.LEFT], [e.x - p.x, Vector3(e.x + 1e-4, p.y, p.z), Vector3.RIGHT],
-		[p.z - bb.position.z, Vector3(p.x, p.y, bb.position.z - 1e-4), Vector3.FORWARD], [e.z - p.z, Vector3(p.x, p.y, e.z + 1e-4), Vector3.BACK]]
-	var best := INF; var q := Vector3(p.x, e.y + 1e-4, p.z)
-	for c in cand:
-		var wn: Vector3 = (xf.basis * (c[2] as Vector3)).normalized()
-		if wn.y < -0.3: continue                    # never out through a face that looks down (under a part, into the board)
-		var d: float = float(c[0])
-		if wn.y > 0.7: d *= 0.5                     # a face that looks up is preferred: a lead drapes over things
-		elif low: continue                          # a low solid is crossed over its top, never round its side
-		if d < best: best = d; q = c[1]
-	return xf * q
-
-## dense test between points: a segment that cuts a corner lifts its two ends; true when anything moved
-static func _fix_segments(pts: PackedVector3Array, near: Array, pad: float) -> bool:
-	var moved := false
-	for i in range(0, pts.size() - 1):
-		var a := pts[i]; var b := pts[i + 1]
-		var m := maxi(2, int(ceil(a.distance_to(b) / 0.001)))
-		var fixed_here := false
-		for k in range(1, m):
-			var q := a.lerp(b, float(k) / float(m))
-			for sl in near:
-				if inside(sl, q, pad):
-					var delta := _push_out(q, sl, pad) - q   # move the whole segment the way its cutting point leaves the solid
-					if i > 0: pts[i] += delta
-					if i + 1 < pts.size() - 1: pts[i + 1] += delta
-					fixed_here = true; break
-			if fixed_here: break
-		moved = moved or fixed_here
-	return moved
-
-static func _lift_segments(pts: PackedVector3Array, near: Array, pad: float) -> bool:
-	var moved := false
-	for i in range(0, pts.size() - 1):
-		var a := pts[i]; var b := pts[i + 1]
-		var m := maxi(2, int(ceil(a.distance_to(b) / 0.0008)))
-		for k in range(0, m + 1):
-			var q := a.lerp(b, float(k) / float(m))
-			var hit := false
-			for sl in near:
-				if inside(sl, q, pad):
-					var top := (sl[0] as AABB).end.y + pad + 2e-4
-					if i > 0: pts[i].y = maxf(pts[i].y, top)
-					if i + 1 < pts.size() - 1: pts[i + 1].y = maxf(pts[i + 1].y, top)
-					if i > 0 or i + 1 < pts.size() - 1: moved = true
-					hit = true; break
-			if hit: break
-	return moved
+## Crossing the leads routed before this one: where the line comes closer to one than the two radii (and 0.6 mm), a smooth bump
+## takes it over (or under, when there is room above the mat). The bump is a height profile, not extra nodes.
+static func _bumps(line: PackedVector3Array, prior: Array, r: float, rest: float, grid: Dictionary, pad: float) -> PackedVector3Array:
+	var n := line.size()
+	if n < 6: return line
+	var arc := PackedFloat32Array(); arc.resize(n); arc[0] = 0.0
+	for i in range(1, n): arc[i] = arc[i - 1] + line[i].distance_to(line[i - 1])
+	var total := arc[n - 1]
+	var out := line.duplicate()
+	var bumped := false
+	for round_i in 2:
+		var need := PackedFloat32Array(); need.resize(n)
+		var any := false
+		var lch: Array = prior_of(out, r)[3]   # this line in runs of 8 samples: only runs whose boxes meet are compared sample by sample
+		for pr in prior:
+			var pl: PackedVector3Array = pr[0]; var rp: float = pr[1]
+			var gap := r + rp + 0.0006
+			var pg := (pr[2] as AABB).grow(gap)
+			for lc in lch:
+				if not (lc[0] as AABB).intersects(pg): continue
+				var lcg := (lc[0] as AABB).grow(gap)
+				for ch in pr[3]:
+					if not (ch[0] as AABB).intersects(lcg): continue
+					for i in range(maxi(int(lc[1]), 1), mini(int(lc[2]) + 1, n - 1)):
+						if arc[i] < 0.008 or total - arc[i] < 0.008: continue
+						var q := out[i]
+						for j in range(int(ch[1]), int(ch[2])):
+							var c := Geometry3D.get_closest_point_to_segment(q, pl[j], pl[j + 1])
+							var dv := q - c
+							if dv.length() >= gap: continue
+							var h := Vector2(dv.x, dv.z).length()
+							var lift := sqrt(maxf(gap * gap - h * h, 0.0))
+							var dy := 0.0
+							if q.y >= c.y - 0.0005 or c.y - lift < rest: dy = c.y + lift - q.y
+							else: dy = c.y - lift - q.y
+							if absf(dy) > absf(need[i]): need[i] = dy
+							any = true
+		if not any: break
+		var prof := PackedFloat32Array(); prof.resize(n)
+		for i in n:
+			if need[i] == 0.0: continue
+			var W := 0.012 + 3.0 * absf(need[i])
+			for j in n:
+				var dist := absf(arc[j] - arc[i])
+				if dist > 0.003 + W: continue
+				var w := 1.0 if dist <= 0.003 else 0.5 * (1.0 + cos(PI * (dist - 0.003) / W))
+				var v := need[i] * w
+				if absf(v) > absf(prof[j]): prof[j] = v
+		for j in range(1, n - 1):
+			var q := out[j]; q.y = maxf(q.y + prof[j], rest); out[j] = q
+		bumped = true
+	if not bumped: return line
+	if not _first_hit(out, grid, pad).is_empty(): return line   # a bump into a solid: keep the line (the check will say)
+	return out
 
 ## ------------------------------------------------------------------------------------------------ on-board jumpers
 
@@ -397,6 +626,37 @@ static func hop(pts: PackedVector3Array, obstacles: Array, r: float, keep := 0.0
 			if need[i] > h[i] + 1e-6: changed = true
 		h = need
 		if not changed: break
+	# 0.7 (W2): a wire lifted over two things close together bridges the gap between them (a bent wire does not dip 3 mm between two
+	# parts 2 cm apart: the sawtooth rule in look2_wires_flow)
+	var lifted := false
+	for i in n: if h[i] > dense[i].y + 1e-6: lifted = true; break
+	if lifted:
+		var crests: Array = []   # the highest sample of each raised run
+		var i := 0
+		while i < n:
+			if h[i] <= dense[i].y + 1e-6: i += 1; continue
+			var best := i
+			while i < n and h[i] > dense[i].y + 1e-6:
+				if h[i] > h[best]: best = i
+				i += 1
+			crests.append(best)
+		for c in range(crests.size() - 1):
+			var ca: int = crests[c]; var cb: int = crests[c + 1]
+			if cum[cb] - cum[ca] < 0.03:
+				var lo := minf(h[ca], h[cb])
+				for q in range(ca + 1, cb): h[q] = maxf(h[q], lo)
+		# and a dip inside one raised run (over two parts of different heights) is closed the same way: no sample lower than both the
+		# highest points within 15 mm before and after it
+		var hc := h.duplicate()
+		for i2 in n:
+			if keep > 0.0 and (cum[i2] < keep or total - cum[i2] < keep): continue
+			var lm := 0.0; var rm := 0.0
+			var j2 := i2 - 1
+			while j2 >= 0 and cum[i2] - cum[j2] < 0.015: lm = maxf(lm, h[j2]); j2 -= 1
+			j2 = i2 + 1
+			while j2 < n and cum[j2] - cum[i2] < 0.015: rm = maxf(rm, h[j2]); j2 += 1
+			hc[i2] = maxf(h[i2], minf(lm, rm))
+		h = hc
 	var out := PackedVector3Array()
 	for i in n:
 		var q := dense[i]
@@ -408,6 +668,19 @@ static func hop(pts: PackedVector3Array, obstacles: Array, r: float, keep := 0.0
 		if absf(out[i].y - out[i - 1].y) > 1e-6 or absf(out[i + 1].y - out[i].y) > 1e-6 or i % 6 == 0: thin.append(out[i])
 	thin.append(out[n - 1])
 	return thin
+
+## A routed lead as a prior for the leads routed after it: [line, radius, its AABB, chunks of 8 segments as [AABB, first, end]].
+static func prior_of(line: PackedVector3Array, r: float) -> Array:
+	var bb := AABB(line[0], Vector3.ZERO)
+	var chunks: Array = []
+	var i := 0
+	while i < line.size() - 1:
+		var e := mini(i + 8, line.size() - 1)
+		var cb := AABB(line[i], Vector3.ZERO)
+		for k in range(i, e + 1): cb = cb.expand(line[k])
+		chunks.append([cb, i, e]); bb = bb.merge(cb)
+		i = e
+	return [line, r, bb, chunks]
 
 ## A routed line as solids for the lines routed after it: one box per segment, grown by its radius (a later lead drapes over it).
 static func boxes_of(line: PackedVector3Array, r: float, name: String) -> Array:

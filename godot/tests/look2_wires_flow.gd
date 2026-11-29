@@ -29,7 +29,7 @@ func drawn() -> Array:
 			var loc: PackedVector3Array = mi.mesh.get_meta("path")
 			var w := PackedVector3Array()
 			for p in loc: w.append(mi.global_transform * p)
-			out.append([_name(mi), w, float(mi.mesh.get_meta("radius"))])
+			out.append([_name(mi), w, float(mi.mesh.get_meta("radius")), int(mi.mesh.get_meta("ctrl", -1))])
 		for c in n.get_children(): stack.append(c)
 	return out
 
@@ -89,12 +89,58 @@ func audit(tag: String) -> void:
 	# line turning more than 60 degrees within 10 mm: a bend tighter than about 10 mm radius). The ends (6 mm) are left out: a lead bends hard into its terminal
 	var ugly := 0; var ufirst := ""
 	for w in ws:
-		var why := _shape(w[1], not str(w[0]).begins_with("wire"))   # on-board jumpers are bent square at their pads: sawtooth rule only
+		var lead := not str(w[0]).begins_with("wire")
+		var why := _shape(w[1], lead)   # on-board jumpers are bent square at their pads: sawtooth rule only
+		# 0.7 (W2): a lead is a few control points (stub ends and at most a few waypoints), never a path search
+		if why == "" and lead and (int(w[3]) < 0 or int(w[3]) > MAX_CTRL): why = "%d control points (at most %d; -1: not a constructed lead)" % [int(w[3]), MAX_CTRL]
+		if why == "" and lead: why = _lead_shape(w[1], float(w[2]))
 		if why != "":
 			ugly += 1
 			if ufirst == "": ufirst = "%s: %s" % [w[0], why]
 			if OS.get_environment("WIRES_VERBOSE") != "": print("    shape [%s] %s: %s (ends %s %s)" % [tag, w[0], why, str(w[1][0]), str(w[1][w[1].size() - 1])])
 	ok(ugly == 0, "%s: %d wires lie smoothly, %d do not%s" % [tag, ws.size() - ugly, ugly, (" (first: " + ufirst + ")") if ufirst != "" else ""])
+
+## part pins the scope probe is accepted on (the engine refuses a hole that is not connected to anything), far from where it is
+func probe_pins(want: int) -> Array:
+	var out: Array = []
+	var cur = wb.backend.probes.get("ch1", null)
+	var cands: Array = []
+	for p in wb.backend.parts:
+		for pin in p.get("pins", []): cands.append([int(pin[0]), int(pin[1])])
+	cands.sort_custom(func(x, y): return (x[0] - (cur[0] if cur != null else 0)) ** 2 + (x[1] - (cur[1] if cur != null else 0)) ** 2 > (y[0] - (cur[0] if cur != null else 0)) ** 2 + (y[1] - (cur[1] if cur != null else 0)) ** 2)
+	for c in cands:
+		if out.size() >= want: break
+		if out.has(c) or (cur != null and c[0] == cur[0] and c[1] == cur[1]): continue
+		var r: Dictionary = wb.backend.set_probe("ch1", c)
+		if bool(r.get("ok", false)): out.append(c)
+	if cur != null: wb.backend.set_probe("ch1", cur)
+	wb.sync_board()
+	return out
+
+## 0.7 (W6): all leads of the job routed from cold (no cached lead) in under 5 ms, and a moved scope probe reroutes in under 2 ms.
+## The solids are collected once before the clock starts (they are cached per frame in play); that cost is printed, not asserted.
+const ROUTE_BUDGET_MS := 5.0
+const DRAG_BUDGET_MS := 2.0
+func budget(t: String) -> void:
+	if not wb.has_method("route_all_cold"):
+		ok(false, t + ": the bench can time its lead routing (route_all_cold)"); return
+	var r: Dictionary = wb.route_all_cold()
+	print("    [%s] routing: %d leads in %.2f ms (solids %d collected in %.2f ms)" % [t, int(r.leads), float(r.ms), int(r.solids), float(r.collect_ms)])
+	ok(int(r.leads) > 0 and float(r.ms) < ROUTE_BUDGET_MS, "%s: %d leads routed in %.2f ms (under %.0f ms)" % [t, int(r.leads), float(r.ms), ROUTE_BUDGET_MS])
+	var b: Board3D = wb.board
+	# a probe moved one pad, then another: the routing of every frame until the bench is still again, per move
+	var worst := 0.0; var runs := 0
+	var pins := probe_pins(2)
+	ok(pins.size() == 2, "%s: two part pins the probe may go on (%s)" % [t, str(pins)])
+	for pad in pins:
+		wb.route_usec = 0; wb.route_runs = 0
+		var rr: Dictionary = wb.backend.set_probe("ch1", pad)
+		wb.sync_board()
+		await _frames(3)
+		if OS.get_environment("WIRES_VERBOSE") != "": print("    [%s] probe to %s: %s, probes %s, %d leads" % [t, str(pad), str(rr), str(wb.backend.probes.get("ch1")), wb.route_runs])
+		worst = maxf(worst, float(wb.route_usec) / 1000.0); runs += wb.route_runs
+	print("    [%s] probe drag: %d leads rerouted over two moves, worst move %.2f ms of routing" % [t, runs, worst])
+	ok(runs > 0 and worst < DRAG_BUDGET_MS, "%s: a moved probe reroutes in %.2f ms (under %.0f ms)" % [t, worst, DRAG_BUDGET_MS])
 
 func _shape(l: PackedVector3Array, kinks := true) -> String:
 	var sm := _samples(l)
@@ -131,6 +177,58 @@ func _shape(l: PackedVector3Array, kinks := true) -> String:
 		var m := (i + j) / 2
 		var u: Vector3 = (pts[m] as Vector3) - pts[i]; var v: Vector3 = (pts[j] as Vector3) - pts[m]
 		if u.length() > 1e-4 and v.length() > 1e-4 and rad_to_deg(u.angle_to(v)) > 60.0: return "kink of %d degrees in 10 mm at %s" % [int(rad_to_deg(u.angle_to(v))), str(pts[m])]
+	return ""
+
+const MAX_CTRL := 6         ## control points of a lead besides its two terminals
+const MIN_BEND := 0.008     ## a test lead is not bent tighter than 8 mm radius anywhere (3 mm chords)
+## 0.7 (W2): the lead rules. Min bend radius 8 mm (circumradius of three points 3 mm apart along the line); no turn over 90 degrees
+## between two consecutive drawn segments; where the lead lies on the mat, its course over the mat (seen from above) bends one way or
+## changes its bend at most once (a sawtooth or a zigzag on the mat changes many times). The 6 mm at each end are left out.
+func _lead_shape(l: PackedVector3Array, r: float) -> String:
+	var sm := _samples(l)
+	var pts: Array = []
+	for i in sm.size(): if not bool(sm[i][1]): pts.append(sm[i][0])
+	if pts.size() < 4: return ""
+	var ev: Array = [pts[0]]   # resampled every 3 mm
+	var acc := 0.0
+	for i in range(1, pts.size()):
+		acc += (pts[i] as Vector3).distance_to(pts[i - 1])
+		if acc >= 0.003: ev.append(pts[i]); acc = 0.0
+	for i in range(1, ev.size() - 1):
+		var a: Vector3 = ev[i - 1]; var b: Vector3 = ev[i]; var c: Vector3 = ev[i + 1]
+		var cr := (b - a).cross(c - b).length()
+		if cr < 1e-12: continue
+		var R := (a.distance_to(b) * b.distance_to(c) * c.distance_to(a)) / (2.0 * (b - a).cross(c - a).length())
+		if R < MIN_BEND: return "bend of %.1f mm radius at %s (at least %.0f mm)" % [R * 1000.0, str(b), MIN_BEND * 1000.0]
+	var total := 0.0
+	for i in range(1, l.size()): total += l[i].distance_to(l[i - 1])
+	var s := 0.0
+	for i in range(1, l.size() - 1):
+		s += l[i].distance_to(l[i - 1])
+		if s < 0.006 or total - s < 0.006: continue
+		var u := l[i] - l[i - 1]; var v := l[i + 1] - l[i]
+		if u.length() > 2e-4 and v.length() > 2e-4 and rad_to_deg(u.angle_to(v)) > 90.0: return "turns back %d degrees between two segments at %s" % [int(rad_to_deg(u.angle_to(v))), str(l[i])]
+	# on the mat: sign changes of the turn seen from above, 5 mm steps, turns under 4 degrees ignored
+	var rest := CableRoute.FLOOR + r + 0.0015
+	var run: Array = []
+	var worst := 0; var at := Vector3.ZERO
+	for i in ev.size() + 1:
+		if i < ev.size() and (ev[i] as Vector3).y <= rest: run.append(ev[i]); continue
+		if run.size() >= 6:
+			var flips := 0; var last := 0
+			for k in range(2, run.size(), 2):
+				if k + 2 >= run.size(): break
+				var u := Vector2((run[k] as Vector3).x - run[k - 2].x, (run[k] as Vector3).z - run[k - 2].z)
+				var v := Vector2((run[k + 2] as Vector3).x - run[k].x, (run[k + 2] as Vector3).z - run[k].z)
+				if u.length() < 1e-4 or v.length() < 1e-4: continue
+				var ang := rad_to_deg(u.angle_to(v))
+				if absf(ang) < 4.0: continue
+				var sg := 1 if ang > 0.0 else -1
+				if last != 0 and sg != last: flips += 1
+				last = sg
+			if flips > worst: worst = flips; at = run[0]
+		run = []
+	if worst > 1: return "lies on the mat in a zigzag (%d changes of bend) from %s" % [worst, str(at)]
 	return ""
 
 ## closest distance between two polylines away from their ends (6 mm), and whether that closest pair is at a shared end (a joint)
@@ -175,13 +273,18 @@ func _initialize() -> void:
 			wb.backend.set_probe("red", [3, 3]); wb.backend.set_probe("black", [b.w - 4, b.h - 4])
 			wb.sync_board(); await _frames(4)
 			await audit(t + " built, probe and leads on")
+		await budget(t)   # the busiest state: every lead of the job is on the bench
 		# drag: a wire being drawn corner to corner across the board, then the scope probe moved to the far corner
 		wb.set_tool("wire"); wb.wire_from = Vector2i(1, 1); await _frames(1)
 		wb.preview_wire_to(Vector2i(b.w - 2, b.h - 2))
 		ok(wb.wire_preview != null, t + ": the wire being drawn is shown")
 		await audit(t + " drawing a wire")
 		wb.set_tool("select")
-		wb.backend.set_probe("ch1", [1, b.h - 2]); wb.sync_board(); await _frames(2)
+		# 0.7: onto a part pin far away (an empty hole is refused by the engine, so this state never moved the probe before)
+		var far := probe_pins(1)
+		if not far.is_empty(): wb.backend.set_probe("ch1", far[0])
+		wb.sync_board(); await _frames(2)
+		ok(not far.is_empty() and str(wb.backend.probes.get("ch1")) == str(far[0]), t + ": the probe moved to a far pin %s" % str(far))
 		await audit(t + " probe moved")
 	# the free bench's testbed devices
 	for d in ([] if OS.get_environment("WIRES_JOBS") != "" else Testbed.DEVICES):

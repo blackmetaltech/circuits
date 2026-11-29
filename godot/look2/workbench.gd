@@ -722,7 +722,7 @@ func sync_board() -> void:
 	var shown: Array = backend._all_parts if not backend._all_parts.is_empty() else backend.parts   # the 3D bench shows the PP3 too (the classic stall drew it in its supply view)
 	for p in shown: sp += "%s:%s:%d:%d:%d|" % [p.uid, p.partId, p.x, p.y, p.rot]
 	if sp != _sig_parts:
-		_sig_parts = sp; _solids_at = -1
+		_sig_parts = sp; _solids_at = -1; _static_ok = false
 		var keep := {}
 		for p in shown:
 			var key := "%s:%s:%d:%d:%d" % [p.uid, p.partId, p.x, p.y, p.rot]   # partId too: 5-1's fixed fan and 5-2's strip are both uid f1
@@ -753,7 +753,7 @@ func sync_board() -> void:
 			n.build(w.path, Wire3D.palette(i + 2), bool(w.get("fixed", false)), board, 0.0, obst, bodies)
 			obst.append_array(n.seg_boxes())
 			wires3d[w.wid] = n; i += 1
-		_solids_at = -1
+		_solids_at = -1; _static_ok = false
 	# 0.7: the leads are routed again when anything on the board, a probe, the lid or the board itself moves (never every frame):
 	# the probes and the meter leads first, then the supply leads over them
 	if case_node and is_instance_valid(case_node) and case_node.lid:
@@ -763,12 +763,15 @@ func sync_board() -> void:
 		if _lid_still == 3: _lid_stable = lk
 	var isig := ""
 	for inst in [scope, psu, dmm, fan, mcu, iso_box]: if inst != null: isig += "%s%s" % [str(inst.global_transform.origin.snapped(Vector3.ONE * 0.0005)), "v" if inst.visible else "h"]
-	var lsig := "%s|%s|%s|%s|%s|%s" % [_sig_parts, _sig_wires, str(backend.probes), _lid_stable, str(board.global_transform), isig]
+	if scope and scope.has_method("parked_visible"): isig += "p" if scope.parked_visible() else "n"   # the parked probe is a still solid
+	var ssig := "%s|%s|%s|%s|%s" % [_sig_parts, _sig_wires, _lid_stable, str(board.global_transform), isig]
+	var lsig := ssig + "|" + str(backend.probes)
 	var moved := lsig != _lead_route_sig
 	_lead_route_sig = lsig
+	if ssig != _static_sig: _static_sig = ssig; _static_ok = false   # the bench itself moved, not only a probe
 	if moved: _solids_at = -1
-	_probes(); _meter_leads()
-	if moved: _cables()
+	if moved: _cables()   # in the order of _route_rank
+	_meter_leads(); _probes()
 	_refresh_targets()   # 0.5: the target rings follow the board
 
 var _lead_route_sig := ""
@@ -861,20 +864,26 @@ func _probe_draw(ch: int) -> void:
 	var to: Vector3 = _call(scope, "bnc_world", [ch]) if scope and scope.has_method("bnc_world") else Vector3(-0.2, 0.03, -0.17)
 	var to_dir: Vector3 = _call(scope, "front_dir") if scope and scope.has_method("front_dir") else Vector3.BACK
 	if cable: cable.queue_free()
-	cable = MeshKit.add(self, MeshKit.tube(_route("probe%d" % ch, from, from_dir, to, to_dir, 0.0013, 1.08), 0.0013, 8), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.55))
+	cable = MeshKit.add(self, _lead_tube(_route("probe%d" % ch, from, from_dir, to, to_dir, 0.0013, 1.08), 0.0013), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.55))
 	cable.set_meta(CableRoute.META_CABLE, true)
 	# the thin ground lead is routed after the cable, so it drapes over it rather than the cable starting inside it
 	if node.has_meta("gnd"): (node.get_meta("gnd") as Node).queue_free()
 	for c in board.connectors:
 		if str(c.role) == "ground":
 			var g := board.pad_world(int(c.pad[0]), int(c.pad[1])) + Vector3(0, 0.012, 0)
-			# the ground clip bites the side of the ground post below the supply's clip on its top (two clips, one post)
-			var gp := g + Vector3(0.0045, -0.006, 0)
-			# the ground lead leaves the probe's collar near the tip, sideways, well away from the cable at the probe's tail
-			var gl := _route("gnd%d" % ch, top + rot.call(Vector3(0.0045, 0.008, 0.006)), rot.call(Vector3(1.0, 0.1, -0.2)), gp + Vector3(0.004, 0, 0), Vector3(1, 0.15, 0), 0.0007, 1.1)
-			var gm := MeshKit.add(self, MeshKit.tube(gl, 0.0007, 6), MeshKit.m("black_plastic"))
+			# the ground clip bites the side of the ground post below the supply's clip on its top (two clips, one post), on the side
+			# that faces the probe, and the lead leaves the clip's tail towards the probe (0.7, W2: both ends faced +x, so a short lead
+			# had to turn round on itself)
+			var col: Vector3 = top + rot.call(Vector3(0.0045, 0.008, 0.006))
+			var tow := Vector3(col.x - g.x, 0, col.z - g.z)
+			tow = tow.normalized() if tow.length() > 0.002 else Vector3.RIGHT
+			var gp := g + tow * 0.0045 + Vector3(0, -0.006, 0)
+			# the ground lead leaves the probe's collar near the tip, under the finger guard, towards the ground post and down
+			var gl := _route("gnd%d" % ch, col, (-tow + Vector3(0, -0.3, 0)).normalized(), gp + tow * 0.004, (tow + Vector3(0, 0.3, 0)).normalized(), 0.0007, 1.1)
+			var gm := MeshKit.add(self, _lead_tube(gl, 0.0007, 6), MeshKit.m("black_plastic"))
 			gm.set_meta(CableRoute.META_CABLE, true)
 			var gc := MeshKit.add(gm, MeshKit.rounded_box(Vector3(0.007, 0.002, 0.0025), 0.0006), MeshKit.m("black_plastic"), gp)
+			gc.rotation.y = atan2(-tow.z, tow.x)
 			gc.set_meta(CableRoute.META_NONE, true)
 			node.set_meta("gnd", gm); break
 	if ch == 1: probe_cable = cable
@@ -901,7 +910,7 @@ func _meter_leads() -> void:
 		var jack: Vector3 = _call(dmm, "jack_world", [k]) if dmm.has_method("jack_world") else dmm.global_position + dmm.global_transform.basis * Vector3(-0.02 if which == "red" else 0.02, 0.02, 0.06)
 		var jd: Vector3 = _call(dmm, "jack_dir") if dmm.has_method("jack_dir") else dmm.global_transform.basis.z
 		var tail := top + Vector3(0.004, 0.012, 0.03)
-		MeshKit.add(n, MeshKit.tube(_route(which, tail, Vector3(0.004, 0.010, 0.028), jack, jd, 0.0011, 1.1), 0.0011, 8), m)
+		MeshKit.add(n, _lead_tube(_route(which, tail, Vector3(0.004, 0.010, 0.028), jack, jd, 0.0011, 1.1, 0.004 if which == "red" else -0.004), 0.0011), m)
 
 func _catenary(a: Vector3, b: Vector3, sag: float, n := 24) -> PackedVector3Array:
 	var out := PackedVector3Array()
@@ -915,26 +924,150 @@ func _catenary(a: Vector3, b: Vector3, sag: float, n := 24) -> PackedVector3Arra
 ## 0.7: the bench's solids for the lead router (CableRoute.collect), once per frame; `skip`: nodes left out (the lead being built).
 var _solids: Array = []
 var _solids_at := -1
-var _routed := {}   ## lead key -> its segment boxes: a lead routed later drapes over the leads already there
-func solids(skip: Array = [], except_key := "") -> Array:
+var _routed := {}   ## lead key -> [line, radius, AABB, chunks] (CableRoute.prior_of): a lead routed later crosses over the leads already there
+var _grid := {}          ## CableRoute.grid_of(_solids), built when a lead first needs it after the solids were collected
+var _route_cache := {}   ## lead key -> [signature, line, control points]
+var _route_ver := {}     ## lead key -> how often its line changed (the leads after it read it)
+var route_usec := 0      ## routing time since the last reset (route_all_cold, route_probe_drag)
+var route_runs := 0      ## leads actually routed (cache misses) since the last reset
+func solids(skip: Array = [], _except_key := "") -> Array:
 	var f := Engine.get_process_frames()
 	if f != _solids_at or _solids.is_empty():
-		_solids = CableRoute.collect(self, [cables_root]); _solids_at = f
-		# the board's jumpers are solids for the off-board leads (a lead lies over them, not through them)
-		if board != null:
-			for k in wires3d:
-				if is_instance_valid(wires3d[k]):
-					for bb in (wires3d[k] as Wire3D).seg_boxes(): _solids.append(CableRoute.world_box(board.global_transform * bb, "wire " + str(k)))
-	var out: Array = _solids if skip.is_empty() else CableRoute.collect(self, [cables_root] + skip)
-	if _routed.is_empty(): return out
-	out = out.duplicate()
-	for k in _routed: if k != except_key: out.append_array(_routed[k])
-	return out
+		_solids_at = f
+		# 0.7 (W6): the bench's still solids are collected (and indexed) only when the bench changed; the probe bodies, which follow the
+		# pointer while a probe is dragged, every time
+		if not _static_ok or _static.is_empty():
+			var dyn_nodes: Array = [cables_root]
+			for pn in [probe_node, probe2_node]: if pn != null: dyn_nodes.append(pn)
+			_static = CableRoute.collect(self, dyn_nodes)
+			# the board's jumpers are solids for the off-board leads (a lead lies over them, not through them)
+			if board != null:
+				for k in wires3d:
+					if is_instance_valid(wires3d[k]):
+						for bb in (wires3d[k] as Wire3D).seg_boxes(): _static.append(CableRoute.world_box(board.global_transform * bb, "wire " + str(k)))
+			_grid = CableRoute.grid_of(_static)
+			_mark_dirty()
+			_static_ok = true
+		var dyn: Array = []
+		for pn in [probe_node, probe2_node]:
+			if pn != null and is_instance_valid(pn) and (pn as Node3D).is_visible_in_tree(): dyn.append_array(CableRoute.collect(pn))
+		var changed := dyn.size() != _dyn.size()
+		if not changed:
+			for i in dyn.size(): if dyn[i][0] != _dyn[i][0]: changed = true; break
+		if changed:
+			_gen += 1
+			for sl in _dyn: _dirty.append([_gen, sl[0]])
+			for sl in dyn: _dirty.append([_gen, sl[0]])
+		_dyn = dyn
+		_grid["x"] = dyn
+		_solids = _static + dyn
+	return _solids if skip.is_empty() else CableRoute.collect(self, [cables_root] + skip)
 
-func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float) -> PackedVector3Array:
-	var line := CableRoute.route(a, da, b, db, solids([], key), r, slack)
-	_routed[key] = CableRoute.boxes_of(line, r, key)
+var _static: Array = []   ## the still solids (everything but the probe bodies), indexed in _grid
+var _static_ok := false
+var _static_sig := ""
+var _dyn: Array = []      ## the probe bodies' solids, checked besides the grid
+
+## 0.7 (W6): what changed since the last collect, as boxes (a solid moved, came or went). A cached lead is kept unless one of these boxes
+## comes near it, so a moved probe rebuilds only the leads near the probe's old and new place.
+var _solid_map := {}        ## solid name (with its count) -> its world AABB, at the last collect
+var _dirty: Array = []      ## [generation, AABB] since the oldest cached lead
+var _gen := 0
+func _mark_dirty() -> void:
+	_gen += 1
+	var m := {}
+	for sl in _static:
+		var k := str(sl[1])
+		var j := 0
+		while m.has(k + "#" + str(j)): j += 1
+		m[k + "#" + str(j)] = sl[0]
+	if _dirty.size() > 300: _dirty.clear(); _route_cache.clear()   # too much changed: everything is routed again
+	for k in m:
+		if not _solid_map.has(k): _dirty.append([_gen, m[k]])
+		elif _solid_map[k] != m[k]: _dirty.append([_gen, m[k]]); _dirty.append([_gen, _solid_map[k]])
+	for k in _solid_map: if not m.has(k): _dirty.append([_gen, _solid_map[k]])
+	_solid_map = m
+
+## the fixed order the leads are laid in (and built in, sync_board): each lead crosses over the ones before it
+static func _route_rank(key: String) -> int:
+	# the leads that stay put first, the probes' leads last: a probe dragged over the board rebuilds only its own cable and ground lead
+	match key:
+		"lead_parked": return 40
+		"red": return 50
+		"black": return 51
+		"gnd1": return 60
+		"gnd2": return 61
+		"probe1": return 70
+		"probe2": return 71
+	return 10 + int(key.trim_prefix("lead")) if key.begins_with("lead") else 99
+
+## 0.7 (W2, W6): a lead is constructed (CableRoute.route: stubs, a few nodes, smooth spans) and cached: it is built again only when one
+## of its ends, a solid near it or a lead laid before it near it has changed. A moved probe rebuilds its own cable and ground lead.
+func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float, lateral := 0.0) -> PackedVector3Array:
+	var sol := solids()
+	var t0 := Time.get_ticks_usec()
+	var h := hash([a.snapped(Vector3.ONE * 1e-5), da.snapped(Vector3.ONE * 1e-4), b.snapped(Vector3.ONE * 1e-5), db.snapped(Vector3.ONE * 1e-4), snappedf(r, 1e-5), snappedf(slack, 1e-4), snappedf(lateral, 1e-5)])
+	var rank := _route_rank(key)
+	var cor := AABB(a, Vector3.ZERO).expand(b).grow(maxf(0.06, a.distance_to(b) * 0.4)); cor.size.y += 0.25
+	var prior: Array = []
+	for k in _routed:
+		if _route_rank(k) < rank and (_routed[k][2] as AABB).intersects(cor):
+			prior.append(_routed[k]); h = hash([h, k, _route_ver.get(k, 0)])
+	var line: PackedVector3Array
+	var ctrl := 0
+	var c: Array = _route_cache.get(key, [])
+	var valid := not c.is_empty() and int(c[0]) == h
+	if valid:   # a solid that changed since this lead was laid, near the lead (run by run), makes it stale
+		var near: AABB = (c[4] as AABB).grow(0.01)
+		for d in _dirty:
+			if int(d[0]) <= int(c[3]) or not (d[1] as AABB).intersects(near): continue
+			var dbx: AABB = (d[1] as AABB).grow(0.01)
+			for ch in c[5]:
+				if (ch[0] as AABB).intersects(dbx): valid = false; break
+			if not valid: break
+	if valid:
+		line = c[1]; ctrl = c[2]
+	else:
+		line = CableRoute.route(a, da, b, db, sol, r, slack, prior, lateral, _grid)
+		ctrl = CableRoute.last_ctrl
+		var lb := AABB(line[0], Vector3.ZERO)
+		for q in line: lb = lb.expand(q)
+		_routed[key] = CableRoute.prior_of(line, r)
+		_route_cache[key] = [h, line, ctrl, _gen, lb, _routed[key][3]]
+		_route_ver[key] = int(_route_ver.get(key, 0)) + 1
+		route_runs += 1
+	if not _routed.has(key): _routed[key] = CableRoute.prior_of(line, r)
+	route_usec += Time.get_ticks_usec() - t0
+	_last_ctrl = ctrl
 	return line
+
+var _last_ctrl := 0
+## a lead's tube; its mesh carries how many nodes the lead was built from (tests/look2_wires_flow checks it)
+func _lead_tube(line: PackedVector3Array, r: float, sides := 8) -> Mesh:
+	var m := MeshKit.tube(line, r, sides)
+	m.set_meta("ctrl", _last_ctrl)
+	return m
+
+## Timing hooks for tests/look2_wires_flow (W6): every lead of the bench routed from cold, then a probe moved.
+func route_all_cold() -> Dictionary:
+	_solids_at = -1; _static_ok = false
+	var t0 := Time.get_ticks_usec()
+	var ns := solids().size()
+	var cms := float(Time.get_ticks_usec() - t0) / 1000.0
+	_dirty.clear()
+	_route_cache.clear(); _routed.clear(); route_usec = 0; route_runs = 0; CableRoute.prof = {}
+	_probe_sig.clear(); _lead_sig = ""
+	_cables(); _meter_leads(); _probes()
+	if OS.get_environment("CB_ROUTE_DEBUG") != "": print("    route profile (us): ", CableRoute.prof)
+	return {"leads": route_runs, "ms": float(route_usec) / 1000.0, "solids": ns, "collect_ms": cms}
+
+func route_probe_drag(pad: Array) -> Dictionary:
+	backend.set_probe("ch1", pad)
+	route_usec = 0; route_runs = 0
+	var t0 := Time.get_ticks_usec()
+	_probe_sig.clear()   # the probe moved: the bench update below is what one drag frame costs
+	sync_board()
+	return {"leads": route_runs, "ms": float(route_usec) / 1000.0, "total_ms": float(Time.get_ticks_usec() - t0) / 1000.0}
 
 ## Leads from the instruments to the ticket's connectors (supply to V12 and GND, the MCU pin to PIN, the fan to its terminal).
 func _cables() -> void:
@@ -953,7 +1086,7 @@ func _cables() -> void:
 	var add := func(a: Vector3, b: Vector3, m: Material, sag: float, ad := Vector3.UP) -> void:
 		if a == Vector3.INF or b == Vector3.INF: return
 		nlead[0] += 1
-		MeshKit.add(cables_root, MeshKit.tube(_route("lead%d" % nlead[0], a, ad, b + Vector3(0, 0.012, 0), Vector3.UP, 0.0011, 1.06 + sag), 0.0011, 8), m)
+		MeshKit.add(cables_root, _lead_tube(_route("lead%d" % nlead[0], a, ad, b + Vector3(0, 0.012, 0), Vector3.UP, 0.0011, 1.06 + sag), 0.0011), m)
 		# minigrabber clip: dark body, coloured collar, steel hook onto the post (a tool on the post, not a wire)
 		for clip in [MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([b + Vector3(0, 0.012, 0), b + Vector3(0, 0.003, 0)]), 0.0017, 12), MeshKit.m("black_plastic")),
 				MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([b + Vector3(0, 0.0115, 0), b + Vector3(0, 0.0095, 0)]), 0.0019, 12), m),
@@ -970,7 +1103,7 @@ func _cables() -> void:
 	if benches.size() > 1 and str(benches[1].get("plus", "")) == minus and mode != "free" and psu != null: neg = str(benches[1].get("minus", ""))
 	if scope and scope.has_method("parked_ends") and scope.parked_visible():
 		var pe: Array = scope.parked_ends()
-		scope.set_parked_line(_route("lead_parked", pe[0], pe[1], pe[2], pe[3], 0.0017, 1.05))
+		scope.set_parked_line(_route("lead_parked", pe[0], pe[1], pe[2], pe[3], 0.0017, 1.05), _last_ctrl)
 	else: _routed.erase("lead_parked")
 	if plus == "" and ticket_id == TICKET: plus = "V12"; minus = "GND"
 	if mode == "free": plus = "V12"; minus = "GND"
@@ -1000,7 +1133,7 @@ func _cables() -> void:
 			else:
 				var e: Vector3 = fan.lead_end_world(i)
 				nlead[0] += 1
-				MeshKit.add(cables_root, MeshKit.tube(_route("lead%d" % nlead[0], a, fan.lead_start_dir(), e, -fan.lead_dir(), 0.0012, 1.15), 0.0012, 8), fan.lead_mat(i))
+				MeshKit.add(cables_root, _lead_tube(_route("lead%d" % nlead[0], a, fan.lead_start_dir(), e, -fan.lead_dir(), 0.0012, 1.15, 0.004 * (float(i) - 0.5)), 0.0012), fan.lead_mat(i))
 				var tipm := MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([e, e + fan.lead_dir() * 0.007]), 0.00075, 8), MeshKit.mat(Color(0.86, 0.52, 0.34), 0.3))
 				tipm.set_meta(CableRoute.META_NONE, true)
 
@@ -1409,7 +1542,7 @@ func preview_wire_to(pad: Vector2i) -> void:
 		var inv := board.global_transform.affine_inverse()
 		var obst := board_obstacles()
 		for k in wires3d: if is_instance_valid(wires3d[k]): obst.append_array((wires3d[k] as Wire3D).seg_boxes())
-		for k in _routed: for sl in _routed[k]: obst.append(inv * (sl[0] as AABB))   # the leads lying over the board
+		for k in _routed: for sl in CableRoute.boxes_of(_routed[k][0], float(_routed[k][1]), str(k)): obst.append(inv * (sl[0] as AABB))   # the leads lying over the board
 		var near_board := board.global_transform * AABB(Vector3(-0.03, -0.02, -0.03), Vector3(board.w * P + 0.06, 0.1, board.h * P + 0.06))
 		for sl in solids(): if (sl[0] as AABB).intersects(near_board) and not str(sl[1]).begins_with("fr4") and not str(sl[1]).begins_with("part ") and not str(sl[1]).begins_with("wire "): obst.append(inv * (sl[0] as AABB))   # probes, posts, the case
 		var la := inv * a; var lb := inv * b
@@ -1424,6 +1557,7 @@ func preview_wire_to(pad: Vector2i) -> void:
 func _clear_wire_preview() -> void:
 	if wire_preview: wire_preview.queue_free(); wire_preview = null
 
+var _drag_button := 0   ## the button that started the current drag (only its release ends it)
 func _unhandled_input(e: InputEvent) -> void:
 	if mode == "title": return
 	if e is InputEventMouseButton:
@@ -1444,18 +1578,25 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif mb.pressed and tool == "select" and _wheel_value(mb.position, 1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1, not (mb.shift_pressed or (pad != null and pad.active))): pass
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed: g_dist = clampf(g_dist * 0.9, 0.12, 1.6)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed: g_dist = clampf(g_dist * 1.1, 0.12, 1.6)
-		elif mb.button_index == MOUSE_BUTTON_MIDDLE: _drag = "pan" if mb.pressed else ""
+		# 0.7 (owner on GRID: "if i drag with mouse the angle changes"): one drag does one thing, fixed when the button goes down: a
+		# second button during a drag changes nothing, and a drag that starts on a part or a wire never moves the camera
+		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
+			if mb.pressed:
+				if _drag == "": _drag = "hold" if not _pick_item(mb.position).is_empty() else "pan"; _drag_button = MOUSE_BUTTON_MIDDLE
+			elif _drag_button == MOUSE_BUTTON_MIDDLE: _drag = ""; _drag_button = 0
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			if mb.pressed: _drag = "orbit_pending"; _last_mouse = mb.position
-			else:
-				if _drag == "orbit_pending": _right_click(mb.position)
-				_drag = ""
+			if mb.pressed:
+				if _drag == "": _drag = "item_pending" if not _pick_item(mb.position).is_empty() else "orbit_pending"; _drag_button = MOUSE_BUTTON_RIGHT; _last_mouse = mb.position
+			elif _drag_button == MOUSE_BUTTON_RIGHT:
+				if _drag == "orbit_pending" or _drag == "item_pending": _right_click(mb.position)
+				_drag = ""; _drag_button = 0
 		elif mb.button_index == MOUSE_BUTTON_LEFT: _left(mb.pressed, mb.position)
 		_last_mouse = mb.position
 	elif e is InputEventMouseMotion:
 		var mm := e as InputEventMouseMotion
 		if _jockey_drag: _jockey_to(mm.position); return
 		if _drag == "orbit_pending" and mm.position.distance_to(_last_mouse) > 4.0: _drag = "orbit"
+		if _drag == "item_pending" and mm.position.distance_to(_last_mouse) > 4.0: _drag = "hold"   # started on a part: the camera stays
 		if _drag == "orbit":
 			g_yaw -= mm.relative.x * 0.005; g_pitch = clampf(g_pitch - mm.relative.y * 0.004, deg_to_rad(-88), deg_to_rad(-5))
 		elif _drag == "pan":

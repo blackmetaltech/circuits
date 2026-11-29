@@ -216,7 +216,9 @@ func _build_probe() -> void:
 	var cp := PackedVector3Array([bnc, bnc + Vector3(0, -0.004, 0.012), Vector3(0.085, 0.045, 0.1), Vector3(0.1, 0.010, 0.125), Vector3(0.105, 0.0035, 0.15), Vector3(0.1, 0.0035, 0.19), rear_w + Vector3(0.025, -0.005, 0.01), rear_w])
 	_parked_cable = MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(cp, 0.025, 6), 0.0017, 8), MeshKit.mat(Color(0.05, 0.05, 0.055), 0.6, 0.0, {"normal": 0.0, "rough_tex": false}))
 	_parked_cable.set_meta(CableRoute.META_CABLE, true)
-	_probe.set_meta(CableRoute.META_GROUP, true)
+	# 0.7 (W2): not one solid group: its ground lead and clip reach 12 cm out, and one box round them all covered the MCU board and its
+	# lead's start. Each part of the parked probe is its own solid (tubes per segment)
+	_probe.set_meta(CableRoute.META_PARTS, true)
 	Instruments3D.hit(_probe, "scope_probe", Vector3(0.12, 0.03, 0.035), Vector3(-0.04, 0.005, 0.02))
 
 ## World position of the hook tip of the parked probe.
@@ -228,11 +230,12 @@ func parked_visible() -> bool: return _probe.visible
 ## the parked probe's cable: [BNC end, its direction, the probe's tail, its direction] (world), for the bench's lead router
 func parked_ends() -> Array:
 	return [bnc_world(1), front_dir(), _probe.to_global(Vector3(0.055, 0, 0)), _probe.global_transform.basis.x.normalized()]
-func set_parked_line(line: PackedVector3Array) -> void:
+func set_parked_line(line: PackedVector3Array, ctrl := -1) -> void:
 	var inv := global_transform.affine_inverse()
 	var loc := PackedVector3Array()
 	for p in line: loc.append(inv * p)
 	_parked_cable.mesh = MeshKit.tube(loc, 0.0017, 8)
+	_parked_cable.mesh.set_meta("ctrl", ctrl)
 
 ## 0.7: where a probe cable leaves channel ch's BNC (world), and the BNC's outward direction.
 func bnc_world(ch: int) -> Vector3: return to_global(Vector3(0.070 + 0.036 * float(clampi(ch, 1, 2) - 1), CY - 0.052, Z0 + 0.014))
