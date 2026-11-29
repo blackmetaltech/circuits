@@ -25,6 +25,8 @@ import { say } from './text';
 import { boardJunctions, danglingEnds, openPins, pinLabel, shortAcross } from './touch';
 import { capFirst, nameVars, partNames } from './names';
 import { traceTarget } from './trace';
+import { gadgetOf } from './gadget';
+import { chargeView, handsOff } from './charge';
 
 export interface Sol { rig: Rig; ckt: Circuit; x: Float64Array; state: number[] }
 export interface UiDeps {
@@ -91,6 +93,11 @@ export function evalCond(expr: string | undefined, s: NodeState, tk: TicketState
     else if (atom === 'shorted') v = tk.board.meter.mode === 'dca' && tk.board.meter.pads.length === 2;
     else if (atom === 'supplyset') v = def.instruments.supply !== undefined && tk.instruments.supply.v !== def.instruments.supply.v;
     else if (atom === 'answered') v = (def.answers ?? []).every((a) => tk.predictions[a.id] !== undefined);
+    else if (atom === 'discharged') v = !!def.charge && Object.entries(tk.stored ?? {}).every(([uid, x]) => !tk.board.parts.some((p) => p.uid === uid) || Math.abs(x) <= def.charge!.safeV);   // chapter 9: nothing on the board holds more than the safe voltage
+    else if (atom === 'handsfree') v = !!def.charge && handsOff(def, tk) === null;   // chapter 9: the board may be touched (unplugged, discharged, checked)
+    else if (atom === 'tool') v = !!tk.tool;
+    else if (atom.startsWith('low:')) { const u = atom.slice(4), x = tk.stored?.[u]; v = !!def.charge && (!tk.board.parts.some((p) => p.uid === u) || x === undefined || Math.abs(x) <= def.charge.safeV); }   // chapter 9: that part holds no more than the safe voltage (or has left the board)
+    else if (atom === 'gadget') v = !!def.gadget && gadgetOf(def, tk)?.works === true;   // chapter 9: the customer's gadget works on the live bench
     else if (atom === 'jockey') v = tk.board.parts.some((p) => p.pos !== undefined && p.fixed === true && getDef(p.partId)?.kind === 'SLIDEWIRE');   // the jockey has been moved at least once
     else v = false;
     return neg ? !v : v;
@@ -140,7 +147,7 @@ function liveSpecs(sol: Sol, def: LevelDef, cond = ''): { id: string; value: num
   return out;
 }
 
-const CHAPTER: Record<number, { title: string; blurb: string }> = { 1: { title: 'chapter.1.title', blurb: 'chapter.1.blurb' }, 2: { title: 'chapter.2.title', blurb: 'chapter.2.blurb' }, 3: { title: 'chapter.3.title', blurb: 'chapter.3.blurb' }, 4: { title: 'chapter.4.title', blurb: 'chapter.4.blurb' }, 5: { title: 'chapter.5.title', blurb: 'chapter.5.blurb' }, 6: { title: 'chapter.6.title', blurb: 'chapter.6.blurb' } };
+const CHAPTER: Record<number, { title: string; blurb: string }> = { 1: { title: 'chapter.1.title', blurb: 'chapter.1.blurb' }, 2: { title: 'chapter.2.title', blurb: 'chapter.2.blurb' }, 3: { title: 'chapter.3.title', blurb: 'chapter.3.blurb' }, 4: { title: 'chapter.4.title', blurb: 'chapter.4.blurb' }, 5: { title: 'chapter.5.title', blurb: 'chapter.5.blurb' }, 6: { title: 'chapter.6.title', blurb: 'chapter.6.blurb' }, 9: { title: 'chapter.9.title', blurb: 'chapter.9.blurb' } };
 const GAUGE_UNIT: Record<string, { display: string; scale: number }> = { A: { display: 'mA', scale: 1000 }, uA: { display: 'µA', scale: 1e6 }, V: { display: 'V', scale: 1 }, W: { display: 'W', scale: 1 } };
 
 /** The scope's target band and lock for the open ticket (null when the ticket has no gauge). */
@@ -233,6 +240,8 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
         dangling: danglingEnds(b).map((e) => ({ wid: e.wid, pad: e.pad, text: say('wire.dangling', { pad: `${e.pad[0]},${e.pad[1]}`, end: t(e.first ? 'wire.end.first' : 'wire.end.last') }) })),
         openPins: openPins(b).map((e) => ({ uid: e.uid, pin: e.pin, pad: e.pad })),
         undoDepth: tk.undo.length, redoDepth: tk.redo.length, benched: tk.lastBench ? { pass: tk.lastBench.pass, stars: tk.lastBench.stars } : null,
+        // chapter 9: the customer's gadget (driven by the live frame) and the stored charge (R-3)
+        ...(def.gadget ? { gadget: gadgetOf(def, tk) } : {}), ...(def.charge ? { charge: chargeView(def, tk, say) } : {}),
       };
     },
 
@@ -266,7 +275,7 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
         }
         if (d.kind === 'C' || d.kind === 'CE') {   // a capacitor: the voltage it holds and its charge, for the swelling top and the readout
           const ce = sol?.ckt.elements.find((x) => (x.el.owner || x.el.id) === p.uid && x.el.kind === 'C');
-          const vc = ce && tk.live.powered ? (sol!.state[ce.so] ?? 0) : 0;
+          const vc = ce && (tk.live.powered || !!o.def.charge) ? (sol!.state[ce.so] ?? 0) : 0;   // chapter 9: an unplugged set still holds its charge
           Object.assign(o2, { cap: { v: sig(vc, 5), q: sig(vc * (ce?.el.p.c ?? 0), 5), vrated: v0(p, d), vfull: d.model.ic ?? null } });
         }
         if (d.kind === 'LED') Object.assign(o2, { led: { i: sig(iPin, 5), mA: r4(iPin * 1000), bloom: smoked ? 0 : ledBloom(iPin), mood: ledMood(iPin, smoked) } });
@@ -288,6 +297,7 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
         issues: tk.live.issues.map((i) => ({ key: i.key, text: text(i) })),
         vmin: sig(nodes.vmin, 5), vmax: sig(nodes.vmax, 5), nodes: (nodes.nodes as { v: number; norm: number }[]).map((n) => ({ ...n, v: sig(n.v, 5), norm: r4(n.norm) })), ambient: th.ambient,
         parts, wires: cur.wires.map((w) => ({ wid: w.wid, i: sig(w.i, 5), speed: dotSpeed(w.i) })), events,
+        ...(o.def.gadget ? { gadget: gadgetOf(o.def, tk) } : {}), ...(o.def.charge ? { charge: chargeView(o.def, tk, say) } : {}),
       };
     },
 

@@ -9,7 +9,7 @@ import { partPrice } from './metrics';
 import { REGIONS } from '../regions';
 
 const def = (id: string) => LEVEL_DEFS.find((d) => d.id === id)!;
-const REPAIRS = ['1-1', '1-2', '1-3', '1-4', '2-1', '3-1', '3-3', '5-1', '6-1', '6-2', '6-3', '6-4', '6-5', '6-6'];   // chapter 6 since 0.7: every op-amp job arrives faulty   // 2-1 since 0.4.0 (D-bench-ch2 delivered): the weather station arrives with its unloaded divider; 3-1 and 3-3 since D-bench-ch23
+const REPAIRS = ['1-1', '1-2', '1-3', '1-4', '2-1', '3-1', '3-3', '5-1', '6-1', '6-2', '6-3', '6-4', '6-5', '6-6', 'R-1', 'R-2', 'R-3'];   // chapter 9 (Repairs) since layer 0.7   // chapter 6 since 0.7: every op-amp job arrives faulty   // 2-1 since 0.4.0 (D-bench-ch2 delivered): the weather station arrives with its unloaded divider; 3-1 and 3-3 since D-bench-ch23
 function open(id: string): Engine<NodeState> {
   const e = new Engine(GAME, { mode: 'learner' }); e.autosave = false;
   const st = structuredClone(e.state) as NodeState;
@@ -31,6 +31,7 @@ describe('repair tickets arrive faulty', () => {
     expect(uids).toEqual(d.fault!.parts.map((_, i) => `x${i + 1}`));
     expect(tk(e).board.wires.filter((w) => !w.fixed).map((w) => w.wid)).toEqual(d.fault!.wires.map((_, i) => `xw${i + 1}`));
     expect(tk(e).live.smoked).toEqual(d.fault!.smoked.map((i) => `x${i + 1}`));
+    if (d.mains) ok(e, 'readSafety');                                       // R-3: a mains set; the card comes first
     ok(e, 'power', true); ok(e, 'advance', 4);
     expect(ok(e, 'runBench').pass).toBe(false);
     expect(tk(e).burnCost ?? 0).toBe(0);                                    // arrived burnt: not the player's bill

@@ -42,6 +42,11 @@ export interface RigInput {
   regTau?: number;
   /** Chapter 6 (6-5): the temperature program of a fixed NTC (BenchPlan.heat): its resistor becomes a time-programmed NTCT element. */
   heat?: HeatDef;
+  /** Chapter 9 (R-3): the plug is out. No bench source is connected and the set's own constant-current loads (its supply) draw nothing: only what is
+   *  on the board (capacitors, resistors, a discharge tool) remains. */
+  unplugged?: boolean;
+  /** Chapter 9 (R-3): resistors from a pad's node to ground (node 0, the chassis): the discharge tool clipped on. */
+  toChassis?: readonly { id: string; pad: Pad; r: number }[];
 }
 
 export interface Rig {
@@ -147,6 +152,8 @@ export function buildRig(inp: RigInput): Rig {
 
   // overrides (hidden parameters, bench conditions), then smoked parts behave as failed parts
   for (const o of inp.overrides ?? []) if (o.key !== 'pos') for (const e of elements) if (e.owner === o.target || e.id === o.target) e.p[o.key] = o.value;
+  // chapter 9: an aged part measures drift x its marking (the resistor's own resistance, the capacitor's own capacitance; a bleeder stays as it is)
+  for (const p of board.parts) if (p.drift !== undefined && p.drift > 0) for (const e of elements) if (e.owner === p.uid && e.id === p.uid) { if (e.kind === 'R' && e.p.r !== undefined) e.p.r *= p.drift; if (e.kind === 'C' && e.p.c !== undefined) e.p.c *= p.drift; }
   let nl: Netlist = { nodeNames: names, elements, models: {}, modelTypes: {} };
   if (inp.smoked && inp.smoked.length > 0) nl = applyFailures(nl, inp.smoked, kinds);
   elements = nl.elements.slice();
@@ -160,7 +167,8 @@ export function buildRig(inp: RigInput): Rig {
   const sources: string[] = elements.filter((e) => e.kind === 'BAT' || e.kind === 'BENCH' || e.kind === 'V').map((e) => e.id);
   const add = (e: Element): void => { elements.push(e); };
   const nodeNames = names.slice();
-  for (const s of inp.supplies) {
+  if (inp.unplugged) elements = elements.filter((e) => e.kind !== 'CCL');
+  for (const s of inp.unplugged ? [] : inp.supplies) {
     const a = connNode(s.plus), b = connNode(s.minus);
     if (a < 0 || b < 0) continue;
     if (s.kind === 'bench') { add({ id: s.id, kind: 'BENCH', owner: s.id, nodes: [a, b], p: { v: s.fixed ?? inp.supply.v, ilim: inp.supply.ilim } }); sources.push(s.id); }
@@ -243,6 +251,7 @@ export function buildRig(inp: RigInput): Rig {
     const ia = endNode(tl.a), ib = endNode(tl.b);
     if (ia >= 0 && ib >= 0 && ia !== ib) add({ id: tl.id, kind: 'R', owner: tl.id, nodes: [ia, ib], p: { r: ov ? ov.value : tl.r } });
   }
+  for (const tl of inp.toChassis ?? []) { const n = padName(tl.pad), k = n === null ? -1 : nodeId(n); if (k > 0) add({ id: tl.id, kind: 'R', owner: tl.id, nodes: [k, 0], p: { r: tl.r } }); }
   for (const n of inp.probeLoads ?? []) { const k = nodeNames.indexOf(n.toLowerCase()); if (k > 0) add({ id: `load.${n.toLowerCase()}`, kind: 'R', owner: '', nodes: [k, 0], p: { r: PROBE_RIN } }); }
 
   const netlist: Netlist = { nodeNames, elements, models: {}, modelTypes: {} };

@@ -112,7 +112,7 @@ const PLANNED: [string, string][] = [
 ];
 
 function indexPage(chapters: number[]): string {
-  const jobs = LEVEL_DEFS.filter((d) => d.chapter > 0).length;
+  const jobs = LEVEL_DEFS.filter((d) => d.chapter > 0 && !WIKI_PENDING.includes(d.chapter)).length;
   const list = chapters.map((ch) => {
     const defs = LEVEL_DEFS.filter((d) => d.chapter === ch);
     const names = defs.map((d) => esc(t(d.titleKey))).join(' · ');
@@ -177,9 +177,13 @@ function controlsPage(): string {
 <p>The pad rumbles on power, on a pass and on a burn. The classic stall has its own controls on its help page.</p>`);
 }
 
+/** Chapters the wiki does not show yet: their jobs have no workbench stills (assets/jobs/<id>.jpg) until the front end renders them.
+ *  Chapter 9 (Repairs, R-1 .. R-3): engine and tests only so far (docs/API-REPAIRS.md). Remove a chapter here when its stills exist. */
+export const WIKI_PENDING: readonly number[] = [9];
+
 /** Every page: file name to HTML. */
 export function wikiPages(): Record<string, string> {
-  const chapters = [...new Set(LEVEL_DEFS.map((d) => d.chapter))].filter((c) => c > 0).sort((a, b) => a - b);
+  const chapters = [...new Set(LEVEL_DEFS.map((d) => d.chapter))].filter((c) => c > 0 && !WIKI_PENDING.includes(c)).sort((a, b) => a - b);
   const out: Record<string, string> = { 'index.html': indexPage(chapters), 'controls.html': controlsPage() };
   for (const ch of chapters) out[`chapter-${ch}.html`] = chapterPage(ch, LEVEL_DEFS.filter((d) => d.chapter === ch));
   return out;

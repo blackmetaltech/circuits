@@ -455,6 +455,8 @@ export interface ExplainContext {
   ce?: { rb: number; rc: number; beta: number; vcc: number; vbe: number };
   /** Chapter 6: the op-amp and comparator channels on the board (as built) and the ticket's fixed figures. */
   oa?: OaCtx;
+  /** Chapter 9: the repair ticket's gadget figures. */
+  rep?: RepCtx;
   /** How many failures the player already had on this ticket (the first burn teaches the cause, a repeat gives the worked formula). */
   prior?: number;
 }
@@ -528,9 +530,38 @@ function explainChapter6(f: BenchFailure, ctx: ExplainContext): Explained | null
   if (o.ticket === '6-7' && miss && /^v\d$/.test(id)) return { key: 'explain.oa.exam', vars: { value: sig(value), cond, want: sig((Number(v.lo) + Number(v.hi)) / 2) } };
   return null;
 }
+/** Chapter 9: the repair tickets' gadget figures as the board stands (from the level data and the parts' models; the measured value comes with the failure).
+ *  tape: the motor's stall voltage (I0 Ra), ke (V per rpm) and nominal rpm, the transistor's Vbe at the motor current. cd: the laser's threshold and nominal current.
+ *  crt: the line stage's current, the reservoir capacitance as MARKED on the board, the mains frequency. */
+export interface RepCtx { kind: 'tape' | 'cd' | 'crt'; vStall?: number; ke?: number; rpm?: number; vbe?: number; ith?: number; inom?: number; iLoad?: number; cMarked?: number; f?: number }
+/** Chapter 9 failures in plain words, with the measured number turned into what the customer hears or sees. Null when the failure is not one of theirs. */
+function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
+  const r = ctx.rep; if (!r || ctx.miss?.mode !== 'repair') return null;
+  const v = f.vars, id = String(v.id ?? ''), value = Number(v.value), lo = Number(v.lo), hi = Number(v.hi), cond = String(v.cond ?? '');
+  const miss = f.key === 'bench.level.fail' || f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan';
+  if (!miss || !Number.isFinite(value)) return null;
+  const condText = cond === '' || cond === 'nominal' || cond === 'battery' || cond === 'disc' ? '' : `, in the ${cond} test`;
+  if (r.kind === 'tape' && id === 'speed') {
+    const vs = r.vStall ?? 1, ke = r.ke ?? 1, nom = r.rpm ?? 1, rpm = Math.max(0, (value - vs) / ke);
+    const vars: Vars = { v: sig(value, 3), rpm: sig(rpm, 3), pct: sig((rpm / nom) * 100, 3), nom, lo: sig(lo, 3), hi: sig(hi, 3), vbe: sig(r.vbe ?? 0.76, 2), vb: sig(3 + (r.vbe ?? 0.76), 3) };
+    return { key: rpm <= 0 ? 'explain.rep.tape.stopped' : value < lo ? 'explain.rep.tape.slow' : 'explain.rep.tape.fast', vars };
+  }
+  if (r.kind === 'cd' && id === 'laser') {
+    const vars: Vars = { ma: value < 1e-6 ? 0 : sig(value * 1000, 3), lo: sig(lo * 1000, 3), hi: sig(hi * 1000, 3), ith: sig((r.ith ?? 0) * 1000, 3), inom: sig((r.inom ?? 0) * 1000, 3) };
+    return { key: value < 1e-3 ? 'explain.rep.cd.none' : value < (r.ith ?? 0) ? 'explain.rep.cd.dark' : value < lo ? 'explain.rep.cd.dim' : 'explain.rep.cd.hot', vars };
+  }
+  if (r.kind === 'crt' && id === 'ripple') {
+    const i = r.iLoad ?? 0, t = 1 / (2 * (r.f ?? 50)), q = i * t, cEff = value > 0 ? q / value : 0, cm = r.cMarked ?? 0;
+    const vars: Vars = { ripple: sig(value, 3), lim: sig(hi, 3), cond: condText, iMA: sig(i * 1000, 3), t: sig(t * 1000, 3), q: sig(q * 1e6, 3), cEff: si(cEff, 'F'), cMarked: cm > 0 ? si(cm, 'F') : '-', cNeed: si(q / hi, 'F') };
+    return { key: cm > 0 && cEff < 0.5 * cm ? 'explain.rep.crt.dried' : 'explain.rep.crt.small', vars };
+  }
+  if (r.kind === 'crt' && id === 'mean') return { key: 'explain.rep.crt.mean', vars: { value: sig(value, 3), lim: sig(lo, 3), cond: condText } };
+  return null;
+}
 function explainRaw(f: BenchFailure, ctx: ExplainContext): Explained {
   const v = f.vars, part = String(v.part ?? '');
   const num = (k: string): number => Number(v[k]);
+  const e9 = explainRepair(f, ctx); if (e9) return e9;
   const e4 = explainChapter4(f, ctx); if (e4) return e4;
   const e5 = explainChapter5(f, ctx); if (e5) return e5;
   const e6 = explainChapter6(f, ctx); if (e6) return e6;

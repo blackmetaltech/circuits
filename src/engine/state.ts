@@ -152,6 +152,8 @@ export interface LiveState {
   dw?: Record<string, number>;
   /** A single-sweep ticket (chapter 3): a hash of everything the sweep depends on; when it changes the sweep starts again from power-on. */
   sweep?: string;
+  /** Chapter 9: the gadget probe over the last powered frame: [min, max, mean, fraction of the frame at or above the gadget level]. */
+  watch?: number[];
 }
 
 export interface TicketState {
@@ -183,6 +185,12 @@ export interface TicketState {
   liveCond?: string;
   /** Chapter 4: the player has read the mains safety card of this ticket (it opens first, and cannot be skipped on the first view). */
   safetyRead?: boolean;
+  /** Chapter 9 (R-3): the voltage each charged part holds (uid -> V), simulated while unplugged; set again when the set is unplugged after a run. */
+  stored?: Record<PartUid, number>;
+  /** Chapter 9 (R-3): the discharge tool clipped from a pad to chassis (absent = in the drawer). */
+  tool?: { id: 'hv' | 'lead' | 'wire'; pad: Pad } | null;
+  /** Chapter 9 (R-3): the charged capacitors the meter has read below the safe voltage since the set was last plugged in. */
+  checked?: PartUid[];
 }
 
 export interface NodeProgress {

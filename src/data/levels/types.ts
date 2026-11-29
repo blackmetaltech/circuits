@@ -280,7 +280,7 @@ export interface LevelDef {
   /** 0.7 (Leo: "the heater's 50 ohm only in small print"): i18n key of one line on the ticket naming the key values of what is fixed on the board. */
   onBoard?: string;
   /** Plain-words explainer for a missed level spec: 'divider' (2-1, the load on the bottom resistor). */
-  explain?: 'divider' | 'bridge' | 'blackbox' | 'pot' | 'rc' | 'debounce' | 'coil' | 'caps' | 'rectifier' | 'zener' | 'regulator' | 'lm317' | 'zenerexam' | 'switch' | 'fet' | 'gate' | 'amp' | 'amplifierexam' | 'opamp';
+  explain?: 'divider' | 'bridge' | 'blackbox' | 'pot' | 'rc' | 'debounce' | 'coil' | 'caps' | 'rectifier' | 'zener' | 'regulator' | 'lm317' | 'zenerexam' | 'switch' | 'fet' | 'gate' | 'amp' | 'amplifierexam' | 'opamp' | 'repair';
   /** Chapter 3: the scope's time trace and its tube (see TraceDef). */
   trace?: TraceDef;
   /** Engraved slots on the board where a bin part belongs (2-2, 2-4): a clear outlined spot between two pads, shown until a part of `partId` is placed. */
@@ -295,6 +295,36 @@ export interface LevelDef {
   chit?: { x: number; y: number };
   /** Chapter-1 tickets of the vertical slice etc.; a ticket unlocks when every id here is passed (empty = open). */
   after?: string[];
+  /** Chapter 9 (repairs): the customer's gadget the front end shows working or not, driven by simulated values only (see GadgetDef, docs/API-REPAIRS.md). */
+  gadget?: GadgetDef;
+  /** Chapter 9 (R-3): parts that arrive holding a charge after the plug was pulled (the tube's anode, the main filter capacitor) and the rules for touching
+   *  the board while they do (see ChargeDef). */
+  charge?: ChargeDef;
+}
+
+/** The gadget on the bench (chapter 9). `probe` is a bench probe watched over every live frame (min, max, mean, and the fraction of the frame at or above `level`).
+ *  tape: the capstan motor's terminal voltage -> rpm = (V - I0 Ra) / ke of the motor part; works when the speed is inside `lo` .. `hi` (rpm).
+ *  cd:   the laser current -> light = slope (I - Ith) of the laser part; works when the current is inside `lo` .. `hi` (A): the disc reads and the spindle turns.
+ *  crt:  the B+ rail -> picture = the fraction of the frame the rail holds at or above `level` (V, the line stage's supply minimum); works when that is the whole
+ *        frame and the rail's ripple (max - min) is at most `hi` (V). */
+export interface GadgetDef { kind: 'tape' | 'cd' | 'crt'; probe: string; part: string; lo: number; hi: number; level?: number }
+
+/** Stored charge (chapter 9, R-3). `parts`: the board parts (uids) that arrive charged and to what voltage. While the set is unplugged the live view keeps
+ *  simulating them (sources removed, the capacitors starting from their stored voltage), so a discharge tool or a bleeder drains them by the RC law and the meter
+ *  reads it falling. Board edits are refused while the set is plugged in, while any stored voltage is above `safeV`, or until the meter has read every
+ *  capacitor rated at most `meterMax` volts below `safeV` (the tube is checked with the HV probe, not the meter). `tools`: the discharge tools on the bench. */
+export interface ChargeDef {
+  parts: { uid: string; v0: number }[];
+  safeV: number;
+  meterMax: number;
+  /** Discharge tools: resistance to chassis (ohm) and the highest voltage each may be put on. `wire` is a bare wire: allowed, and explained as the wrong way. */
+  tools: { id: 'hv' | 'lead' | 'wire'; r: number; vmax: number }[];
+  /** The expert's discharge: tool, pad (a pin of the part) and frames to hold it, in order (refActions). */
+  ref: { tool: 'hv' | 'lead'; pad: [number, number]; frames: number; meter?: [[number, number], [number, number]] }[];
+  /** The tube's anode recharges to this part's model `eht` (V) whenever the set has run with the line stage working (the flyback is not simulated). */
+  tube?: string;
+  /** Sim seconds per live frame while unplugged (real time: 1 / 30 s) and the step (BE, so a near-short decays without ringing). */
+  frameSim: number; h: number;
 }
 
 export type { Board, Wire };

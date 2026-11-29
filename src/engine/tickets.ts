@@ -47,5 +47,7 @@ export function openTicketIn(s: NodeState, def: LevelDef): void {
   const presets = { supply: ps.supply, gen: ps.gen, scope: ps.scope };
   const ticket: TicketState = newTicketState(def.id, startBoard(def), presets, drawHidden(s, def.hidden));
   for (const uid of faultSmoked(def)) ticket.live.smoked.push(uid);
+  // chapter 9 (R-3): the parts that arrive holding a charge
+  if (def.charge) ticket.stored = Object.fromEntries(def.charge.parts.map((p) => [p.uid, p.v0]));
   s.ticket = ticket;
 }

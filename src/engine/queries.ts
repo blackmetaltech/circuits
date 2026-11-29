@@ -34,6 +34,8 @@ import { say } from './text';
 import { buildDebrief, starsRule } from './debrief';
 import { hasTool } from './money';
 import { makeUiQueries, scopeTarget, shoebox } from './ui';
+import { gadgetOf } from './gadget';
+import { chargeView } from './charge';
 
 const regionString = (region: string, key: string): string => { const v = REGIONS.get(region).strings[key]; if (v === undefined) throw new Error(`Region '${region}' has no string '${key}'.`); return v; };
 
@@ -209,6 +211,17 @@ function explainCtx(tk: TicketState | null, def: LevelDef | undefined, prior = 0
     const src = def.supplies.find((x) => x.kind === 'pin');
     ctx.oa = { ticket: def.id, amps, rs: src?.kind === 'pin' ? src.rOut : 0, pullup: cn.V5 !== undefined && resBetween(cn.V5, cn.OUT ?? -1) > 0, heat: def.bench.heat?.pts };
   }
+  // chapter 9: the gadget figures (the motor, the laser, the reservoir as marked and the line stage's current)
+  if (def.explain === 'repair' && def.gadget) {
+    const g = def.gadget, gp = tk.board.parts.find((p) => p.uid === g.part), gm = gp ? getDef(gp.partId)?.model ?? {} : {};
+    if (g.kind === 'tape') ctx.rep = { kind: 'tape', vStall: (gm.i ?? 0) * (gm.Ra ?? 0), ke: gm.ke ?? 1, rpm: gm.rpm ?? 1, vbe: 0.76 };
+    else if (g.kind === 'cd') ctx.rep = { kind: 'cd', ith: gm.Ith ?? 0, inom: gm.Inom ?? 0 };
+    else {
+      const ce = tk.board.parts.filter((p) => !p.fixed && getDef(p.partId)?.kind === 'CE'), loads = tk.board.parts.filter((p) => p.fixed && getDef(p.partId)?.model.cc !== undefined);
+      const mainsF = (def.supplies.find((x) => x.kind === 'mains') as { f: number } | undefined)?.f ?? 50;
+      ctx.rep = { kind: 'crt', cMarked: ce.reduce((a, p) => a + (p.value ?? 0), 0), iLoad: loads.reduce((a, p) => a + (p.value ?? getDef(p.partId)!.model.i ?? 0), 0), f: mainsF };
+    }
+  }
   for (const p of tk.board.parts) {
     const d = getDef(p.partId); if (!d) continue;
     kinds[p.uid] = d.kind;
@@ -290,6 +303,8 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
           ribbon: t('safety.ribbon'), title: t('safety.card.title'), lines: [t('safety.card.1'), t('safety.card.2'), t('safety.card.3'), t('safety.card.4', { mentor })], button: t('safety.card.button'), keepOut: t('safety.keepout'), isolation: t('safety.isolation') } : null,
         selectors: (def.selectors ?? []).map((sd) => ({ id: sd.id, label: t(sd.labelKey), options: sd.options.map((x) => t(x.labelKey)), index: o.tk.sel?.[sd.id] ?? sd.initial })),
         camera: def.chapter === 4 || hasTool(s, 'thermal-camera'),   // 0.7 (D-tools-07): bought, it comes to every job
+        // chapter 9 (R-3): the picture-tube safety card (every step, in order; it opens first like the mains card and supersedes it on this job)
+        crt: def.charge ? { safetyRead: o.tk.safetyRead === true, firstView: !s.progress.codexSeen.includes('crt-safety'), title: t('crt.card.title'), lines: [t('crt.card.1'), t('crt.card.2'), t('crt.card.3', { safe: def.charge.safeV }), t('crt.card.4'), t('crt.card.5', { safe: def.charge.safeV }), t('crt.card.6'), t('crt.card.7')], button: t('crt.card.button') } : null,
       };
     },
     /** The board with part names, rotated pin pads and ratings, probes and meter. */
@@ -424,6 +439,10 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       if (na !== null && nb !== null) { const isl = new Set<string>(); for (const i of sol.ckt.issues) if (i.code === 'island') for (const n of i.nodes) isl.add(n); floating = isl.has(na) || isl.has(nb); }
       return done(m.mode === 'dca' ? makeProbe(sol.ckt, 'i(dmm)')(sol.x, sol.state) : makeProbe(sol.ckt, `v(${na},${nb})`)(sol.x, sol.state));
     },
+    /** Chapter 9: the customer's gadget on the bench (null on other tickets). */
+    gadget: (s) => { const o = defOf(s); return o && o.def.gadget ? gadgetOf(o.def, o.tk) : null; },
+    /** Chapter 9 (R-3): stored charge, the discharge tool and whether the board may be touched (null on other tickets). */
+    charge: (s) => { const o = defOf(s); return o && o.def.charge ? chargeView(o.def, o.tk, say) : null; },
     liveStatus: (s) => {
       const o = defOf(s); if (!o) return null;
       const l = o.tk.live;
