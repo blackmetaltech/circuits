@@ -176,7 +176,9 @@ static func tube(pts: PackedVector3Array, radius: float, sides := 10, caps := tr
 				var tri := [c, b, a] if e == 0 else [c, a, b]
 				for p in tri: st.set_normal(dn); st.set_uv(Vector2(0.5, 0.5)); st.add_vertex(p)
 	st.generate_tangents()
-	return st.commit()
+	var am := st.commit()
+	am.set_meta("path", pts); am.set_meta("radius", radius)   # 0.7: the centre line, for the wire check (tests/look2_wires_flow.gd)
+	return am
 
 ## Round off a Manhattan polyline's corners (radius rad, steps per corner) so wires and leads bend like real wire.
 static func round_corners(pts: PackedVector3Array, rad: float, steps := 4) -> PackedVector3Array:

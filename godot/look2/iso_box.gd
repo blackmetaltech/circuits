@@ -42,4 +42,5 @@ func _init() -> void:
 func _outlet_local(i: int) -> Vector3: return Vector3(-0.0065 if i == 0 else 0.0065, 0.024, D * 0.5 + 0.0046)
 
 ## Where lead i (0 live, 1 neutral) leaves the outlet, in world space.
+func outlet_dir() -> Vector3: return global_transform.basis.z.normalized()
 func outlet_world(i: int) -> Vector3: return to_global(_outlet_local(i) + Vector3(0, 0, 0.004))

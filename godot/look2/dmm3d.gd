@@ -11,6 +11,10 @@ var _dial: Node3D
 var _tilt: Node3D
 var _unit := ""
 var _mode := "OFF"
+var _jack_z := 0.028
+## 0.7: jack k (0 V Ω mA, 1 COM) where a lead plugs in (world), and the face's outward direction.
+func jack_world(k: int) -> Vector3: return _tilt.to_global(Vector3(-0.02 if k == 0 else 0.02, -0.076, _jack_z))
+func jack_dir() -> Vector3: return _tilt.global_transform.basis.z.normalized()
 
 func _init() -> void:
 	_tilt = Node3D.new(); _tilt.position = Vector3(0, 0.066, 0); _tilt.rotation_degrees.x = TILT; add_child(_tilt)
@@ -52,6 +56,7 @@ func _init() -> void:
 		Instruments3D.cyl(_tilt, 0.0036, 0.0074, MeshKit.m("black_epoxy"), Vector3(jx, -0.076, z0 + 0.0037), Vector3(PI / 2, 0, 0), 16)
 		Instruments3D.cyl(_tilt, 0.0044, 0.0008, MeshKit.m("gold"), Vector3(jx, -0.076, z0 + 0.0074), Vector3(PI / 2, 0, 0), 16)
 		MeshKit.label(_tilt, "V Ω mA" if k == 0 else "COM", 0.000055, Vector3(jx, -0.0645, z0 + 0.0001), Color(0.85, 0.85, 0.82), false, Vector3.ZERO)
+	_jack_z = z0 + 0.0078
 	# kickstand, a flat plate swung out from near the top of the back to the desk
 	var hinge := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(TILT)), _tilt.position) * Vector3(0, 0.0, -0.025)
 	var tip := Vector3(0, 0.002, hinge.z - 0.062)

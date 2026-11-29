@@ -467,6 +467,36 @@ static func thermal_colour(tc: float) -> Color:
 		if tc <= float(stops[i + 1][0]): return (stops[i][1] as Color).lerp(stops[i + 1][1], (tc - float(stops[i][0])) / (float(stops[i + 1][0]) - float(stops[i][0])))
 	return stops[-1][1]
 
+## 0.7: the part's body as a solid (world AABB of its meshes, leads left out): wires and leads route over it (CableRoute).
+func body_aabb() -> AABB:
+	var acc := AABB(); var first := true
+	var stack: Array = get_children()
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is MeshInstance3D and (c as MeshInstance3D).visible and (c as MeshInstance3D).mesh != null and not _is_lead(c):
+			var bb := (c as MeshInstance3D).global_transform * (c as MeshInstance3D).get_aabb()
+			acc = bb if first else acc.merge(bb); first = false
+		for k in c.get_children(): stack.append(k)
+	return acc
+
+## 0.7: the same, one world box per mesh (a tube: one per segment), so a jumper beside a part's tab or under its overhang is not
+## lifted over a box much bigger than the part.
+func body_boxes() -> Array:
+	var out: Array = []
+	var stack: Array = get_children()
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is MeshInstance3D and (c as MeshInstance3D).visible and (c as MeshInstance3D).mesh != null and not _is_lead(c) and not c.has_meta("nosolid"):
+			var mi := c as MeshInstance3D
+			if mi.mesh.has_meta("path"):
+				var lp: PackedVector3Array = mi.mesh.get_meta("path"); var rr: float = mi.mesh.get_meta("radius")
+				for i in range(0, lp.size() - 1): out.append(AABB(mi.global_transform * lp[i], Vector3.ZERO).expand(mi.global_transform * lp[i + 1]).grow(rr))
+			else:
+				var bb := mi.global_transform * mi.get_aabb()
+				if bb.size.length() > 0.0003: out.append(bb)
+		for k in c.get_children(): stack.append(k)
+	return out
+
 ## Tinned leads stay metal when a part burns.
 func _is_lead(mi: MeshInstance3D) -> bool:
 	var m := mi.get_active_material(0)

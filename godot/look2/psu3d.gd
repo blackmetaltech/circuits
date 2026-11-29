@@ -103,5 +103,6 @@ func set_output(on: bool) -> void:
 	_led_mat.albedo_color = Color(0.1, 0.55, 0.2) if on else Color(0.05, 0.2, 0.08)
 
 ## World position of the front tip of a binding post (0 red, 1 black / COM, 2 blue: the second rail's minus).
+func post_dir() -> Vector3: return global_transform.basis.z.normalized()
 func post_world(i: int) -> Vector3:
 	return (_posts[clampi(i, 0, 2)] as Node3D).global_position

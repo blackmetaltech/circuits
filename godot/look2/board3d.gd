@@ -72,7 +72,7 @@ func build(gw: int, gh: int, conns: Array) -> void:
 		MeshKit.label(self, txt, 0.000068, tp + Vector3(0, 0.00025, 0), Color(0.97, 0.97, 0.95))
 	_ring_mesh = TorusMesh.new(); _ring_mesh.inner_radius = 0.0018; _ring_mesh.outer_radius = 0.0026; _ring_mesh.rings = 24; _ring_mesh.ring_segments = 8
 	_hover = MeshKit.add(self, _ring_mesh, _glow(Color(0.91, 0.64, 0.24)), Vector3.ZERO)
-	_hover.visible = false; _hover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hover.visible = false; _hover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _hover.set_meta(CableRoute.META_NONE, true)
 
 func _glow(c: Color) -> StandardMaterial3D:
 	var g := MeshKit.mat(c, 0.4, 0.0, {"emission": c, "emission_energy": 2.5, "normal": 0.0, "rough_tex": false})
@@ -99,7 +99,7 @@ func set_targets(pads: Array) -> void:
 	mat.no_depth_test = true; mat.render_priority = 2   # 0.6: a ring shows through the part that stands over its pad (1-3's heater hid both)
 	for pd in pads:
 		var m := MeshKit.add(self, _ring_mesh, mat, pad_local(int(pd[0]), int(pd[1])) + Vector3(0, 0.0003, 0))
-		m.scale = Vector3(0.8, 1.0, 0.8); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _targets.append(m)
+		m.scale = Vector3(0.8, 1.0, 0.8); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _targets.append(m); m.set_meta(CableRoute.META_NONE, true)
 
 func set_hover(gx: int, gy: int, on: bool, col := Color(0.91, 0.64, 0.24)) -> void:
 	if _hover == null: return
@@ -113,7 +113,7 @@ func set_marks(pads: Array, col := Color(0.4, 0.8, 1.0)) -> void:
 	_marks.clear()
 	for p in pads:
 		var mi := MeshKit.add(self, _ring_mesh, _glow(col), pad_local(int(p[0]), int(p[1])) + Vector3(0, 0.0004, 0))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.set_meta(CableRoute.META_NONE, true)
 		_marks.append(mi)
 
 ## Board top surface plane in world space (for mouse picking).
