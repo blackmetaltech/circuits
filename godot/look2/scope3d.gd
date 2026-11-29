@@ -192,7 +192,7 @@ func _build_controls() -> void:
 	MeshKit.label(self, "1MΩ 16pF", 0.00005, Vector3(0.088, CY - 0.0705, Z0 + 0.0001), Color(0.5, 0.52, 0.55), false, Vector3.ZERO)
 
 func _build_probe() -> void:
-	_probe = Node3D.new(); _probe.position = Vector3(0.015, 0.0085, 0.175); _probe.rotation.y = 0.12; add_child(_probe)
+	_probe = Node3D.new(); _probe.position = Vector3(-0.055, 0.0085, 0.175); _probe.rotation.y = 0.12; add_child(_probe)   # 0.7: parked to the left, clear of the fan
 	var grey := MeshKit.mat(Color(0.2, 0.21, 0.23), 0.5, 0.0, {"normal": 0.1})
 	var dark := MeshKit.mat(Color(0.07, 0.07, 0.08), 0.6)
 	Instruments3D.cyl(_probe, 0.0085, 0.085, grey, Vector3(0.0, 0, 0), Vector3(0, 0, PI / 2), 28)
@@ -214,10 +214,30 @@ func _build_probe() -> void:
 	var bnc := Vector3(0.070, CY - 0.052, Z0 + 0.0128)
 	var rear_w := _probe.position + _probe.transform.basis * Vector3(0.055, 0, 0)
 	var cp := PackedVector3Array([bnc, bnc + Vector3(0, -0.004, 0.012), Vector3(0.085, 0.045, 0.1), Vector3(0.1, 0.010, 0.125), Vector3(0.105, 0.0035, 0.15), Vector3(0.1, 0.0035, 0.19), rear_w + Vector3(0.025, -0.005, 0.01), rear_w])
-	MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(cp, 0.025, 6), 0.0017, 8), MeshKit.mat(Color(0.05, 0.05, 0.055), 0.6, 0.0, {"normal": 0.0, "rough_tex": false}))
+	_parked_cable = MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(cp, 0.025, 6), 0.0017, 8), MeshKit.mat(Color(0.05, 0.05, 0.055), 0.6, 0.0, {"normal": 0.0, "rough_tex": false}))
+	_parked_cable.set_meta(CableRoute.META_CABLE, true)
+	_probe.set_meta(CableRoute.META_GROUP, true)
 	Instruments3D.hit(_probe, "scope_probe", Vector3(0.12, 0.03, 0.035), Vector3(-0.04, 0.005, 0.02))
 
 ## World position of the hook tip of the parked probe.
+var _parked_cable: MeshInstance3D
+## 0.7: the CH1 probe is either parked on the bench or out on the board, never both (two cables went into one BNC).
+func set_parked(on: bool) -> void:
+	_probe.visible = on; _parked_cable.visible = on
+func parked_visible() -> bool: return _probe.visible
+## the parked probe's cable: [BNC end, its direction, the probe's tail, its direction] (world), for the bench's lead router
+func parked_ends() -> Array:
+	return [bnc_world(1), front_dir(), _probe.to_global(Vector3(0.055, 0, 0)), _probe.global_transform.basis.x.normalized()]
+func set_parked_line(line: PackedVector3Array) -> void:
+	var inv := global_transform.affine_inverse()
+	var loc := PackedVector3Array()
+	for p in line: loc.append(inv * p)
+	_parked_cable.mesh = MeshKit.tube(loc, 0.0017, 8)
+
+## 0.7: where a probe cable leaves channel ch's BNC (world), and the BNC's outward direction.
+func bnc_world(ch: int) -> Vector3: return to_global(Vector3(0.070 + 0.036 * float(clampi(ch, 1, 2) - 1), CY - 0.052, Z0 + 0.014))
+func front_dir() -> Vector3: return global_transform.basis.z.normalized()
+
 func probe_tip_world() -> Vector3:
 	return _probe.to_global(_tip)
 

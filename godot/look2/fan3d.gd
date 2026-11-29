@@ -132,16 +132,17 @@ func _init() -> void:
 		var s: Vector3 = starts[i]; var e: Vector2 = ends_xz[i]
 		var path := PackedVector3Array([s, s + Vector3(0, 0, -0.018), Vector3(s.x + 0.002 * i, 0.062, -0.074 - 0.006 * i), Vector3(s.x + 0.004, wire_r, -0.088 - 0.006 * i), Vector3(0.078 + 0.012 * i, wire_r, -0.082 - 0.005 * i), Vector3(0.106 + 0.012 * i, wire_r, -0.02), Vector3(0.108 + 0.01 * i, wire_r, 0.05), Vector3(e.x, wire_r, e.y - 0.008), Vector3(e.x, wire_r, e.y)])
 		var col := MeshKit.mat(Color(0.42, 0.025, 0.02) if i == 0 else Color(0.03, 0.03, 0.035), 0.5, 0.0, {"normal": 0.0, "rough_tex": false})
-		MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(path, 0.022, 6), wire_r, 8), col)
 		var tip := Vector3(e.x, wire_r, e.y)
-		MeshKit.add(self, MeshKit.tube(PackedVector3Array([tip, tip + Vector3(0, 0, 0.007)]), wire_r * 0.62, 8), Instruments3D.plain(Color(0.86, 0.52, 0.34), 0.3))
 		_ends.append(tip + Vector3(0, 0, 0.007))
+		_starts.append(s); _lead_mats.append(col)
+	# 0.7: the two leads themselves are laid by the bench's lead router (Workbench._cables): from the back of the frame over whatever
+	# stands near the fan, to the board when the fan is wired in, else to their bare ends on the mat
 	Instruments3D.hit(self, "fan", Vector3(0.1, 0.1, 0.04), Vector3(0, FC, 0))
 	_build_grille()
 	set_speed(0.0)
 
 func _build_grille() -> void:
-	var g := Node3D.new(); g.position = Vector3(-0.118, 0.0012, 0.055); g.rotation = Vector3(-PI / 2, 0, 0.3); add_child(g)
+	var g := Node3D.new(); g.position = Vector3(0.03, 0.0012, 0.098); g.rotation = Vector3(-PI / 2, 0, 0.3); add_child(g)   # 0.7: in front of the fan; at its left it lay under the scope's parked probe
 	var wire := Instruments3D.plain(Color(0.62, 0.63, 0.64), 0.3)
 	var r := 0.0006
 	var sq := _outline(HALF, 0.008, 4, 5)
@@ -179,5 +180,12 @@ func set_speed(norm: float) -> void:
 	_target = clampf(norm, 0.0, 1.0)
 
 ## World position of the free end of a lead (0 red, 1 black): the bare copper tip.
+var _starts: Array = []
+var _lead_mats: Array = []
+func lead_dir() -> Vector3: return global_transform.basis.z.normalized()
+## where lead i leaves the back of the frame (world) and its direction (backwards), and its colour
+func lead_start_world(i: int) -> Vector3: return to_global(_starts[clampi(i, 0, 1)])
+func lead_start_dir() -> Vector3: return -global_transform.basis.z.normalized()
+func lead_mat(i: int) -> Material: return _lead_mats[clampi(i, 0, 1)]
 func lead_end_world(i: int) -> Vector3:
 	return to_global(_ends[clampi(i, 0, 1)])

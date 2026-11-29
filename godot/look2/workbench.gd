@@ -88,7 +88,7 @@ func _ready() -> void:
 	_room()
 	_camera()
 	board_root = Node3D.new(); board_root.name = "board_root"; add_child(board_root)
-	cables_root = Node3D.new(); add_child(cables_root)
+	cables_root = Node3D.new(); add_child(cables_root); cables_root.set_meta(CableRoute.META_CABLE, true)
 	_instruments()
 	sort_box = SortBox.new(); add_child(sort_box); sort_box.position = SORT_BOX_AT; sort_box.rotation_degrees.y = 6.0; sort_box.visible = false
 	changed.connect(_refresh_tray)
@@ -414,10 +414,11 @@ func _new_class(cname: String) -> Node3D:
 
 func _instruments() -> void:
 	scope = _new_class("Scope3D"); psu = _new_class("Psu3D"); dmm = _new_class("Dmm3D"); mcu = _new_class("Mcu3D"); fan = _new_class("Fan3D")
-	var spots := [[scope, Vector3(-0.31, 0, -0.25), 14.0], [psu, Vector3(0.25, 0, -0.25), -22.0], [dmm, Vector3(0.195, 0, 0.065), -30.0], [mcu, Vector3(-0.19, 0.003, 0.13), 90.0], [fan, Vector3(0.11, 0.0, -0.11), -18.0]]
+	var spots := [[scope, Vector3(-0.31, 0, -0.25), 14.0], [psu, Vector3(0.25, 0, -0.25), -22.0], [dmm, Vector3(0.195, 0, 0.065), -30.0], [mcu, Vector3(-0.19, 0.003, 0.13), 90.0], [fan, Vector3(0.11, 0.003, -0.11), -18.0]]
 	for s in spots:
 		if s[0] == null: continue
 		var n: Node3D = s[0]; add_child(n); n.position = s[1]; n.rotation_degrees.y = s[2]
+		if n != fan and n != dmm: n.set_meta(CableRoute.META_GROUP, true)   # 0.7: an instrument's case and what is mounted on it are one solid for the leads (the meter, tilted on its stand, keeps a box per part)
 
 func _call(n: Object, m: String, args := []) -> Variant:
 	if n != null and n.has_method(m): return n.callv(m, args)
@@ -442,6 +443,7 @@ func _used_bounds() -> AABB:
 	for c in board.connectors: pts.append(c.pad)
 	for p in backend.parts: for q in p.pins: pts.append(q)
 	for w in backend.wires: for q in w.path: pts.append(q)
+	if pts.is_empty(): return AABB(board_centre(), Vector3.ZERO).grow(0.05)
 	var bb := AABB(board.pad_world(int(pts[0][0]), int(pts[0][1])), Vector3.ZERO)
 	for q in pts: bb = bb.expand(board.pad_world(int(q[0]), int(q[1])))
 	return bb.grow(0.012)
@@ -506,7 +508,9 @@ func start_job(id := "") -> void:
 	# 5-1 from the title is the showcase: it unlocks the tickets before it, so it never saves. From the campaign it is a job.
 	_showcase = id == TICKET and OS.get_environment("CB_L2_TICKET") == "" and not _ticket_open(id)
 	if _showcase or OS.get_environment("CB_L2_TICKET") != "": backend.unlock_through(id)
-	backend.open_ticket(id)
+	if not backend.open_ticket(id):   # 0.7: a locked id (a stale deep link) built half a bench: no case, the board on the bench floor
+		id = first_open_ticket(); ticket_id = id
+		if not backend.open_ticket(id): push_error("start_job: no ticket opens"); return
 	_after_open()
 	if OS.get_environment("CB_L2_REF") == "1" or OS.get_environment("CB_L2_NODIODE") == "1":
 		backend.build_ref(id)
@@ -645,8 +649,8 @@ func _layout_for_ticket() -> void:
 	if fan: fan.visible = fan_job
 	if mcu: mcu.visible = fan_job
 	if scope: scope.position = Vector3(-0.05, 0, -0.30) if fan_job else Vector3(0.0, 0, -0.29); scope.rotation_degrees.y = 6.0 if fan_job else 0.0
-	if fan: fan.position = Vector3(0.085, 0.0, -0.15)   # D-bench-ch45: at 0.17 it stood in front of the bench supply's display
-	if iso_box == null and not backend.mains.is_empty(): iso_box = IsoBox.new(); add_child(iso_box)
+	if fan: fan.position = Vector3(0.085, 0.003, -0.15)   # 0.7: on the mat (3 mm). D-bench-ch45: at 0.17 it stood in front of the bench supply's display
+	if iso_box == null and not backend.mains.is_empty(): iso_box = IsoBox.new(); add_child(iso_box); iso_box.set_meta(CableRoute.META_GROUP, true)
 	if iso_box:
 		iso_box.visible = not backend.mains.is_empty() and mode != "free"
 		iso_box.position = Vector3(0.30, 0.0, -0.085); iso_box.rotation_degrees.y = -30.0   # in front of the supply's lower right, under its display, behind the meter
@@ -718,7 +722,7 @@ func sync_board() -> void:
 	var shown: Array = backend._all_parts if not backend._all_parts.is_empty() else backend.parts   # the 3D bench shows the PP3 too (the classic stall drew it in its supply view)
 	for p in shown: sp += "%s:%s:%d:%d:%d|" % [p.uid, p.partId, p.x, p.y, p.rot]
 	if sp != _sig_parts:
-		_sig_parts = sp
+		_sig_parts = sp; _solids_at = -1
 		var keep := {}
 		for p in shown:
 			var key := "%s:%s:%d:%d:%d" % [p.uid, p.partId, p.x, p.y, p.rot]   # partId too: 5-1's fixed fan and 5-2's strip are both uid f1
@@ -734,18 +738,66 @@ func sync_board() -> void:
 		for u in parts3d.keys(): if not keep.has(u): parts3d[u].queue_free(); parts3d.erase(u)
 	var sw := ""
 	for w in backend.wires: sw += "%s:%s|" % [w.wid, str(w.path)]
+	sw += "#" + _sig_parts   # 0.7: a jumper's hops follow the parts: a part placed or moved re-lays the jumpers over it
 	if sw != _sig_wires:
 		_sig_wires = sw
 		for k in wires3d: wires3d[k].queue_free()
 		wires3d.clear()
 		var i := 0
+		# 0.7: a jumper lifts over the part bodies and the jumpers laid before it (CableRoute.hop), never through them
+		var obst := board_obstacles()
+		var bodies := board_obstacles(true)
 		for w in backend.wires:
 			var n := Wire3D.new(); board.add_child(n)
 			n.wid = str(w.wid)
-			n.build(w.path, Wire3D.palette(i + 2), bool(w.get("fixed", false)), board, 0.0004 * (i % 3))
+			n.build(w.path, Wire3D.palette(i + 2), bool(w.get("fixed", false)), board, 0.0, obst, bodies)
+			obst.append_array(n.seg_boxes())
 			wires3d[w.wid] = n; i += 1
+		_solids_at = -1
+	# 0.7: the leads are routed again when anything on the board, a probe, the lid or the board itself moves (never every frame):
+	# the probes and the meter leads first, then the supply leads over them
+	if case_node and is_instance_valid(case_node) and case_node.lid:
+		var lk := str(case_node.lid.global_position.snapped(Vector3.ONE * 0.001)) + case_node.state
+		if lk != _lid_last: _lid_last = lk; _lid_still = 0
+		else: _lid_still += 1
+		if _lid_still == 3: _lid_stable = lk
+	var isig := ""
+	for inst in [scope, psu, dmm, fan, mcu, iso_box]: if inst != null: isig += "%s%s" % [str(inst.global_transform.origin.snapped(Vector3.ONE * 0.0005)), "v" if inst.visible else "h"]
+	var lsig := "%s|%s|%s|%s|%s|%s" % [_sig_parts, _sig_wires, str(backend.probes), _lid_stable, str(board.global_transform), isig]
+	var moved := lsig != _lead_route_sig
+	_lead_route_sig = lsig
+	if moved: _solids_at = -1
 	_probes(); _meter_leads()
+	if moved: _cables()
 	_refresh_targets()   # 0.5: the target rings follow the board
+
+var _lead_route_sig := ""
+var _lid_last := ""
+var _lid_still := 0
+var _lid_stable := ""
+## 0.7: what a jumper on the board must lift over (board-local AABBs): every part body and the board's own posts, nuts and tabs.
+func board_obstacles(bodies_only := false) -> Array:
+	var inv := board.global_transform.affine_inverse()
+	var out: Array = []
+	for u in parts3d:
+		var pn: Part3D = parts3d[u]
+		if is_instance_valid(pn) and not pn.is_queued_for_deletion():
+			for bb in pn.body_boxes(): out.append(inv * bb)
+	for k in contacts3d:   # 3-2's button, 3-4's knife switch: board-mounted, not parts
+		var cn: Node = contacts3d[k]
+		if not is_instance_valid(cn): continue
+		var st: Array = [cn]
+		while not st.is_empty():
+			var c: Node = st.pop_back()
+			if c is MeshInstance3D and (c as MeshInstance3D).is_visible_in_tree() and (c as MeshInstance3D).mesh != null and not c.has_meta(CableRoute.META_NONE):
+				out.append(inv * ((c as MeshInstance3D).global_transform * (c as MeshInstance3D).get_aabb()))
+			for kk in c.get_children(): st.append(kk)
+	if bodies_only: return out
+	for c in board.get_children():
+		if c is MeshInstance3D and c.visible and not c.has_meta(CableRoute.META_NONE) and not c.has_meta(CableRoute.META_CABLE) and (c as MeshInstance3D).mesh != null:
+			var bb: AABB = (c as MeshInstance3D).transform * (c as MeshInstance3D).get_aabb()
+			if bb.size.x < 0.03 and bb.size.z < 0.03: out.append(bb)   # posts, nuts, tabs (not the board itself)
+	return out
 
 func _probes() -> void:
 	_probe_draw(1); _probe_draw(2)
@@ -753,13 +805,23 @@ func _probes() -> void:
 ## 0.7: one scope probe on the board per channel (CH1 yellow ring, CH2 cyan, D-tools-07), with its ground clip and its cable to the scope.
 var probe2_node: Node3D
 var probe2_cable: MeshInstance3D
+var _probe_sig := {}
 func _probe_draw(ch: int) -> void:
 	var pad = backend.probes.get("ch%d" % ch, null)
+	# 0.7: drawn again only when the probe, the board or what stands on it changes (it was rebuilt every frame; it is routed now)
+	var psig := "%s|%s|%s" % [str(pad), _lead_route_sig, str(board.global_position) if board else ""]
+	if _probe_sig.get(ch, "") == psig: return
+	_probe_sig[ch] = psig
 	var node: Node3D = probe_node if ch == 1 else probe2_node
 	var cable: MeshInstance3D = probe_cable if ch == 1 else probe2_cable
+	if ch == 1 and scope and scope.has_method("set_parked"):
+		scope.set_parked(pad == null)   # 0.7: the probe is on the board or parked, not both
+		if pad != null: _routed.erase("lead_parked")   # its cable is put away with it
 	if pad == null:
 		if node: node.visible = false
 		if cable: cable.visible = false
+		if node and node.has_meta("gnd"): (node.get_meta("gnd") as Node3D).visible = false
+		_routed.erase("probe%d" % ch); _routed.erase("gnd%d" % ch)
 		return
 	var rc := Color(0.95, 0.8, 0.1) if ch == 1 else Color(0.2, 0.75, 0.95)
 	if node == null:
@@ -767,10 +829,10 @@ func _probe_draw(ch: int) -> void:
 		var pm := MeshKit.mat(Color(0.14, 0.145, 0.155), 0.55)
 		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0.001, 0.012, 0.003), Vector3(0.012, 0.017, 0.045)]), 0.0022, 16), pm)
 		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0.0001, 0.0118, 0.0004), Vector3(0.0012, 0.0124, 0.0048)]), 0.0029, 16), pm)   # finger guard
-		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0, 0.003, 0), Vector3(0, 0.013, -0.002)]), 0.0014, 10), MeshKit.mat(Color(0.25, 0.26, 0.28), 0.5))
+		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0, 0.003, 0), Vector3(0, 0.013, -0.002)]), 0.0014, 10), MeshKit.mat(Color(0.25, 0.26, 0.28), 0.5)).set_meta(CableRoute.META_NONE, true)
 		var hook := PackedVector3Array()
 		for i in 10: hook.append(Vector3(0.0012 * sin(i * 0.6), 0.003 - i * 0.0004, 0.0012 * cos(i * 0.6) - 0.0012))
-		MeshKit.add(node, MeshKit.tube(hook, 0.00035, 6), MeshKit.m("steel"))
+		MeshKit.add(node, MeshKit.tube(hook, 0.00035, 6), MeshKit.m("steel")).set_meta(CableRoute.META_NONE, true)   # the hook on the pad: a tool's contact, not in the way
 		var ring := TorusMesh.new(); ring.inner_radius = 0.0021; ring.outer_radius = 0.0028
 		MeshKit.add(node, ring, MeshKit.mat(rc, 0.4, 0.0, {"emission": rc, "emission_energy": 0.4}), Vector3(0.009, 0.016, 0.034), Vector3(1.46, deg_to_rad(-15.0), 0))
 		if ch == 1: probe_node = node
@@ -778,38 +840,68 @@ func _probe_draw(ch: int) -> void:
 	node.visible = true
 	var top := board.pad_world(int(pad[0]), int(pad[1]))
 	node.global_position = top
-	var from := top + Vector3(0.012, 0.017, 0.045)
+	# 0.7: the probe leans towards the player unless a post stands under that lean (5-3: its body lay over the GND post and clip);
+	# then it leans to the first side that is clear
+	var yaw := 0.0
+	for cand in [0.0, -0.7, 0.7, -1.4, 1.4, PI]:
+		var tail := top + Vector3(0.012, 0, 0.045).rotated(Vector3.UP, cand)
+		var clear := true
+		for c in board.connectors:
+			var pp := board.pad_world(int(c.pad[0]), int(c.pad[1]))
+			if pp.distance_to(top) < 0.002: continue
+			var t := clampf((pp - top).dot(tail - top) / (tail - top).length_squared(), 0.0, 1.0)
+			var q := top.lerp(tail, t)
+			if Vector2(pp.x - q.x, pp.z - q.z).length() < 0.013: clear = false; break   # the post and its clip, with room for the ground lead
+		if clear: yaw = cand; break
+	node.rotation.y = yaw
+	var rot := func(v: Vector3) -> Vector3: return v.rotated(Vector3.UP, yaw)
+	_solids_at = -1   # the probe body was just made or moved this frame: the cached solids do not have it where it now is
+	var from: Vector3 = top + rot.call(Vector3(0.012, 0.017, 0.045))
+	var from_dir: Vector3 = rot.call(Vector3(0.012, 0.005, 0.045).normalized())   # the probe body's axis: the cable leaves its tail
+	var to: Vector3 = _call(scope, "bnc_world", [ch]) if scope and scope.has_method("bnc_world") else Vector3(-0.2, 0.03, -0.17)
+	var to_dir: Vector3 = _call(scope, "front_dir") if scope and scope.has_method("front_dir") else Vector3.BACK
+	if cable: cable.queue_free()
+	cable = MeshKit.add(self, MeshKit.tube(_route("probe%d" % ch, from, from_dir, to, to_dir, 0.0013, 1.08), 0.0013, 8), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.55))
+	cable.set_meta(CableRoute.META_CABLE, true)
+	# the thin ground lead is routed after the cable, so it drapes over it rather than the cable starting inside it
 	if node.has_meta("gnd"): (node.get_meta("gnd") as Node).queue_free()
 	for c in board.connectors:
 		if str(c.role) == "ground":
 			var g := board.pad_world(int(c.pad[0]), int(c.pad[1])) + Vector3(0, 0.012, 0)
-			var gm := MeshKit.add(self, MeshKit.tube(_catenary(top + Vector3(0.006, 0.014, 0.022), g, 0.01, 12), 0.0007, 6), MeshKit.m("black_plastic"))
-			MeshKit.add(gm, MeshKit.rounded_box(Vector3(0.0025, 0.002, 0.007), 0.0006), MeshKit.m("black_plastic"), g)
+			# the ground clip bites the side of the ground post below the supply's clip on its top (two clips, one post)
+			var gp := g + Vector3(0.0045, -0.006, 0)
+			# the ground lead leaves the probe's collar near the tip, sideways, well away from the cable at the probe's tail
+			var gl := _route("gnd%d" % ch, top + rot.call(Vector3(0.0045, 0.008, 0.006)), rot.call(Vector3(1.0, 0.1, -0.2)), gp + Vector3(0.004, 0, 0), Vector3(1, 0.15, 0), 0.0007, 1.1)
+			var gm := MeshKit.add(self, MeshKit.tube(gl, 0.0007, 6), MeshKit.m("black_plastic"))
+			gm.set_meta(CableRoute.META_CABLE, true)
+			var gc := MeshKit.add(gm, MeshKit.rounded_box(Vector3(0.007, 0.002, 0.0025), 0.0006), MeshKit.m("black_plastic"), gp)
+			gc.set_meta(CableRoute.META_NONE, true)
 			node.set_meta("gnd", gm); break
-	var to: Vector3 = (scope.global_position + Vector3(0.11 + 0.035 * (ch - 1), 0.03, 0.08)) if scope else Vector3(-0.2, 0.03, -0.17)
-	if cable: cable.queue_free()
-	cable = MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(PackedVector3Array([from, from + Vector3(0.0, -0.01, 0.05), Vector3(to.x, 0.004, from.z + 0.05), to]), 0.04, 6), 0.0013, 8), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.55))
 	if ch == 1: probe_cable = cable
 	else: probe2_cable = cable
 
 var _lead_sig := ""
 func _meter_leads() -> void:
-	var sig := "%s|%s" % [str(backend.probes.get("red", null)), str(backend.probes.get("black", null))]
+	var sig := "%s|%s|%s" % [str(backend.probes.get("red", null)), str(backend.probes.get("black", null)), _lead_route_sig]
 	if sig == _lead_sig: return
 	_lead_sig = sig
 	for k in meter_leads: if is_instance_valid(meter_leads[k]): meter_leads[k].queue_free()
-	meter_leads.clear()
+	meter_leads.clear(); _routed.erase("red"); _routed.erase("black")
 	if board == null or dmm == null: return
 	for which in ["red", "black"]:
 		var pad = backend.probes.get(which, null)
 		if pad == null: continue
-		var n := Node3D.new(); add_child(n); meter_leads[which] = n
+		var n := Node3D.new(); add_child(n); meter_leads[which] = n; n.set_meta(CableRoute.META_CABLE, true)
 		var top := board.pad_world(int(pad[0]), int(pad[1]))
 		var col := Color(0.62, 0.07, 0.05) if which == "red" else Color(0.04, 0.04, 0.045)
 		var m := MeshKit.mat(col, 0.45, 0.0, {"clearcoat": 0.3})
-		MeshKit.add(n, MeshKit.tube(PackedVector3Array([top + Vector3(0, 0.002, 0), top + Vector3(0.004, 0.012, 0.03)]), 0.0017, 12), m)
-		var jack := dmm.global_position + dmm.global_transform.basis * Vector3(-0.02 if which == "red" else 0.02, 0.02, 0.06)
-		MeshKit.add(n, MeshKit.tube(_catenary(top + Vector3(0.004, 0.012, 0.03), jack, 0.05), 0.0011, 8), m)
+		var pen := MeshKit.add(n, MeshKit.tube(PackedVector3Array([top + Vector3(0, 0.002, 0), top + Vector3(0.004, 0.012, 0.03)]), 0.0017, 12), m)
+		pen.set_meta(CableRoute.META_NONE, true)   # the probe pen itself: a tool held on the pad, not a wire
+		var k := 0 if which == "red" else 1
+		var jack: Vector3 = _call(dmm, "jack_world", [k]) if dmm.has_method("jack_world") else dmm.global_position + dmm.global_transform.basis * Vector3(-0.02 if which == "red" else 0.02, 0.02, 0.06)
+		var jd: Vector3 = _call(dmm, "jack_dir") if dmm.has_method("jack_dir") else dmm.global_transform.basis.z
+		var tail := top + Vector3(0.004, 0.012, 0.03)
+		MeshKit.add(n, MeshKit.tube(_route(which, tail, Vector3(0.004, 0.010, 0.028), jack, jd, 0.0011, 1.1), 0.0011, 8), m)
 
 func _catenary(a: Vector3, b: Vector3, sag: float, n := 24) -> PackedVector3Array:
 	var out := PackedVector3Array()
@@ -820,6 +912,30 @@ func _catenary(a: Vector3, b: Vector3, sag: float, n := 24) -> PackedVector3Arra
 		out.append(p)
 	return out
 
+## 0.7: the bench's solids for the lead router (CableRoute.collect), once per frame; `skip`: nodes left out (the lead being built).
+var _solids: Array = []
+var _solids_at := -1
+var _routed := {}   ## lead key -> its segment boxes: a lead routed later drapes over the leads already there
+func solids(skip: Array = [], except_key := "") -> Array:
+	var f := Engine.get_process_frames()
+	if f != _solids_at or _solids.is_empty():
+		_solids = CableRoute.collect(self, [cables_root]); _solids_at = f
+		# the board's jumpers are solids for the off-board leads (a lead lies over them, not through them)
+		if board != null:
+			for k in wires3d:
+				if is_instance_valid(wires3d[k]):
+					for bb in (wires3d[k] as Wire3D).seg_boxes(): _solids.append(CableRoute.world_box(board.global_transform * bb, "wire " + str(k)))
+	var out: Array = _solids if skip.is_empty() else CableRoute.collect(self, [cables_root] + skip)
+	if _routed.is_empty(): return out
+	out = out.duplicate()
+	for k in _routed: if k != except_key: out.append_array(_routed[k])
+	return out
+
+func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float) -> PackedVector3Array:
+	var line := CableRoute.route(a, da, b, db, solids([], key), r, slack)
+	_routed[key] = CableRoute.boxes_of(line, r, key)
+	return line
+
 ## Leads from the instruments to the ticket's connectors (supply to V12 and GND, the MCU pin to PIN, the fan to its terminal).
 func _cables() -> void:
 	for c in cables_root.get_children(): c.queue_free()
@@ -829,13 +945,20 @@ func _cables() -> void:
 			if str(c.id) == id: return board.pad_world(int(c.pad[0]), int(c.pad[1])) + Vector3(0, 0.012, 0)
 		return Vector3.INF
 	var red := MeshKit.mat(Color(0.6, 0.06, 0.05), 0.45, 0.0, {"clearcoat": 0.3}); var blk := MeshKit.mat(Color(0.04, 0.04, 0.045), 0.45, 0.0, {"clearcoat": 0.3})
-	var add := func(a: Vector3, b: Vector3, m: Material, sag: float) -> void:
+	for k in _routed.keys(): if str(k).begins_with("lead") and k != "lead_parked": _routed.erase(k)
+	_solids_at = -1
+	var nlead := [0]
+	# 0.7 (owner: leads went through the instrument cases and the boards): each lead leaves its terminal along the terminal's own
+	# direction and hangs over the solids (CableRoute); `ad` is that direction at the instrument end, the board end leaves upwards
+	var add := func(a: Vector3, b: Vector3, m: Material, sag: float, ad := Vector3.UP) -> void:
 		if a == Vector3.INF or b == Vector3.INF: return
-		MeshKit.add(cables_root, MeshKit.tube(_catenary(a, b + Vector3(0, 0.012, 0), sag), 0.0011, 8), m)
-		# minigrabber clip: dark body, coloured collar, steel hook onto the post
-		MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([b + Vector3(0, 0.012, 0), b + Vector3(0, 0.003, 0)]), 0.0017, 12), MeshKit.m("black_plastic"))
-		MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([b + Vector3(0, 0.0115, 0), b + Vector3(0, 0.0095, 0)]), 0.0019, 12), m)
-		MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([b + Vector3(0, 0.003, 0), b + Vector3(0.0012, 0.001, 0)]), 0.0003, 6), MeshKit.m("steel"))
+		nlead[0] += 1
+		MeshKit.add(cables_root, MeshKit.tube(_route("lead%d" % nlead[0], a, ad, b + Vector3(0, 0.012, 0), Vector3.UP, 0.0011, 1.06 + sag), 0.0011, 8), m)
+		# minigrabber clip: dark body, coloured collar, steel hook onto the post (a tool on the post, not a wire)
+		for clip in [MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([b + Vector3(0, 0.012, 0), b + Vector3(0, 0.003, 0)]), 0.0017, 12), MeshKit.m("black_plastic")),
+				MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([b + Vector3(0, 0.0115, 0), b + Vector3(0, 0.0095, 0)]), 0.0019, 12), m),
+				MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([b + Vector3(0, 0.003, 0), b + Vector3(0.0012, 0.001, 0)]), 0.0003, 6), MeshKit.m("steel"))]:
+			clip.set_meta(CableRoute.META_NONE, true)
 	var pr: Vector3 = _call(psu, "post_world", [0]) if psu and psu.has_method("post_world") else Vector3(0.28, 0.04, -0.17)
 	var pb: Vector3 = _call(psu, "post_world", [1]) if psu and psu.has_method("post_world") else Vector3(0.31, 0.04, -0.17)
 	# the bench supply's leads go to the ticket's own supply connectors (5-1: V12/GND, 1-3: IN/GND); a battery ticket uses no supply
@@ -845,28 +968,41 @@ func _cables() -> void:
 	if not benches.is_empty(): plus = str(benches[0].get("plus", "")); minus = str(benches[0].get("minus", ""))
 	# chapter 6: a second bench rail whose plus is the first one's minus is the -V rail of a dual supply (COM in the middle)
 	if benches.size() > 1 and str(benches[1].get("plus", "")) == minus and mode != "free" and psu != null: neg = str(benches[1].get("minus", ""))
+	if scope and scope.has_method("parked_ends") and scope.parked_visible():
+		var pe: Array = scope.parked_ends()
+		scope.set_parked_line(_route("lead_parked", pe[0], pe[1], pe[2], pe[3], 0.0017, 1.05))
+	else: _routed.erase("lead_parked")
 	if plus == "" and ticket_id == TICKET: plus = "V12"; minus = "GND"
 	if mode == "free": plus = "V12"; minus = "GND"
 	if psu and psu.has_method("set_dual"): psu.set_dual(neg != "")
 	if neg != "": pb = _call(psu, "post_world", [1])
+	var pd: Vector3 = _call(psu, "post_dir") if psu and psu.has_method("post_dir") else Vector3.BACK
 	if plus != "":
-		add.call(pr, post.call(plus), red, 0.06)
-		add.call(pb, post.call(minus), blk, 0.05)
-	if neg != "": add.call(_call(psu, "post_world", [2]), post.call(neg), MeshKit.mat(Color(0.05, 0.16, 0.48), 0.45, 0.0, {"clearcoat": 0.3}), 0.055)
+		add.call(pr, post.call(plus), red, 0.06, pd)
+		add.call(pb, post.call(minus), blk, 0.05, pd)
+	if neg != "": add.call(_call(psu, "post_world", [2]), post.call(neg), MeshKit.mat(Color(0.05, 0.16, 0.48), 0.45, 0.0, {"clearcoat": 0.3}), 0.055, pd)
 	if iso_box and iso_box.visible:   # 4-1: the isolated mains leads (brown live, blue neutral) from the transformer's outlet to L and N
 		for sd in backend.card.get("supplies", []):
 			if str(sd.get("kind", "")) != "mains": continue
-			add.call(iso_box.outlet_world(0), post.call(str(sd.plus)), MeshKit.mat(Color(0.36, 0.20, 0.10), 0.5), 0.05)
-			add.call(iso_box.outlet_world(1), post.call(str(sd.minus)), MeshKit.mat(Color(0.10, 0.26, 0.62), 0.5), 0.05)
+			add.call(iso_box.outlet_world(0), post.call(str(sd.plus)), MeshKit.mat(Color(0.36, 0.20, 0.10), 0.5), 0.05, iso_box.outlet_dir())
+			add.call(iso_box.outlet_world(1), post.call(str(sd.minus)), MeshKit.mat(Color(0.10, 0.26, 0.62), 0.5), 0.05, iso_box.outlet_dir())
 	if mcu and mcu.visible:
 		var mp: Vector3 = _call(mcu, "pin_world") if mcu.has_method("pin_world") else Vector3(-0.17, 0.02, 0.1)
 		add.call(mp, post.call("PIN"), MeshKit.mat(Color(0.85, 0.66, 0.08), 0.45), 0.02)
-	for p in backend.parts:
-		if str(p.partId).begins_with("fan"):
-			for i in 2:
-				var a: Vector3 = _call(fan, "lead_end_world", [i]) if fan and fan.has_method("lead_end_world") else Vector3(0.03, 0.02, -0.18)
-				var pin: Array = p.pins[i]
-				add.call(a, board.pad_world(int(pin[0]), int(pin[1])) + Vector3(0, 0.011, 0), red if i == 0 else blk, 0.03)
+	# the desk fan's two leads, from the back of its frame: to the board when it is wired in, else to their bare ends on the mat
+	if fan and fan.visible and fan.has_method("lead_start_world"):
+		var pins: Array = []
+		for p in backend.parts: if str(p.partId).begins_with("fan"): pins = p.pins
+		for i in 2:
+			var a: Vector3 = fan.lead_start_world(i)
+			if pins.size() >= 2:
+				add.call(a, board.pad_world(int(pins[i][0]), int(pins[i][1])) + Vector3(0, 0.011, 0), fan.lead_mat(i), 0.03, fan.lead_start_dir())
+			else:
+				var e: Vector3 = fan.lead_end_world(i)
+				nlead[0] += 1
+				MeshKit.add(cables_root, MeshKit.tube(_route("lead%d" % nlead[0], a, fan.lead_start_dir(), e, -fan.lead_dir(), 0.0012, 1.15), 0.0012, 8), fan.lead_mat(i))
+				var tipm := MeshKit.add(cables_root, MeshKit.tube(PackedVector3Array([e, e + fan.lead_dir() * 0.007]), 0.00075, 8), MeshKit.mat(Color(0.86, 0.52, 0.34), 0.3))
+				tipm.set_meta(CableRoute.META_NONE, true)
 
 ## ------------------------------------------------------------------------------------------------ live loop
 
@@ -1264,6 +1400,27 @@ func _commit_wire(a: Vector2i, b: Vector2i) -> void:
 	var rw := backend.add_wire([a.x, a.y], [b.x, b.y])
 	note = str(rw.get("note", rw.get("msg", "")))
 
+## The wire being drawn, from wire_from to `pad` (the pointer's pad).
+func preview_wire_to(pad: Vector2i) -> void:
+	_clear_wire_preview()
+	var a := board.pad_world(wire_from.x, wire_from.y) + Vector3(0, 0.002, 0); var b := board.pad_world(pad.x, pad.y) + Vector3(0, 0.002, 0)
+	if a.distance_to(b) > 0.001:
+		# 0.7: the wire being drawn arcs over the board's parts and laid wires; it does not cut through them
+		var inv := board.global_transform.affine_inverse()
+		var obst := board_obstacles()
+		for k in wires3d: if is_instance_valid(wires3d[k]): obst.append_array((wires3d[k] as Wire3D).seg_boxes())
+		for k in _routed: for sl in _routed[k]: obst.append(inv * (sl[0] as AABB))   # the leads lying over the board
+		var near_board := board.global_transform * AABB(Vector3(-0.03, -0.02, -0.03), Vector3(board.w * P + 0.06, 0.1, board.h * P + 0.06))
+		for sl in solids(): if (sl[0] as AABB).intersects(near_board) and not str(sl[1]).begins_with("fr4") and not str(sl[1]).begins_with("part ") and not str(sl[1]).begins_with("wire "): obst.append(inv * (sl[0] as AABB))   # probes, posts, the case
+		var la := inv * a; var lb := inv * b
+		var mid := (la + lb) * 0.5 + Vector3(0, 0.006, 0)
+		# a guide in the air: no end stays down (an end pad may sit under a part), it rises steeply and clears what is in between
+		var line := CableRoute.hop(MeshKit.round_corners(PackedVector3Array([la, mid, lb]), 0.01, 6), obst, 0.0011, 0.0, 4.0)
+		var w := PackedVector3Array()
+		for q in line: w.append(board.global_transform * q)
+		wire_preview = MeshKit.add(self, MeshKit.tube(w, 0.0011, 8), MeshKit.mat(Color(0.91, 0.64, 0.24), 0.4, 0.0, {"alpha": 0.7, "emission": Color(0.91, 0.64, 0.24), "emission_energy": 0.6}))
+		wire_preview.set_meta(CableRoute.META_CABLE, true)
+
 func _clear_wire_preview() -> void:
 	if wire_preview: wire_preview.queue_free(); wire_preview = null
 
@@ -1381,11 +1538,7 @@ func _hover(mp: Vector2, qa := false) -> void:
 			ghost.position = board.pad_local(pad.x, pad.y); ghost.rotation.y = -place_rot * PI / 2.0
 			ghost.set_ghost(1 if backend.can_place(place_item, pad.x, pad.y, place_rot) == "" else 2)
 	if tool == "wire" and wire_from.x >= 0 and ok:
-		_clear_wire_preview()
-		var a := board.pad_world(wire_from.x, wire_from.y) + Vector3(0, 0.002, 0); var b := board.pad_world(pad.x, pad.y) + Vector3(0, 0.002, 0)
-		if a.distance_to(b) > 0.001:
-			var mid := (a + b) * 0.5 + Vector3(0, 0.006, 0)
-			wire_preview = MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(PackedVector3Array([a, mid, b]), 0.01, 6), 0.0011, 8), MeshKit.mat(Color(0.91, 0.64, 0.24), 0.4, 0.0, {"alpha": 0.7, "emission": Color(0.91, 0.64, 0.24), "emission_energy": 0.6}))
+		preview_wire_to(pad)
 		# 0.7 (Leo): an end that would short the supply turns the ring red and says so before the release
 		var sh := short_text(wire_from, pad)
 		if sh != "":
