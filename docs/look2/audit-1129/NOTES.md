@@ -46,3 +46,35 @@ Written by the second game lead when context ran low. Exact state and the exact 
 6. Step 5, look audit sweep and gate: nothing done. docs/PLAY-THIS.md not written. No hand-over.
 
 No tag, no release, no site or version change until the owner has played.
+
+
+## Third pass (Kofi, 11-30): state at 351a3bf, pushed on layer-0.7
+
+Quick set (1-3, 2-3, 3-2, 4-1, 5-1, 5-3, 6-2): 97 ok, 27 FAIL (was 81 ok, 38 FAIL). 13 of the 27 are timings, 14 are shape or penetration.
+
+Done:
+- Ground lead (chord under 15 cm): CableRoute.short_lead, one circular arc (radius >= 9 mm) bulging away from the probe body, 12 directions
+  round the chord, 5 sags, 2 mm of air then 1.2 mm, the solids it plugs into crossed only within 12 mm. Falls back to the general router
+  when no arc is clear and the lead is over 30 mm. Cost: about 0.1 ms per candidate arc; 1-3 needs about 100 candidates (a part f1 coil
+  sits 3 mm from the collar) so it costs 5-18 ms there: the first thing to cut (try the last winning direction first).
+- Half turn (CableRoute._swing): a lead that leaves a terminal more than 60 degrees away from the far end gets one node at the apex of
+  a quarter turn (R 13 mm, wider if too tight), the facing side first, raised up to 25 mm over what stands there, then the other side.
+  It is counted in the 6 control points. This is what the probe cable (leans to the player, scope behind) and the meter leads needed.
+- A tall thin wall (device case side) is passed at its end (kind "corner"), not over its top. A span that climbs to a top gets no
+  sag node (the sag node landed inside the wall). _seg_hits no longer reduces the top clearance (was the 3-2 lead 4 0.3 mm). MIN_R 11 mm.
+- Workbench: sync_board splits "bench moved" from "a probe moved". A probe move rebuilds the probe's own leads only; the supply and meter
+  leads are laid again after SETTLE_FRAMES (20) of stillness. The flow waits for that before it audits "probe moved".
+- Shots: CB_L2=job CB_L2_TICKET=<id> opens a job (without CB_L2 the shot is the title screen); CB_LEADS=1 puts the probe and meter leads on.
+
+Left, in the order I would take it:
+1. 4-1 lead 0 (PSU lead, 7.5 mm bend at its start) and 2-3 / 5-1 residual bends: the waypoint loop (_waypoints, 8 attempts) still inserts
+   "side" and "over" nodes from line points of the Bezier overshoot; on 4-1 it once climbed to 14 cm. Replace the retry loop for these
+   leads by one planned detour round the instrument (its footprint corners), as the wall corner now does.
+2. Visible: the swing loops out beyond the case wall (3-2, 4-1 shots); the 3-2 meter lead is a taut arc over the scope face; the 4-1
+   blue lead has a hairpin near the right wall. Keep the swing inside the case footprint or let it hang down to the mat.
+3. 5-1 probe moved: probe cable into the board by 0.17 mm along 199 samples (a sag node at board height); 4-1 drawing state: ground lead
+   into f1 by 0.01 mm and a 6.8 mm bend (the general router took it: chord 59 mm).
+4. Budgets: the drag budget cannot be met by cable + ground lead with this router (about 2-4 ms per lead when the search runs several
+   attempts; 21 ms on 5-3). Options: route the cable with a cheaper first pass while the probe is being dragged, then the full one at
+   the settle; or reuse the previous waypoints when the probe moved less than 2 cm. Timings above were taken at load average 60-80.
+5. Then the full flow, RAISE=1 (not done: the quick set is not green, so no minimum was raised), and the items 2 to 6 of the earlier list.
