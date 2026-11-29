@@ -1,4 +1,6 @@
 # CIRCUITS: day-to-day commands. Run `make help`.
+#   make run SAVE=fresh      play from the beginning: a new empty separate save (wiped at each SAVE=fresh start); your own save is not touched
+#   make run SAVE=continue   go on with that separate save where you stopped
 # Plain POSIX make + bash. No paths outside this repo are assumed; the GPU settings come from core/qa/gpu-shot.sh.
 
 SHELL := /bin/bash
@@ -36,6 +38,9 @@ endif
 ifdef LEVEL
 RUN_ENV += $(LEVEL_ENV) $(NOSAVE_ENV)
 endif
+ifneq ($(filter $(SAVE),fresh continue),)
+RUN_ENV += XDG_DATA_HOME=$(CURDIR)/build/fresh-data
+endif
 
 .PHONY: help run build test flows shots export clean distclean deps import
 
@@ -44,6 +49,7 @@ help: ## List the targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  make %-10s %s\n",$$1,$$2}' $(MAKEFILE_LIST)
 	@echo "Options for run:  LOW=1 (compatibility renderer, integrated GPU)  CLASSIC=1 (classic look)"
 	@echo "                  LEVEL=<id> (open a level; the run does not touch your save)  WIN=WxH (window size, default $(WIN))"
+	@echo "                  SAVE=fresh (play from the beginning on a new separate save)  SAVE=continue (go on with that save)"
 
 deps:
 	@test -d core/ts || { echo "core/ is empty: run 'git submodule update --init' (needs access to the core repo)"; exit 1; }
@@ -67,6 +73,9 @@ run: $(SIDECAR) $(IMPORTED) ## Play the game in a window (Forward+ on the NVIDIA
 	@if [ -z "$(LOW)" ] && [ ! -f "$(NVIDIA_ICD)" ]; then echo "run: $(NVIDIA_ICD) not found; the game will use whatever GPU Vulkan finds"; fi
 	@if [ -n "$(CLASSIC)" ] && [ -z "$(CLASSIC_ENV)" ]; then echo "run: $(GAME) has no classic look switch; CLASSIC=1 is ignored"; fi
 	@if [ -n "$(LEVEL)" ] && [ -z "$(LEVEL_ENV)" ]; then echo "run: $(GAME) has no level hook yet; LEVEL is ignored"; fi
+	@if [ -n "$(SAVE)" ] && [ -z "$(filter $(SAVE),fresh continue)" ]; then echo "run: SAVE=$(SAVE) is not known (fresh or continue)"; exit 2; fi
+	@if [ "$(SAVE)" = "fresh" ]; then rm -rf build/fresh-data; mkdir -p build/fresh-data; echo "New empty save in build/fresh-data (your own save is not touched)."; fi
+	@if [ "$(SAVE)" = "continue" ]; then mkdir -p build/fresh-data; echo "Going on with the separate save in build/fresh-data."; fi
 	@echo "starting $(GAME) ($(RENDER)); log: $(RUN_LOG)"
 	cd godot && env DISPLAY=$${DISPLAY:-:0.0} $(GPU_ENV) $(RUN_ENV) $(GODOT) --path . --rendering-method $(RENDER) --windowed --resolution $(WIN) 2>&1 | tee ../$(RUN_LOG)
 
