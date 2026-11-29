@@ -143,22 +143,84 @@ static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Arra
 		pts.append(p)
 	# a coarse rope settles under gravity (fast), then a dense curve through it is pushed clear point by point and segment by segment
 	var g := 0.004
+	# the rope leaves each stub along the stub (a lead bends with a radius, it does not fold back at its jack)
+	var ta := (a1 - a).normalized() if a1.distance_to(a) > 1e-5 else da
+	var tb := (b1 - b).normalized() if b1.distance_to(b) > 1e-5 else db
 	for it in 60:
 		for i in range(1, n - 1): pts[i].y -= g
 		for k in 3: _lengths(pts, rest)
+		if n > 4:
+			var pa := a1 + ta * rest; var pb := b1 + tb * rest
+			var ok_a := true; var ok_b := true
+			for sl in near:
+				if ok_a and inside(sl, pa, pad): ok_a = false
+				if ok_b and inside(sl, pb, pad): ok_b = false
+			if ok_a: pts[1] = pa
+			if ok_b: pts[n - 2] = pb
 		_collide(pts, near, pad)
 	_smooth(pts)
 	var dense := _resample(pts, 0.005)
 	for k in 60:
 		_collide(dense, near, pad)
 		if not _fix_segments(dense, near, pad): break
+	# 0.7: tension. A lead is stiff over a few centimetres: lumps and folds left by the rope relax towards their neighbours, each
+	# round pushed clear again (the shape check in look2_wires_flow: no sawtooth, no hairpin)
+	for k in 30:
+		var prev := dense.duplicate()
+		for i in range(2, dense.size() - 2): dense[i] = dense[i].lerp((prev[i - 1] + prev[i + 1]) * 0.5, 0.5)
+		for i in range(1, dense.size() - 1): dense[i].y = maxf(dense[i].y, FLOOR + pad)
+		_collide(dense, near, pad)
+	for k in 30:
+		_collide(dense, near, pad)
+		if not _fix_segments(dense, near, pad): break
 	for k in 40:   # last resort, lift only (it converges: heights only grow): a segment still cutting a solid goes over its top
 		if not _lift_segments(dense, near, pad): break
+	# 0.7 (shot of 5-1: the leads ran along the case rim in a sawtooth): a lead lies across the tops it rests on, it does not dip
+	# between them. Lift only, so nothing clear becomes blocked except under an overhang, which the lift pass then clears again
+	for k in 4:
+		_drape(dense, 0.15, near, pad)   # a test lead is stiff over a few centimetres
+		var lifted := false
+		for j in 20:
+			if not _lift_segments(dense, near, pad): break
+			lifted = true
+		if not lifted: break
 	var out := PackedVector3Array()
 	for p in sa: out.append(p)
 	for i in range(1, dense.size() - 1): out.append(dense[i])
 	for i in range(sb.size() - 1, -1, -1): out.append(sb[i])
 	return out
+
+## Valleys between the points that rest on a solid's top (a rim, a case edge, an instrument) are filled up to a line falling at most
+## `slope` (rise over horizontal run) from each such support, so the lead bridges between supports instead of dipping between them.
+## Free spans (a lead hanging from a jack to the mat) are left alone: only rested points lift their neighbours. The ends stay.
+static func _drape(pts: PackedVector3Array, slope: float, near: Array, pad: float) -> void:
+	var n := pts.size()
+	if n < 3: return
+	var sup := PackedFloat32Array(); sup.resize(n)
+	var any := false
+	for i in n:
+		sup[i] = -INF
+		if i == 0 or i == n - 1: continue
+		var q := pts[i]
+		for sl in near:
+			var bb: AABB = sl[0]
+			if q.x < bb.position.x - pad or q.x > bb.end.x + pad or q.z < bb.position.z - pad or q.z > bb.end.z + pad: continue
+			if absf(q.y - (bb.end.y + pad)) < 0.0012: sup[i] = q.y; any = true; break
+	if not any: return
+	var h := sup.duplicate()
+	for i in range(1, n):
+		var run := Vector2(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z).length()
+		h[i] = maxf(h[i], h[i - 1] - slope * run)
+	for i in range(n - 2, -1, -1):
+		var run := Vector2(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z).length()
+		h[i] = maxf(h[i], h[i + 1] - slope * run)
+	# fill only between two supports (a valley), not the run from the last support down to a terminal or the mat
+	var last := -1
+	for i in n:
+		if sup[i] > -INF:
+			if last >= 0 and i - last > 1:
+				for k in range(last + 1, i): pts[k].y = maxf(pts[k].y, h[k])
+			last = i
 
 ## Catmull-Rom through pts, one point every `step` metres (the two ends kept)
 static func _resample(pts: PackedVector3Array, step: float) -> PackedVector3Array:

@@ -85,6 +85,52 @@ func audit(tag: String) -> void:
 				cross += 1
 				if cfirst == "": cfirst = "%s and %s %.2f mm apart at %s" % [ws[i][0], ws[j][0], d[0] * 1000.0, str(d[2])]
 	ok(cross == 0, "%s: no wire passes through another%s" % [tag, (" (first: " + cfirst + ")") if cfirst != "" else ""])
+	# 0.7: a lead lies like a lead: no sawtooth (two crests 2 mm over the dip between them, under 25 mm apart) and no hairpin (the
+	# line turning back more than 150 degrees within 10 mm). The ends (6 mm) are left out: a lead bends hard into its terminal
+	var ugly := 0; var ufirst := ""
+	for w in ws:
+		var why := _shape(w[1])
+		if why != "":
+			ugly += 1
+			if ufirst == "": ufirst = "%s: %s" % [w[0], why]
+	ok(ugly == 0, "%s: %d wires lie smoothly, %d do not%s" % [tag, ws.size() - ugly, ugly, (" (first: " + ufirst + ")") if ufirst != "" else ""])
+
+func _shape(l: PackedVector3Array) -> String:
+	var sm := _samples(l)
+	var pts: Array = []; var arc: Array = []
+	var acc := 0.0
+	for i in sm.size():
+		if bool(sm[i][1]): continue
+		if not pts.is_empty(): acc += (sm[i][0] as Vector3).distance_to(pts[pts.size() - 1])
+		pts.append(sm[i][0]); arc.append(acc)
+	if pts.size() < 5: return ""
+	# crests and dips with 1 mm hysteresis
+	var ext: Array = []   # [kind (+1 crest, -1 dip), y, arc, point]
+	var dir := 0; var cand: Vector3 = pts[0]; var cand_s: float = arc[0]
+	for i in range(1, pts.size()):
+		var q: Vector3 = pts[i]
+		if dir >= 0:
+			if q.y > cand.y: cand = q; cand_s = arc[i]
+			elif cand.y - q.y > 0.001:
+				if dir == 1: ext.append([1, cand.y, cand_s, cand])
+				dir = -1; cand = q; cand_s = arc[i]
+		if dir < 0:
+			if q.y < cand.y: cand = q; cand_s = arc[i]
+			elif q.y - cand.y > 0.001: ext.append([-1, cand.y, cand_s, cand]); dir = 1; cand = q; cand_s = arc[i]
+		if dir == 0 and absf(q.y - pts[0].y) > 0.001: dir = 1 if q.y > pts[0].y else -1
+	for k in range(1, ext.size() - 1):
+		if ext[k][0] == -1 and ext[k - 1][0] == 1 and ext[k + 1][0] == 1:
+			var rise := minf(ext[k - 1][1], ext[k + 1][1]) - float(ext[k][1])
+			if rise >= 0.002 and float(ext[k + 1][2]) - float(ext[k - 1][2]) < 0.025: return "sawtooth %.1f mm deep at %s" % [rise * 1000.0, str(ext[k][3])]
+	# hairpins
+	var j := 0
+	for i in pts.size():
+		while j < pts.size() - 1 and float(arc[j]) - float(arc[i]) < 0.010: j += 1
+		if j <= i + 1: continue
+		var m := (i + j) / 2
+		var u: Vector3 = (pts[m] as Vector3) - pts[i]; var v: Vector3 = (pts[j] as Vector3) - pts[m]
+		if u.length() > 1e-4 and v.length() > 1e-4 and rad_to_deg(u.angle_to(v)) > 150.0: return "hairpin at %s" % str(pts[m])
+	return ""
 
 ## closest distance between two polylines away from their ends (6 mm), and whether that closest pair is at a shared end (a joint)
 func _closest(a: PackedVector3Array, b: PackedVector3Array) -> Array:
