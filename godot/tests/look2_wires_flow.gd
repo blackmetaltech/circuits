@@ -285,6 +285,7 @@ func _initialize() -> void:
 		if not far.is_empty(): wb.backend.set_probe("ch1", far[0])
 		wb.sync_board(); await _frames(2)
 		ok(not far.is_empty() and str(wb.backend.probes.get("ch1")) == str(far[0]), t + ": the probe moved to a far pin %s" % str(far))
+		await _frames(Workbench.SETTLE_FRAMES + 4)   # the supply leads and the other probe's leads are laid again once the probe has been still
 		await audit(t + " probe moved")
 	# the free bench's testbed devices
 	for d in ([] if OS.get_environment("WIRES_JOBS") != "" else Testbed.DEVICES):

@@ -766,15 +766,29 @@ func sync_board() -> void:
 	if scope and scope.has_method("parked_visible"): isig += "p" if scope.parked_visible() else "n"   # the parked probe is a still solid
 	var ssig := "%s|%s|%s|%s|%s" % [_sig_parts, _sig_wires, _lid_stable, str(board.global_transform), isig]
 	var lsig := ssig + "|" + str(backend.probes)
-	var moved := lsig != _lead_route_sig
-	_lead_route_sig = lsig
-	if ssig != _static_sig: _static_sig = ssig; _static_ok = false   # the bench itself moved, not only a probe
+	var moved := lsig != _lead_probe_sig
+	_lead_probe_sig = lsig
+	var bench_moved := ssig != _static_sig
+	if bench_moved: _static_sig = ssig; _static_ok = false   # the bench itself moved, not only a probe
 	if moved: _solids_at = -1
-	if moved: _cables()   # in the order of _route_rank
+	# 0.7 (W6): a probe on the move rebuilds only its own cable and ground lead (and a meter lead being moved); the supply leads and the
+	# other probe's leads are laid again once the probes have been still for SETTLE_FRAMES (they were laid round a probe body that has moved)
+	var settled := false
+	if bench_moved: _settle_left = -1
+	elif moved: _settle_left = SETTLE_FRAMES
+	elif _settle_left > 0:
+		_settle_left -= 1
+		if _settle_left == 0: _settle_gen += 1; _solids_at = -1; settled = true
+	_lead_route_sig = ssig + "|" + str(_settle_gen)
+	if bench_moved or settled: _cables()   # in the order of _route_rank
 	_meter_leads(); _probes()
 	_refresh_targets()   # 0.5: the target rings follow the board
 
-var _lead_route_sig := ""
+var _lead_route_sig := ""   ## what the leads' own signatures read: the bench and the settle count, never a probe's pad
+var _lead_probe_sig := ""   ## the bench and every probe: a change is a sync with a move
+var _settle_left := -1
+var _settle_gen := 0
+const SETTLE_FRAMES := 20
 var _lid_last := ""
 var _lid_still := 0
 var _lid_stable := ""
@@ -879,7 +893,7 @@ func _probe_draw(ch: int) -> void:
 			tow = tow.normalized() if tow.length() > 0.002 else Vector3.RIGHT
 			var gp := g + tow * 0.0045 + Vector3(0, -0.006, 0)
 			# the ground lead leaves the probe's collar near the tip, under the finger guard, towards the ground post and down
-			var gl := _route("gnd%d" % ch, col, (-tow + Vector3(0, -0.3, 0)).normalized(), gp + tow * 0.004, (tow + Vector3(0, 0.3, 0)).normalized(), 0.0007, 1.1)
+			var gl := _route("gnd%d" % ch, col, (-tow + Vector3(0, -0.3, 0)).normalized(), gp + tow * 0.004, (tow + Vector3(0, 0.3, 0)).normalized(), 0.0007, 1.1, 0.0, top + rot.call(Vector3(0.006, 0.0145, 0.024)))
 			var gm := MeshKit.add(self, _lead_tube(gl, 0.0007, 6), MeshKit.m("black_plastic"))
 			gm.set_meta(CableRoute.META_CABLE, true)
 			var gc := MeshKit.add(gm, MeshKit.rounded_box(Vector3(0.007, 0.002, 0.0025), 0.0006), MeshKit.m("black_plastic"), gp)
@@ -1003,7 +1017,7 @@ static func _route_rank(key: String) -> int:
 
 ## 0.7 (W2, W6): a lead is constructed (CableRoute.route: stubs, a few nodes, smooth spans) and cached: it is built again only when one
 ## of its ends, a solid near it or a lead laid before it near it has changed. A moved probe rebuilds its own cable and ground lead.
-func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float, lateral := 0.0) -> PackedVector3Array:
+func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float, lateral := 0.0, body := Vector3.INF) -> PackedVector3Array:
 	var sol := solids()
 	var t0 := Time.get_ticks_usec()
 	var h := hash([a.snapped(Vector3.ONE * 1e-5), da.snapped(Vector3.ONE * 1e-4), b.snapped(Vector3.ONE * 1e-5), db.snapped(Vector3.ONE * 1e-4), snappedf(r, 1e-5), snappedf(slack, 1e-4), snappedf(lateral, 1e-5)])
@@ -1028,7 +1042,7 @@ func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: fl
 	if valid:
 		line = c[1]; ctrl = c[2]
 	else:
-		line = CableRoute.route(a, da, b, db, sol, r, slack, prior, lateral, _grid)
+		line = CableRoute.route(a, da, b, db, sol, r, slack, prior, lateral, _grid, body)
 		ctrl = CableRoute.last_ctrl
 		var lb := AABB(line[0], Vector3.ZERO)
 		for q in line: lb = lb.expand(q)

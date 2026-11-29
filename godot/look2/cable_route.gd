@@ -126,7 +126,7 @@ static func merged(n: Node3D, skip: Array = [], local := false) -> AABB:
 ##  - a lead routed earlier (`prior`) is crossed with a short smooth bump over it (or under it, when there is room above the mat).
 ## At most MAX_CTRL nodes besides the two terminals. Deterministic: the same ends and solids always give the same line.
 const STUB := 0.014           ## the straight run out of a terminal
-const MIN_R := 0.0095         ## the bend radius the router keeps (the flow checks 8 mm)
+const MIN_R := 0.011         ## the bend radius the router keeps (the flow checks 8 mm)
 const MAX_CTRL := 6           ## nodes besides the two terminals
 const STEP := 0.006           ## sample spacing while routing (a 6 mm chord of a 9.5 mm bend strays 0.5 mm from it: inside CLEAR)
 const DRAW_STEP := 0.003      ## sample spacing of the drawn lead
@@ -185,11 +185,91 @@ static func _cands_grid(m: Dictionary, sols: Array, bb: AABB) -> Array:
 				if (sols[i][0] as AABB).grow(GRID_PAD).intersects(bb): out2.append(sols[i])
 	return out2
 
-static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Array, r: float, slack := 1.1, prior: Array = [], lateral := 0.0, grid: Dictionary = {}) -> PackedVector3Array:
+## A short lead (a probe's ground lead, 20-40 mm between its collar and a clip) is one circular arc that bulges away from the body it hangs
+## from (`body`: a point on it), the way such a lead hangs; if that side is blocked the next side is tried, then a deeper arc. The arc's
+## radius is kept at 9 mm or more, and it keeps SHORT_CLEAR of air from every solid, except the ones it plugs into within OWN_ZONE of that end.
+const SHORT_LEAD := 0.15
+const SHORT_CLEAR := 0.002
+const SHORT_CLEAR_MIN := 0.0012
+static func short_lead(a: Vector3, b: Vector3, body: Vector3, grid: Dictionary, r: float) -> PackedVector3Array:
+	var chord := b - a; var L := chord.length()
+	var u := chord / maxf(L, 1e-6)
+	var mid := (a + b) * 0.5
+	var away := mid - body
+	if L > 0.045: away = u.cross(Vector3.UP).cross(u)   # a long lead hangs as an arch over the bench: bulging up first
+	var d0: Vector3 = away - u * away.dot(u)   # away from the body, across the chord; then 30 degree steps round the chord
+	if d0.length() < 1e-4: d0 = Vector3.UP - u * Vector3.UP.dot(u)
+	d0 = d0.normalized()
+	var dirs: Array = []
+	for st in [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]: dirs.append(d0.rotated(u, deg_to_rad(30.0 * st)))
+	var pad0 := r + SHORT_CLEAR_MIN
+	var own: Array = []   # the solids the lead plugs into (the post, the part beside it): crossed within OWN_ZONE of their end, as the flow's check does
+	for sl in cands_of(grid, a, pad0): if inside(sl, a, pad0): own.append([sl, 0])
+	for sl in cands_of(grid, b, pad0): if inside(sl, b, pad0): own.append([sl, 1])
+	var near := cands(grid, AABB(a, Vector3.ZERO).expand(b).grow(L * 0.75 + 0.01))   # every candidate arc lies in here
+	var best := PackedVector3Array(); var best_hits := 1 << 30
+	for k in 10:
+		var sag: float = L * [0.22, 0.32, 0.14, 0.42, 0.08][k % 5]
+		var pad := r + (SHORT_CLEAR if k < 5 else SHORT_CLEAR_MIN)   # the wide margin first, then the narrowest the flow's 1 mm rule allows
+		var R: float = (L * L * 0.25 + sag * sag) / (2.0 * sag)
+		if R < 0.009 and L >= 0.018: continue
+		for d in dirs:
+			var line := _arc(a, b, d, sag, R)
+			var hits := _short_hits(line, near, pad, own)   # 0 or 1: the first solid cut ends the test
+			if _debug: print("      short lead k=%d dir %s hits %d (%d us)" % [k, str(d.snapped(Vector3.ONE * 0.01)), hits, Time.get_ticks_usec() - _t0])
+			if hits == 0:
+				last_ctrl = 2; last_blocked = false
+				return line
+			if hits < best_hits: best_hits = hits; best = line
+	if L > 0.03: return PackedVector3Array()   # no arc is clear and the lead is long: the general router takes it
+	if best.is_empty(): best = _arc(a, b, dirs[0] if not dirs.is_empty() else Vector3.UP, L * 0.22, L * 0.68)
+	last_ctrl = 2; last_blocked = best_hits > 0
+	return best
+
+static func _arc(a: Vector3, b: Vector3, d: Vector3, sag: float, R: float) -> PackedVector3Array:
+	var L := a.distance_to(b)
+	var u := (b - a) / maxf(L, 1e-6)
+	var mid := (a + b) * 0.5
+	var c := mid + d * (sag - R)
+	var phi := asin(clampf(L / (2.0 * R), 0.0, 1.0))
+	var n := maxi(4, int(ceil(2.0 * phi * R / DRAW_STEP)))
+	var line := PackedVector3Array([a])
+	for i in range(1, n):
+		var th := -phi + 2.0 * phi * float(i) / float(n)
+		line.append(c + (u * sin(th) + d * cos(th)) * R)
+	line.append(b)
+	for i in range(1, line.size() - 1):
+		var q := line[i]; q.y = maxf(q.y, FLOOR + 0.0015); line[i] = q
+	return line
+
+const OWN_ZONE := 0.012
+static func _short_hits(line: PackedVector3Array, near: Array, pad: float, own: Array) -> int:
+	var n := 0
+	var s := 0.0
+	var total := 0.0
+	for i in range(1, line.size()): total += line[i].distance_to(line[i - 1])
+	for i in range(1, line.size() - 1):
+		s += line[i].distance_to(line[i - 1])
+		var sb := AABB(line[i], Vector3.ZERO).expand(line[i + 1]).grow(pad)
+		for sl in near:
+			if not (sl[0] as AABB).intersects(sb): continue
+			var mine := false
+			for o in own:
+				if is_same(o[0], sl) and (s < OWN_ZONE if int(o[1]) == 0 else total - s < OWN_ZONE): mine = true
+			if not mine and _seg_hits(sl, line[i], line[i + 1], pad):
+				n += 1
+				if _debug: print("        hit %s at %s s=%.1f mm, solid box %s" % [str(sl[1]), str(line[i]), s * 1000.0, str(sl[0])])
+				return n
+	return n
+
+static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Array, r: float, slack := 1.1, prior: Array = [], lateral := 0.0, grid: Dictionary = {}, body := Vector3.INF) -> PackedVector3Array:
 	var pad := r + CLEAR
 	var rest := FLOOR + pad
 	_t0 = Time.get_ticks_usec()
 	if grid.is_empty(): grid = grid_of(solids)
+	if body != Vector3.INF and a.distance_to(b) < SHORT_LEAD:
+		var sl0 := short_lead(a, b, body, grid, r)
+		if not sl0.is_empty(): return sl0
 	da = da.normalized() if da.length() > 1e-6 else Vector3.UP
 	db = db.normalized() if db.length() > 1e-6 else Vector3.UP
 	if _debug: print("    route %s -> %s (%d us)" % [str(a), str(b), Time.get_ticks_usec() - _t0])
@@ -205,6 +285,7 @@ static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Arra
 	var own_a: Array = []; var own_b: Array = []   # the solids each terminal sits in (its jack, post, module)
 	for sl in cands_of(grid, a, pad): if inside(sl, a, pad): own_a.append(sl)
 	for sl in cands_of(grid, b, pad): if inside(sl, b, pad): own_b.append(sl)
+	var swr := SWING_R   # the radius of the half turn a lead makes when it leaves its terminal away from the other end
 	var wps: Array = []   # [position, "over"|"side", the solid it passes]
 	var arched := false
 	var best := PackedVector3Array(); var best_r := -INF; var best_n := 0; var best_hit := true
@@ -217,7 +298,9 @@ static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Arra
 		_pf("stub", tq); tq = Time.get_ticks_usec()
 		var a1: Vector3 = sa[1]; var b1: Vector3 = sb[1]
 		var ta := (a1 - a).normalized(); var tb := (b - b1).normalized()
-		var res := _curve(a, a1, ta, b1, tb, b, wps, slack, lateral, rest, xf)
+		var swa := _swing(a1, ta, b1 - a1, swr, false, grid, pad) if a1.distance_to(b1) > SWING_MIN else []
+		var swb := _swing(b1, tb, a1 - b1, swr, true, grid, pad) if a1.distance_to(b1) > SWING_MIN else []
+		var res := _curve(a, a1, ta, b1, tb, b, wps, slack, lateral, rest, xf, STEP, swa, swb)
 		_pf("curve", tq); tq = Time.get_ticks_usec()
 		var hit := _first_hit(res.line, grid, pad)
 		_pf("hit", tq); tq = Time.get_ticks_usec()
@@ -227,10 +310,11 @@ static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Arra
 			lb = minf(lb * 1.5, maxf(smax, 0.04) if smax > 0.04 else smax); continue
 		if not hit.is_empty():
 			var w := _waypoints(res, hit, grid, pad, rest)
-			if not w.is_empty() and wps.size() + w.size() + 2 <= MAX_CTRL:
+			if not w.is_empty() and wps.size() + w.size() + 2 + swa.size() / 2 + swb.size() / 2 <= MAX_CTRL:
 				var at: int = hit[1]
 				var ins := 0
-				while ins < wps.size() and int(res.sup_of[at]) > ins: ins += 1   # into the support span that was hit
+				var sidx := int(res.sup_of[at]) - (1 if not swa.is_empty() else 0)
+				while ins < wps.size() and sidx > ins: ins += 1   # into the support span that was hit
 				for q in w: wps.insert(ins, q); ins += 1
 				_settle(wps)
 			elif not arched:   # no room for more: one high arch over everything between the stubs
@@ -249,12 +333,14 @@ static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Arra
 		_pf("radius", tq)
 		if float(mr[0]) > best_r or best_hit:
 			best = res.line; best_r = mr[0]; best_n = res.ctrl; best_hit = false
-			best_args = [a, a1, ta, b1, tb, b, wps.duplicate(true), slack, lateral, rest, xf]
+			best_args = [a, a1, ta, b1, tb, b, wps.duplicate(true), slack, lateral, rest, xf, swa, swb]
 		if _debug: print("      route attempt %d: kinds %s rmin %.1f mm in span %d (%d us)" % [attempt, str(res.kinds), float(mr[0]) * 1000.0, int(res.span_of[int(mr[1])]), Time.get_ticks_usec() - _t0])
 		if float(mr[0]) >= MIN_R: break
 		# too tight: the nodes of the tight span move outward (a waypoint higher or further out, touchdowns further out, longer stubs)
 		var sp: int = res.span_of[int(mr[1])]
 		var src: Array = res.src
+		if (not swa.is_empty() or not swb.is_empty()) and swr < SWING_R * 2.2 and (int(src[sp]) in [-4, -5] or int(src[sp + 1]) in [-4, -5] or sp <= 1 or sp >= src.size() - 3):
+			swr *= 1.25; continue   # a half turn that is too tight: a wider one
 		var moved := false
 		for j in [sp, sp + 1]:
 			var k: int = src[j]
@@ -267,12 +353,13 @@ static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Arra
 				moved = true
 		if moved: _settle(wps); continue
 		if str(res.kinds[sp]) == "rest" or str(res.kinds[sp]) == "low" or str(res.kinds[sp + 1]) == "rest" or str(res.kinds[sp + 1]) == "low": xf *= 1.4
+		if int(src[sp]) == -4 or int(src[sp + 1]) == -4 or int(src[sp]) == -5 or int(src[sp + 1]) == -5: swr *= 1.3
 		if int(src[sp]) == -1: la = minf(la * 1.4, minf(0.026, smax))
 		if int(src[sp + 1]) == -2: lb = minf(lb * 1.4, minf(0.026, smax))
 	var line := best
 	if not best_args.is_empty():   # the drawn lead: the same nodes, sampled finer
 		var ba := best_args
-		line = _curve(ba[0], ba[1], ba[2], ba[3], ba[4], ba[5], ba[6], ba[7], ba[8], ba[9], ba[10], DRAW_STEP).line
+		line = _curve(ba[0], ba[1], ba[2], ba[3], ba[4], ba[5], ba[6], ba[7], ba[8], ba[9], ba[10], DRAW_STEP, ba[11], ba[12]).line
 	var tb0 := Time.get_ticks_usec()
 	if not prior.is_empty() and not best_hit: line = _bumps(line, prior, r, rest, grid, pad)
 	_pf("bumps", tb0); prof["attempts"] = int(prof.get("attempts", 0)) + 1
@@ -286,6 +373,33 @@ static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Arra
 					break
 	last_ctrl = best_n; last_blocked = best_hit
 	return line
+
+## A lead that leaves a terminal pointing away from the far end (a probe leaning towards the player, its scope behind the bench) first makes a
+## half turn of radius `r` to the side that faces the far end: one node at the apex, tangent across; never a hairpin at the stub.
+const SWING_R := 0.013
+const SWING_MIN := 0.08
+static func _swing(p1: Vector3, t: Vector3, to_far: Vector3, r: float, at_b: bool, grid: Dictionary, pad: float) -> Array:
+	var th := Vector3(t.x, 0, t.z); var tf := Vector3(to_far.x, 0, to_far.z)
+	if th.length() < 0.3 or tf.length() < 1e-4: return []
+	th = th.normalized(); tf = tf.normalized()
+	# at the a end the lead travels along t (out of the terminal); at the b end it travels along t into the terminal: it has to approach against it
+	# (to_far points from b1 to a1 at the b end: the lead arrives along t, which should then point from a to b, against to_far)
+	if (th.dot(tf) >= 0.5) if not at_b else (th.dot(tf) <= -0.5): return []
+	var nrm := Vector3(-th.z, 0, th.x)
+	var side: Vector3 = nrm if nrm.dot(tf) >= 0.0 else -nrm
+	# the side that faces the far end first, raised over what stands in the half turn (up to 25 mm); only then the other side
+	var fw: Vector3 = th if not at_b else -th
+	for sd in [side, -side]:
+		for h in [0.0, 0.008, 0.016, 0.025]:
+			var lift := Vector3(0, h, 0)
+			var apex: Vector3 = p1 + fw * r + sd * r + lift
+			var clear := true
+			for q in [apex, p1 + sd * r * 0.7 + fw * r * 0.3 + lift * 0.3, p1 + sd * r * 0.3 + fw * r * 0.7 + lift * 0.7, apex + sd * r * 0.5]:
+				for sl in cands_of(grid, q, pad):
+					if inside(sl, q, pad): clear = false; break
+				if not clear: break
+			if clear: return [apex, sd if not at_b else -sd]
+	return []
 
 ## over-the-top waypoints: a lead lies across tops, it does not dip between them: a lower top near a higher one is lifted to a 45 degree
 ## line from it, and two tops closer than 14 mm become one
@@ -310,9 +424,11 @@ static func _lift_to(w: Array, o: Array) -> void:
 	if p.y < q.y - h: w[0] = Vector3(p.x, q.y - h, p.z)
 
 ## The nodes and the sampled line. wps: [[position, "over"|"side", solid], ...] between the stub ends.
-static func _curve(a: Vector3, a1: Vector3, ta: Vector3, b1: Vector3, tb: Vector3, b: Vector3, wps: Array, slack: float, lateral: float, rest: float, xf: float, step := STEP) -> Dictionary:
+static func _curve(a: Vector3, a1: Vector3, ta: Vector3, b1: Vector3, tb: Vector3, b: Vector3, wps: Array, slack: float, lateral: float, rest: float, xf: float, step := STEP, swa: Array = [], swb: Array = []) -> Dictionary:
 	var sup: Array = [[a1, "stub", -1, ta]]
+	if not swa.is_empty(): sup.append([swa[0], "swing", -4, swa[1]])
 	for k in wps.size(): sup.append([wps[k][0], wps[k][1], k, Vector3.ZERO])
+	if not swb.is_empty(): sup.append([swb[0], "swing", -5, swb[1]])
 	sup.append([b1, "stub", -2, tb])
 	# free spans sag (spans between two tops do not, nor short spans that start or end steeply: they bend already). The longest spans
 	# get their nodes first (the budget)
@@ -326,12 +442,13 @@ static func _curve(a: Vector3, a1: Vector3, ta: Vector3, b1: Vector3, tb: Vector
 		var i: int = o[1]
 		if str(sup[i][1]) == "over" and str(sup[i + 1][1]) == "over": continue
 		var c := (sup[i][0] as Vector3).distance_to(sup[i + 1][0])
-		if c < 0.1 and (absf((sup[i][3] as Vector3).y) > 0.6 or absf((sup[i + 1][3] as Vector3).y) > 0.6 or str(sup[i][1]) == "over" or str(sup[i + 1][1]) == "over"): continue
+		if c < 0.1 and (absf((sup[i][3] as Vector3).y) > 0.6 or absf((sup[i + 1][3] as Vector3).y) > 0.6): continue
+		if str(sup[i][1]) == "over" or str(sup[i + 1][1]) == "over": continue   # a span that climbs to a top is not given a low point (it could land in the solid it climbs over)
 		var e := _sag(sup[i][0], sup[i + 1][0], slack, lateral, rest, xf, ta if i == 0 else Vector3.ZERO, budget)
 		if not e.is_empty(): extra[i] = e; budget -= e.size()
 	var nodes: Array = []   # [position, kind, source (-1 stub a, -2 stub b, k waypoint k, -3 sag node), support span]
 	for i in sup.size():
-		nodes.append([sup[i][0], sup[i][1], sup[i][2], i])
+		nodes.append([sup[i][0], sup[i][1], sup[i][2], i, sup[i][3]])
 		if extra.has(i): for e in extra[i]: nodes.append([e[0], e[1], -3, i])
 	var n := nodes.size()
 	var tans: Array = []
@@ -339,6 +456,7 @@ static func _curve(a: Vector3, a1: Vector3, ta: Vector3, b1: Vector3, tb: Vector
 		var t: Vector3
 		if i == 0: t = ta
 		elif i == n - 1: t = tb
+		elif str(nodes[i][1]) == "swing": t = nodes[i][4]
 		else:
 			t = (nodes[i + 1][0] as Vector3) - (nodes[i - 1][0] as Vector3)
 			if str(nodes[i][1]) != "side": t.y = 0.0   # over a top, at the low point and on the mat a lead runs level
@@ -416,7 +534,6 @@ static func _first_hit(line: PackedVector3Array, grid: Dictionary, pad: float) -
 static func _seg_hits(sl: Array, p: Vector3, q: Vector3, g: float) -> bool:
 	var inv: Transform3D = sl[2]
 	var bb := (sl[3] as AABB).grow(g)
-	if (inv.basis.y).y > 0.9: bb.size.y -= CLEAR - 0.0003   # on top of an upright solid a lead may rest (0.3 mm of air), beside it keeps CLEAR
 	var lp := inv * p
 	if bb.has_point(lp): return true
 	return bb.intersects_segment(lp, inv * q) != null
@@ -463,6 +580,16 @@ static func _waypoints(res: Dictionary, hit: Array, grid: Dictionary, pad: float
 		if off < 0.12:
 			var o := nrm * sg * off
 			cands.append([[Vector3(p0.x + o.x, maxf(rest, p0.y), p0.z + o.z), "side", sl], [Vector3(p1.x + o.x, maxf(rest, p1.y), p1.z + o.z), "side", sl]])
+	# round a corner of the solid's footprint (a long wall: past its end, not over its top nor round its whole length), at the height the line had
+	if minf(p0.y, p1.y) < bb.end.y - 0.004 and bb.size.y > 0.02 and minf(bb.size.x, bb.size.z) < 0.02 + 2.0 * (pad + 0.002):
+		var cc := bb.get_center()
+		for cx in [bb.position.x, bb.end.x]:
+			for cz in [bb.position.z, bb.end.z]:
+				var ov := Vector3(cx - cc.x, 0, cz - cc.z)
+				ov = ov.normalized() if ov.length() > 1e-6 else Vector3.RIGHT
+				var cp := Vector3(cx, 0, cz) + ov * 0.004
+				cp.y = maxf(rest, (p0.y + p1.y) * 0.5)
+				cands.append([[cp, "corner", sl]])
 	var best: Array = []; var best_len := INF
 	for cnd in cands:
 		var ok := true
@@ -471,6 +598,8 @@ static func _waypoints(res: Dictionary, hit: Array, grid: Dictionary, pad: float
 				if s2 != sl and inside(s2, w[0], pad): ok = false; break
 			if not ok: break
 		if not ok: continue
+		if cnd.size() == 1 and str(cnd[0][1]) == "corner":
+			if _seg_hits(sl, prev, cnd[0][0], pad) or _seg_hits(sl, cnd[0][0], nxt, pad): continue
 		var L := 0.0; var last := prev
 		for w in cnd: L += last.distance_to(w[0]); last = w[0]
 		L += last.distance_to(nxt)
