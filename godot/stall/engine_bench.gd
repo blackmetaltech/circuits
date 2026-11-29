@@ -542,8 +542,9 @@ func answers_done() -> bool:
 	return true
 
 ## The formal bench check. A pass pays the ticket (event "paid"); a fail raises "bench_failed" with the engine's explanation of the player's own numbers.
-func run_bench() -> Dictionary:
-	var r := _act("runBench", [true])
+## `auto`: the live auto-check (the gauge held in band), not the player's TEST: a pass pays the tip, a fail costs nothing (D-money-06).
+func run_bench(auto := false) -> Dictionary:
+	var r := _act("runBench", ["auto" if auto else true])
 	if bool(r.get("autoPowered", false)):   # the power switch was off: the engine switched it on for the bench; the rocker, click and toast follow
 		powered = true; hold = 0.0; _accum = 0.0; smoked.clear(); _smoke_seen.clear()
 		_refresh_board(); _refresh_live(); _rebuild_model()
@@ -827,7 +828,7 @@ func step(dt: float) -> void:
 	if locked and not passed:
 		hold += dt
 		# the formal check runs by itself once LOCK has held and every part is still cool: a part that is warming is left to play out (glow, then smoke) in real time
-		if auto_bench and hold >= LOCK_HOLD and not bool(ticket.get("eb", false)) and answers_done() and _bench_key != _board_key() and not _any_heating(): run_bench()
+		if auto_bench and hold >= LOCK_HOLD and not bool(ticket.get("eb", false)) and answers_done() and _bench_key != _board_key() and not _any_heating(): run_bench(true)
 	elif not locked: hold = 0.0
 
 func _any_heating() -> bool:

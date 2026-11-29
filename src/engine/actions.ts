@@ -588,11 +588,14 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (out.events.length > 0) return ok(say('live.smoked', { part: out.events.map((e) => partName(tk.board, e.part)).join(', '), text: say(out.events[0]!.key, nameVars(tk.board, out.events[0]!.vars)) }), { frames: out.frames, smoked: out.events.map((e) => e.part), status: live.status });
       return ok(say('live.advanced', { n: out.frames, t: sig(live.t, 3) }), { frames: out.frames, smoked: [], status: live.status });
     },
-    /** The formal test. `coached` = the player's own bench button: a ticket whose lesson is measuring (measureFirst) refuses until the meter or scope has been used. */
+    /** The formal test. `coached` = the player's own bench button: a ticket whose lesson is measuring (measureFirst) refuses until the meter or scope has been used.
+     *  `coached` = 'auto': the bench's live auto-check (the gauge held in band). It is not a TEST (D-money-06): a pass pays the tip as the player's TEST would and
+     *  measureFirst applies as to the button, but a failed auto run costs nothing off the tip and it never switches the power on. */
     runBench: (s, coached?: unknown) => {
+      const player = coached === true || coached === 'auto';
       const { tk, def } = open(s, defs);
       if (def.mains === true && !tk.safetyRead) refuseKey('safety.unread');
-      if (coached === true && def.measureFirst && !tk.probed) refuseKey(def.measureFirstKey ?? 'bench.measureFirst');
+      if (player && def.measureFirst && !tk.probed) refuseKey(def.measureFirstKey ?? 'bench.measureFirst');
       // the player's own bench button with the power switch OFF: switch it on (the click and the toast say so) rather than testing a dark bench
       const autoPower = coached === true && !tk.live.powered;
       if (autoPower) { tk.live.powered = true; tk.instruments.supply.on = true; tk.instruments.gen.on = true; delete tk.live.paused; resetLive(tk.live); }
@@ -613,7 +616,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
         // burnt parts come out of the pay (never below zero; what is left over comes out of a later star bonus)
         // the waiting customer's tip (0.5, stakes): a customer job (not an exam, not the sandbox), first pass, from the player's own TEST
         const prices = REGIONS.get(s.region).data.prices;
-        const tip = waiting(s, def) && first && coached === true ? tipLeft(s, def, tk) : 0;   // 0.6: a share of the fee (money.ts)
+        const tip = waiting(s, def) && first && player ? tipLeft(s, def, tk) : 0;   // 0.6: a share of the fee (money.ts)
         if (tip > 0) result.tip = tip;
         const burnt = Math.min(gross + tip, Math.max(0, (tk.burnCost ?? 0) - (tk.burnDeducted ?? 0))), pay = gross + tip - burnt;
         if (burnt > 0) { tk.burnDeducted = (tk.burnDeducted ?? 0) + burnt; result.burnt = burnt; }
