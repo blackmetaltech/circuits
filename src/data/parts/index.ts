@@ -8,12 +8,13 @@ import { TRANSISTORS } from './transistors';
 import { ICS } from './ics';
 import { MISC } from './misc';
 import { SOURCES } from './sources';
+import { REPAIR_PARTS } from './repairs';
 
 export { RES_CF_CAMPAIGN_RANGE } from './resistors';
 export { INSTRUMENTS, type InstrumentDef } from './instruments';
 export type { PartDef, Variant, Thermal, Source, PartKind, FootprintId } from './types';
 
-export const PARTS: PartDef[] = [...RESISTORS, ...CAPACITORS, ...INDUCTORS, ...DIODES, ...TRANSISTORS, ...ICS, ...MISC, ...SOURCES];
+export const PARTS: PartDef[] = [...RESISTORS, ...CAPACITORS, ...INDUCTORS, ...DIODES, ...TRANSISTORS, ...ICS, ...MISC, ...SOURCES, ...REPAIR_PARTS];
 
 const BY_ID: Record<string, PartDef> = {};
 for (const p of PARTS) BY_ID[p.id] = p;
