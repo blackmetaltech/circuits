@@ -127,7 +127,7 @@ func _plate(pos: Vector2, title := "") -> VBoxContainer:
 	return v
 
 func _eng(parent: Node, text: String, size := 15) -> Label:
-	var l := _lab(parent, text.to_upper(), size, ENGR, f_engr)
+	var l := _lab(parent, text, maxi(size, 16), ENGR, f_engr)   # sentence case, 16 px or more (audit 11-30, causes 9 and 12)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8)); l.add_theme_constant_override("shadow_offset_y", 1); l.add_theme_constant_override("shadow_offset_x", 0)
 	return l
 
@@ -150,8 +150,8 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 	b.add_theme_font_override("font", f_semi); b.add_theme_font_size_override("font_size", fs(18))
 	var cap_w := 0.0
 	var cap: PanelContainer = null
-	if key != "":
-		var ks := fs(13)
+	if key != "" and _caps:
+		var ks := fs(16)
 		cap = PanelContainer.new(); cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var csb := StyleBoxFlat.new(); csb.bg_color = Color(0, 0, 0, 0.22) if not primary else Color(0, 0, 0, 0.14)
 		for k in ["corner_radius_top_left", "corner_radius_top_right", "corner_radius_bottom_left", "corner_radius_bottom_right"]: csb.set(k, 3)
@@ -186,13 +186,15 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 	return b
 
 ## The repair ticket: a paper card, typed, with the customer's words in handwriting and a red stamp when the job passes.
+## Audit A1 (11-30): the card never scales its type (it did, to 11 px, and ran off the screen). Its content sits in a scroll box
+## whose height is the room above the tool rail (and `_card_cap` at most, for the result), so a long ticket scrolls.
+var _card_cap := 0.0
 func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	_fonts2()
-	# 0.6: below 1280 px wide fs() raises every font to stay readable, so a 430 px paper wrapped into a tall column and ran off
-	# the bottom. The paper widens with the font floor (up to 40 % of the canvas), then _fit_paper scales it to the space left.
+	# 0.6: below 1280 px wide fs() raises every font to stay readable. The paper widens with the font floor (up to 40 % of the canvas).
 	var grow := float(fs(17)) / 17.0
 	w = minf(w * grow, maxf(w, get_viewport().get_visible_rect().size.x * 0.40))
-	var p := PanelContainer.new(); p.position = pos; p.custom_minimum_size = Vector2(w, 0); p.rotation = deg_to_rad(-0.6)
+	var p := PanelContainer.new(); p.name = "TicketCard"; p.position = pos; p.custom_minimum_size = Vector2(w, 0); p.rotation = deg_to_rad(-0.6)
 	var sb := StyleBoxFlat.new(); sb.bg_color = PAPER
 	for k in ["corner_radius_top_left", "corner_radius_top_right", "corner_radius_bottom_left", "corner_radius_bottom_right"]: sb.set(k, 2)
 	sb.shadow_color = Color(0, 0, 0, 0.45); sb.shadow_size = 10; sb.shadow_offset = Vector2(3, 6)
@@ -200,30 +202,43 @@ func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	sb.content_margin_left = 22; sb.content_margin_right = 22; sb.content_margin_top = 14; sb.content_margin_bottom = 18
 	p.add_theme_stylebox_override("panel", sb)
 	_root.add_child(p)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); p.add_child(v)
-	p.resized.connect(_fit_paper.bind(p))
+	var sc := ScrollContainer.new(); sc.name = "TicketScroll"; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; p.add_child(sc)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(v)
+	p.set_meta("cap", _card_cap)
+	v.minimum_size_changed.connect(_fit_paper.bind(p, sc, v))
+	_fit_paper.call_deferred(p, sc, v)
 	return v
 
-## The paper never runs under the tool rail: if its laid-out height does not fit above the rail, it is scaled down to fit.
-func _fit_paper(p: Control) -> void:
-	if not is_instance_valid(p): return
+## The card is as tall as its content, never taller than the room above the tool rail (or `_card_cap`): the rest scrolls.
+func _fit_paper(p: Control, sc: ScrollContainer, v: Control) -> void:
+	if not is_instance_valid(p) or not is_instance_valid(sc) or not is_instance_valid(v): return
 	var room := _canvas_h() - p.position.y - _rail_h - 72.0
-	var k := clampf(room / maxf(p.size.y, 1.0), 0.55, 1.0)
-	p.pivot_offset = Vector2.ZERO
-	if absf(p.scale.x - k) > 0.001: p.scale = Vector2(k, k)
+	var cap: float = float(p.get_meta("cap", 0.0))
+	if cap > 0.0: room = minf(room, cap)
+	var frame := 10.0 + 14.0 + 18.0   # the red edge and the margins
+	var h := minf(v.get_combined_minimum_size().y, maxf(room - frame, 80.0))
+	if absf(sc.custom_minimum_size.y - h) > 0.5:
+		sc.custom_minimum_size.y = h; p.reset_size()
 
 ## 0.6 (Tess skipped the wire notes: they stacked to six lines over the board): the ticket shows a note's first two sentences.
+static func _honorific_before(t: String, dot: int) -> bool:
+	for h in ["Mr", "Mrs", "Ms", "Dr", "St"]:
+		var a: int = dot - h.length()
+		if a >= 0 and t.substr(a, h.length()) == h and (a == 0 or t[a - 1] == " "): return true
+	return false
+
 static func _two_sentences(t: String) -> String:
 	var n := 0; var i := 0
 	while i < t.length() - 1:
-		if t[i] == "." and t[i + 1] == " ":
+		if t[i] == "." and t[i + 1] == " " and not _honorific_before(t, i):   # 1-3: "a $2.00 tip from Mr. Brook" was cut at "Mr."
 			n += 1
 			if n == 2: return t.substr(0, i + 1)
 		i += 1
 	return t
 
+## Card text is never under 16 px (audit 11-30, cause 12: the secondary lines were 15).
 func _ink(parent: Node, text: String, size := 19, col := INK, font: Font = null, wrap := true) -> Label:
-	return _lab(parent, nb_units(text), size, col, font if font else f_type, wrap)
+	return _lab(parent, nb_units(text), maxi(size, 16), col, font if font else f_type, wrap)
 
 ## A number keeps its unit on the same line: "2 %" never wraps as "2 / %" (Sigrid, 0.4.1 at 1280x800). The space after a digit
 ## becomes a no-break space when a unit follows (%, V, A, ohm, W, F, H, Hz, s with an SI prefix); "E1 and E2" is left alone.
@@ -341,7 +356,7 @@ func _job_card() -> void:
 		_testbed_card(); return
 	if bench.mode == "free":
 		var fv := _paper(Vector2(30, 26), 430)
-		_ink(fv, "FREE BENCH", 17, RED_INK, f_type, false)
+		_ink(fv, "Free bench", 17, RED_INK, f_type, false)
 		_ink(fv, "Open testbed", 28, INK, f_semi, false)
 		_ink(fv, "Pick any part from the sorting box. OUTPUT on the bench supply powers the board. The drawer tab shows more parts.", 17, INK, f_sans)
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); fv.add_child(row)
@@ -355,21 +370,26 @@ func _job_card() -> void:
 			k.disabled = not bench.has_build(slot)
 		if bench.note != "": _ink(fv, bench.note, 17, Color(0.14, 0.20, 0.42), f_sans)
 		return
+	var done: bool = bench.backend.passed and not bench.handed and bench.mode == "job" and not bench.case_closed()
+	_card_cap = 450.0 if done else 0.0   # audit A3: the result card is at most 450 px tall; the rest scrolls
 	var v := _paper(Vector2(30, 26), 430)
+	_card_cap = 0.0
 	var head := HBoxContainer.new(); v.add_child(head)
-	var h1 := _ink(head, "REPAIR TICKET  %s" % str(t.get("id", "")), 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var h1 := _ink(head, "Repair ticket %s" % str(t.get("id", "")), 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)
 	_ink(v, str(t.get("title", "")), 28, INK, f_semi, false)
-	if bench.has_primers() and not _focus_view() and bench.repair_desk == null:
+	if bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done:
 		var hb := _key(v, "How it works", func(): bench.show_primers(), "I"); hb.name = "HowItWorks"
 	if _focus_view():
 		if not bench.last_failure.is_empty(): _ink(v, str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
 		_ink(v, "Key 2 returns to the work view.", 15, Color(0.30, 0.28, 0.25), f_sans)
 		return
-	if bool(t.get("eb", false)) and not bench.case_closed():
+	if done:
+		pass   # the result card: stamp, the checks with their values, one pay line (below); the customer's words and the problem text are not repeated
+	elif bool(t.get("eb", false)) and not bench.case_closed():
 		# an exam is a textbook problem: the paper must say the network to predict (Noor could not tell what to build)
 		_ink(v, str(t.get("brief", "")).replace(" Predict first, then build and probe.", ""), 17, INK, f_sans)
-	else:
+	elif str(t.get("ask", "")) != "":
 		_ink(v, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, Color(0.14, 0.20, 0.42), f_hand)
 	if bench.case_closed() and not bench.handed:
 		_ink(v, bench.arrival_line(), 18, INK, f_sans)
@@ -394,15 +414,19 @@ func _job_card() -> void:
 	for pr in t.get("predictions", []) + t.get("answers", []): pred_ids[str(pr.id)] = true
 	for s in t.get("specs", []):
 		if pred_ids.has(str(s.get("id", ""))): continue   # predictions have their own boxes on the slip below
+		# audit A1: the measured value goes on its own line under the condition, in the full width, never in a side column
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); v.add_child(row)
-		var mark := _ink(row, "[ ]", 18, INK, f_type, false)
-		var nm := _ink(row, _short(str(s.get("id", "")), str(s.get("name", ""))), 18, INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var val := _ink(row, "—", 19, INK, f_type, false)
+		var mark := _ink(row, "[ ]", 18, INK, f_type, false); mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(col)
+		var nm := _ink(col, _short(str(s.get("id", "")), str(s.get("name", ""))), 18, INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.name = "SpecName"
+		var val := _ink(col, "—", 19, INK, f_type, true); val.size_flags_horizontal = Control.SIZE_EXPAND_FILL; val.name = "SpecValue"
 		_spec_vals[str(s.id)] = [mark, val]
-	if str(t.get("on_board", "")) != "": _ink(v, str(t.on_board), 18, INK, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
+	if str(t.get("on_board", "")) != "" and not done: _ink(v, str(t.on_board), 18, INK, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
 	# 0.6 (D-money-06): build cost is a score, scored with the stars; it never leaves the wallet, so it is not on the money line
-	_ink(v, "Pays %s. Build cost %s." % [str(t.get("pay_text", "")).trim_prefix("fee "), str(bench.backend.last_result.get("costText", "$0.00"))], 17, Color(0.30, 0.28, 0.25), f_sans)
-	_ink(v, "Burnt parts %s   Wallet %s" % [bench.burn_cost_text(), bench.backend.wallet_text], 17, Color(0.30, 0.28, 0.25), f_sans)
+	if not done:
+		var pay := str(t.get("pay_text", "")).trim_prefix("fee ")
+		_ink(v, ("Pays %s. Build cost %s." % [pay, str(bench.backend.last_result.get("costText", "$0.00"))]) if pay != "" else "Build cost %s." % str(bench.backend.last_result.get("costText", "$0.00")), 17, Color(0.30, 0.28, 0.25), f_sans)
+		_ink(v, "Burnt parts %s   Wallet %s" % [bench.burn_cost_text(), bench.backend.wallet_text], 17, Color(0.30, 0.28, 0.25), f_sans)
 	if bool(bench.backend.bench_q.get("waiting", false)) and not bench.backend.passed:
 		# 0.5 stakes: the customer is waiting at the counter; each failed TEST takes some of the tip (0.6: a share of the fee; none on 1-1)
 		var left := int(bench.backend.bench_q.get("tipLeft", 0)); var who := str(t.get("customer", "The customer"))
@@ -434,12 +458,17 @@ func _job_card() -> void:
 	elif bench.note != "":
 		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)
 
+## "SIMULATED MAINS: DO NOT TRY THIS AT HOME" -> "Simulated mains: do not try this at home" (only an all-caps line is changed).
+static func _sentence(t: String) -> String:
+	if t != t.to_upper() or t.length() < 2: return t
+	return t.substr(0, 1) + t.substr(1).to_lower()
+
 ## 4-1 (D-bench-ch45): the engine's safety card on the paper ticket. Power and the bench stay off until its key is pressed
 ## (the engine's readSafety); the words are the engine's (ticketCard().mains).
 func _safety_card(v: VBoxContainer) -> void:
 	var m: Dictionary = bench.backend.mains
 	var sep := ColorRect.new(); sep.color = RED_INK; sep.custom_minimum_size = Vector2(0, 2); v.add_child(sep)
-	_ink(v, str(m.get("ribbon", "")).to_upper(), 14, RED_INK, f_type)
+	_ink(v, _sentence(str(m.get("ribbon", ""))), 16, RED_INK, f_type)
 	_ink(v, str(m.get("title", "")), 21, RED_INK, f_semi)
 	for ln in m.get("lines", []): _ink(v, str(ln), 15, INK, f_sans)
 	var k := _key(v, str(m.get("button", "I have read it")), func(): bench.read_safety(), "", true)
@@ -528,7 +557,7 @@ func _control_plate(pos: Vector2, above: Control) -> void:
 	if bench.mode == "job": _key(row, "Bench test", func(): bench.run_test(), "Enter", true)
 	for sl in bench.backend.selectors:
 		var seg := HBoxContainer.new(); seg.add_theme_constant_override("separation", 4); cv.add_child(seg)
-		_eng(seg, str(sl.get("label", sl.id)), 14).custom_minimum_size = Vector2(70, 0)
+		_eng(seg, _sentence(str(sl.get("label", sl.id))), 14).custom_minimum_size = Vector2(70, 0)
 		var opts: Array = sl.options
 		for i in opts.size():
 			var idx := i; var sid := str(sl.id)
@@ -653,19 +682,35 @@ func _canvas_h() -> float: return get_viewport().get_visible_rect().size.y
 
 ## The tool rail: keycaps along the bottom edge, the view keys engraved at its start.
 const RAIL_GAP := 5.0   ## 0.7 (Sigrid): 8 px wrapped one key onto a second row at 1280 wide
+## The rail is one row (audit 11-30, cause 8). When the keys with their key caps do not fit, the caps are left off and the keys
+## are rebuilt; the shortcuts stay in the help and on the pad. `_caps` is that switch.
+var _caps := true
 func _tools() -> void:
 	if bench.handed: return
+	_caps = true
+	_tools_row()
+	if not _rail_fits():
+		_caps = false
+		_tools_row()
+
+var _rail_rows := 1
+func _rail_fits() -> bool: return _rail_rows <= 1
+
+func _tools_row() -> void:
+	for n in _rail_nodes: if is_instance_valid(n): n.queue_free()
+	_rail_nodes.clear()
 	var v := _plate(Vector2(560, 0), "")
+	_rail_nodes.append(v.get_parent())
 	var pc: Control = v.get_parent()
 	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", RAIL_GAP); h.add_theme_constant_override("v_separation", 6); v.add_child(h)
 	# 0.7 (Sigrid): at the end of the rail "VIEWS 1-5" wrapped alone onto a second row; at its start a wrap carries a key instead
-	var vk := _eng(h, "Views 1-5", 14); vk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var vk := _eng(h, "Views 1-5", 16); vk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_key(h, "Power", func(): bench.toggle_power(), "Space", false, bench.backend.powered)
 	if bench.mode == "job": _key(h, "Test", func(): bench.run_test(), "Enter", false)
 	for sl in bench.backend.selectors:
 		if str(sl.id) == "pin": continue   # the pin switch is on the microcontroller board (click it); not a rail key
 		if bench.mode == "free" and not Testbed.device(str(bench.testbed_device)).get("board", "").is_empty(): continue   # Sigrid: 5-2's THRESHOLD keys showed on the dimmer
-		var sll := _eng(h, str(sl.get("label", "")), 13); sll.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # 4-1 has two: which keys are MAINS and which LOAD
+		var sll := _eng(h, _sentence(str(sl.get("label", ""))), 16); sll.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # 4-1 has two: which keys are MAINS and which LOAD
 		var opts: Array = sl.options
 		for i in opts.size():
 			var idx := i; var sid := str(sl.id)
@@ -699,19 +744,20 @@ func _tools() -> void:
 	pc.reset_size()
 	var psz := pc.get_combined_minimum_size()
 	pc.position = Vector2((vw - psz.x) * 0.5, _canvas_h() - 16.0 - psz.y)
-	_rail_h = psz.y
+	_rail_h = psz.y; _rail_rows = rows
 	# the hover tip and the meter reading sit on their own plate above the rail: a long tip used to widen the rail past the
 	# window and push Power and Test off the left edge at 1280 x 800 (phase C GPU shot of 2-3)
 	var tip: String = bench.hover_tip
 	if tip == "" and bench.backend.dial != "OFF": tip = "Meter  " + bench.meter_text()
 	if tip == "" and bench.thermal: tip = bench.thermal_text()
 	var tv := _plate(Vector2.ZERO, "")
-	_tip_plate = tv.get_parent()
-	_tip_label = _eng(tv, tip, 13); _tip_label.add_theme_color_override("font_color", AMBER)   # 0.4.1: a small mirror; the meter's own face carries the reading
+	_tip_plate = tv.get_parent(); _rail_nodes.append(_tip_plate)
+	_tip_label = _eng(tv, tip, 16); _tip_label.add_theme_color_override("font_color", AMBER)   # 0.4.1: a small mirror; the meter's own face carries the reading
 	if tip == bench.thermal_text() and bench.thermal: _tip_label.text = tip   # the thermal camera's line in normal case (Sigrid)
 	(_tip_plate as Control).visible = tip != ""
 	_place_tip()
 
+var _rail_nodes: Array = []
 var _tip_plate: Control
 var _rail_h := 72.0
 func _place_tip() -> void:
@@ -730,12 +776,12 @@ var _tip_label: Label
 func _refresh_live() -> void:
 	var b = bench.backend
 	if _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and b.dial != "OFF":
-		_tip_label.text = ("Meter  " + bench.meter_text()).to_upper(); _tip_plate.visible = true; _place_tip()
+		_tip_label.text = "Meter  " + bench.meter_text(); _tip_plate.visible = true; _place_tip()
 	elif _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and bench.thermal:
 		_tip_label.text = bench.thermal_text(); _tip_plate.visible = true; _place_tip()
-	if _status and is_instance_valid(_status): _status.text = "POWER %s" % ("ON" if b.powered else "OFF")
+	if _status and is_instance_valid(_status): _status.text = "Power %s" % ("on" if b.powered else "off")
 	if _readout and is_instance_valid(_readout): _readout.text = bench.readout_text()
-	if _meter and is_instance_valid(_meter): _meter.text = "METER  " + bench.meter_text()
+	if _meter and is_instance_valid(_meter): _meter.text = "Meter  " + bench.meter_text()
 	var res: Dictionary = b.last_result
 	var specs := {}
 	for s in res.get("specs", []): specs[str(s.id)] = s

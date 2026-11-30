@@ -45,6 +45,11 @@ class Screen extends Control:
 	func _init() -> void:
 		_mono = load(Instruments3D.FONT_MONO); _ui = load(Instruments3D.FONT_UI)
 
+	## The share of the graticule width the CH1 trace covers (the samples run 10 x time/div; audit A4).
+	func coverage() -> float:
+		if samples.size() < 2 or tdiv <= 0.0: return 0.0
+		return minf(1.0, float(samples.size() - 1) * dt / tdiv / 10.0)
+
 	func _gy() -> float: return GY0 + 6.0 * DIVH   ## ground level: 2 divisions above the bottom
 
 	func _vy(v: float) -> float: return clampf(_gy() - v / vdiv * DIVH, GY0 - 2.0, GY0 + 8.0 * DIVH + 2.0)
@@ -243,6 +248,8 @@ func front_dir() -> Vector3: return global_transform.basis.z.normalized()
 
 func probe_tip_world() -> Vector3:
 	return _probe.to_global(_tip)
+
+func trace_coverage() -> float: return _screen.coverage()
 
 func set_samples2(v: Array, vdiv: float) -> void:
 	_screen.samples2 = v; _screen.vdiv2 = vdiv; _screen.queue_redraw()
