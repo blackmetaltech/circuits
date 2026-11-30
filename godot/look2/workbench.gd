@@ -1185,12 +1185,17 @@ func _rope_bind(key: String, mi: MeshInstance3D, r: float, sides := 8, extra := 
 	var same: bool = not old.is_empty() and mi != null and old[0] == mi
 	_rope_binds[key] = [mi, r, sides, extra, int(old[4]) if same else -1]   # [4]: the publication of the rope this mesh shows
 	var rp: Rope = _ropes.get(key, null)
+	if _rope_gid >= 0:   # a batch is in the air: its ropes are not read now, the mesh is shown when the batch is published
+		_bind_pending[key] = true
+		if mi != null and not same: mi.visible = false
+		return
 	if mi != null: mi.visible = rp != null and rp.born
 	if rp != null and rp.born and (not same or rp.pubs != int(old[4])): _rope_apply(rp)
 
+var _bind_pending := {}   ## lead key -> a mesh was bound to it while a batch was in the air
 func _rope_apply(rp: Rope) -> void:
 	var bd: Array = _rope_binds.get(rp.key, [])
-	if bd.is_empty(): return
+	if bd.is_empty() or rp.line.size() < 2: return
 	bd[4] = rp.pubs
 	var mi = bd[0]
 	if mi != null and is_instance_valid(mi):
@@ -1203,7 +1208,7 @@ func _rope_apply(rp: Rope) -> void:
 	if (bd[3] as Callable).is_valid(): (bd[3] as Callable).call(rp.line, rp.n)
 
 func _rope_drop(key: String) -> void:
-	_ropes.erase(key); _rope_binds.erase(key); _routed.erase(key); _rope_order.clear(); _route_pending.erase(key); _last_line.erase(key)
+	_ropes.erase(key); _rope_binds.erase(key); _routed.erase(key); _rope_order.clear(); _route_pending.erase(key); _last_line.erase(key); _bind_pending.erase(key)
 	if _guides.erase(key) and not _rim.is_empty(): _guides_pack()
 
 ## ropes laid after `rp` and near it are set moving again (they are pushed away from what lies before them)
@@ -1264,6 +1269,10 @@ func _rope_publish() -> void:
 		_rope_apply(rp)
 		if rp.motion > 0.0005 or rp.iters == 0: _rope_wake_after(rp)
 	_rope_jobs = []
+	for k in _bind_pending:   # meshes bound while the batch ran, to ropes the batch did not touch
+		var rb: Rope = _ropes.get(k, null)
+		if rb != null and rb.born and rb.line.size() >= 2 and _rope_binds.has(k): _rope_apply(rb)
+	_bind_pending = {}
 	wire_us += Time.get_ticks_usec() - t0
 	if not _route_pending.is_empty():   # what was asked while the batch ran
 		var pend := _route_pending
@@ -1355,7 +1364,7 @@ func _lead_tube(line: PackedVector3Array, r: float, sides := 8) -> Mesh:
 func rope_reset_all() -> void:
 	_rope_finish()
 	_solids_at = -1; _static_ok = false
-	_ropes.clear(); _rope_binds.clear(); _routed.clear(); _rope_order.clear(); _dirty.clear(); _guides.clear(); _route_pending.clear(); _last_line.clear()
+	_ropes.clear(); _rope_binds.clear(); _routed.clear(); _rope_order.clear(); _dirty.clear(); _guides.clear(); _route_pending.clear(); _last_line.clear(); _bind_pending.clear()
 	_probe_sig.clear(); _lead_sig = ""
 	_rope_since = Engine.get_process_frames(); rope_rest_frames = -1
 	var t0 := Time.get_ticks_usec(); var ca0 := _collect_acc
