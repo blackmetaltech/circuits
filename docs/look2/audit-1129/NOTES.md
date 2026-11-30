@@ -165,6 +165,95 @@ Found and not fixed (the next lead starts here):
 5. GPU look: 6-2 and the testbed shot are not as good as rope-4-1.jpg (see BUGS W2); revert 96336fc and 0673c40 if the pass-1 look is preferred
    (the flow, jumper and hook commits stand alone).
 
+## Rope pass 3 (11-30, Kofi): rim guides, no waiting for the rope threads
+
+Commits 1cb8856 (guides and threads), bfd7dca (flow), then three fixes the flows caught, the flow minimum (781) and these notes. The
+brief was two structural changes instead of a fifth round of tuning; this is what was built, what it did, and what it did not.
+
+Built:
+- A. Rim guides (look2/rim_guide.gd, Rope, Workbench._route). DeviceCase tags its four walls and four accent bands ("rim", rim_info()); the
+  case was already floor + four wall boxes in the solids (the audit's "one box the size of the top" is not what the grid holds: the
+  walls are 4 mm boxes, the lid on the mat is the big one). A lead with exactly one end over the case (footprint) has a guide: one rope
+  point held on the top edge of the wall it crosses, a wire radius plus 3 mm above the wall, free to slide along the edge inside a window
+  (RimGuide.choose: shortest terminal -> edge -> pin with the inside leg weighted 1.3, so the wall nearer the pin wins a tie; kept from
+  one move of the probe to the next unless another is 15 mm shorter; RimGuide.pack: guides of one wall at least 4 x the thicker radius
+  + 2 mm apart, each with its own window). The rope is two spans that share the guide and are solved against their own side only:
+  Rope._grid_of(i) gives the outside span the case as one block (outer box up to the rim, 3.2 mm fatter than the walls) and everything
+  that is not in the case, and the inside span the board, parts, bosses and four slabs outside the opening. The thin wall is in neither
+  list. Block and slab edges are the rope's 9.5 mm fillets, and being 3.2 mm past the wall faces their fillets are one circle round the
+  wall top: the lip. The first guess of each span is CableRoute.route on its own side (a steep stub at the guide made the router's half-turn
+  loop, which the rope kept: the stubs at the guide are now 18 degrees above the horizontal). Inside span: first guess x 1.08. Points are
+  4 mm apart for three segments each side of the guide and bend there as tight as 13 mm radius (Rope.LIP_R); the rest of each span is
+  16 mm (outside) or 10 mm (inside). The probe's tail (where its cable starts) and the meter pen tail stay over the board, the probe
+  picks the yaw that leaves 3 cm to the rim. A guide on a case that is gone is a plain lead (the rim is part of a rope's signature).
+  Not guided: ground leads (both ends in the case), leads to a testbed device without a case, the chapter 9 gadgets (RepairGadget tags no
+  walls; their shell is another agent's work in look2/repairs/, so leads into a gadget are ordinary ropes against its solids).
+- B. Threads. The frame never waits. _rope_collect() publishes a batch only if is_group_task_completed; a batch in the air is left to
+  finish and is published by the first frame that finds it complete. While one is in the air nothing touches a rope: _route queues its
+  call (latest ends win) and replays it at the publish, _rope_bind notes the key and the mesh is shown at the publish, the tick launches
+  nothing. A batch whose inputs changed after it took them is dropped (Rope.ver / in_ver). Workbench.rope_sync solves the same batches on
+  the main thread in the frame: the flow's audits run in it (the same lines every run); the flow's budget() runs the threads and asserts
+  main-thread wire work and rope_blocking_waits == 0, and reads workbench.gd to assert that wait_for_group_task_completion is called
+  only in _rope_collect (after the completion test) and _rope_finish (teardown and the test hook only). Frame-path savings: a moved
+  probe keeps its cable's mesh, and a bench lay-out builds a lead's mesh from its two ends (the rope's arrays replace it at once).
+- C. Shape. The lip bend (above) and a 3 per cent floor on the step cap. By eye, on 6-2 and 4-1 with and without the polish (rounding
+  and fairing of 96336fc and 0673c40, switched off for the shot only): with it the runs on the mat are straighter and the S wiggles
+  fewer; 4-1's mains leads are straight with it and slightly wavy without. Kept.
+- D. Rest. Max motion under 0.6 mm for two calls, or the last six calls inside a 0.3 mm box: the rope is put at their mean and frozen.
+  The step cap now ends at 3 per cent (was 10) of 2.5 mm, which is what took the ropes that moved 0.8 mm a call to rest at 144 iterations.
+  A lead laid again wakes the later leads whose boxes overlap (_rope_wake_after, unchanged). Never calms 31 -> 0.
+- Short leads: a probe's ground lead is the router's one arc when one is clear (as before pass 2), else a rope of 6 mm points and
+  at most 1.25 x its chord.
+
+Numbers (this machine, load 3 to 9):
+- Full look2_wires_flow, 781 checks (713 at the start of the pass; the new ones are the budgets' second stage and the two source checks),
+  189 failed (271). By first fault: bend radius 58 (71), kink 52 (32), ground lead into a part 23 (12), lead through lead 14 (14),
+  rest frames 14 (15), probe cable into the board 11 (new line: it was inside the case-wall count), ground lead into the board 4,
+  mat zigzag 4 (4), sawtooth 2, floats 2, lead into the MCU 2, lead into the bench 1, lead into the case wall 1, frame budget 1, never
+  calms 0 (31). Penetration in all: 43 (97), of them into the case wall 1 (probe cable 51 + lead 20 = 71). The best full run of the
+  pass (before the last change of stub directions) was 173 failed; the change removed the small loop at the rim and cost 16 checks in
+  the rest-frames and kink counts. The chapter 9 jobs fail only the generic rules (mat zigzag, ground-lead kink, bend, lead through
+  lead: 13 checks in the last run); no lead goes into a RepairGadget solid in it.
+- Quick set 1-3,2-3,3-2,4-1,5-1,5-3,6-2: 163 checks, 46 failed (147 and 73 at the end of pass 2; 90 at its start).
+- Budgets with the threads (every job, final run): main-thread wire work while the leads settle 0.44 to 3.07 ms (limit 3: 5-1 misses by
+  0.07), while a probe is dragged over up to 12 pins 0.48 to 1.23 ms (limit 2), blocking waits 0 on every job; rest within 36 frames in
+  sync mode: 14 checks fail, the slowest job needs 55.
+- Windowed 5-3 (RTX 4090, forward+, CB_FRAMETIME=8 CB_DRAG_PROBE=1, 1511 frames): 1 frame over 16.7 ms (it had under 2 ms of wire
+  work), was 32 of 833; worst main-thread wire work 2.72 ms (limit 2: not met in the worst frame, most frames are far below), was
+  3.6 ms + a 21 ms wait; blocking waits 0. The worst frames are the lay-out of the supply leads after the probe has been still for
+  20 frames (_cables, 1.5 to 2.5 ms) in a frame that also publishes a batch (0.4 to 0.7 ms).
+- GPU shots docs/look2/audit-1129/wires/guide-4-1, 3-2, 5-1, 6-2, 1-3, testbed-torch (CB_LEADS=1, ropes on the threads).
+
+Shots, judged against rope-4-1.jpg (the look the manager approved):
+- 4-1: about as good: the mains leads lie straight on the mat and cross the right wall once; inside they arch over the transformer
+  (tall, the inside span is the first guess over the part), the probe cable makes a wide arc across the board. Not better.
+- 3-2, 5-1, 6-2, 1-3: better than final-6-2.jpg (no long S across the board, no hook at the rim from the guide); the PSU lead
+  crosses the back rim once in an arch. One small defect on all four: where the lead meets its clip close to the wall it goes steeply
+  down and then up the clip, a V about 8 mm wide next to the rim (visible at full size on 3-2 at the red lead). It is the clip's
+  upward stub against a lead that has just come over the lip; it is not a loop in the rope.
+- testbed torch (probe and both meter leads): busy: the probe cable's inside span and the red meter lead loop on the board.
+  Not a yes.
+- Not a yes on the whole: rope-4-1.jpg had no probe; with the probe on, the inside spans are long (8 per cent over a first guess that
+  hops over parts) and read as loops.
+
+What is left, in order:
+1. Bend radius (58) and kink (52): they are at the guide (the rope's points are 4 mm apart and the 3 mm chords of the audit see the
+   turn of 13 mm radius over a 4 mm wall as 60 degrees in 10 mm) and on the first metres of a probe's ground lead. Both want the lip
+   to be an explicit arc in the drawn line (replace the Catmull-Rom samples within 15 mm of the guide by a circular arc tangent to both
+   spans), not more rope points. The dense points and the lip bend rule moved 1-3 from 9 to 7 failing checks and the full count by
+   about 10, not more.
+2. Ground leads (23 into parts, ~25 kinks): 30 to 150 mm leads between the probe's collar and a clip. The arc of pass 2 is used when one is
+   clear; the rope is the fallback and zigzags at 6 mm points. A better start is a plane arc through the collar and the clip bent away
+   from the parts under it, kept stiff.
+3. Probe cable into the board (11): the inside span dips to the board between a probe's tail and the guide when the first guess runs
+   over a part; give the span a minimum height over what lies under it.
+4. Rest within 36 frames (14 jobs need 37 to 55 sync frames; the threads take about the same count of batches). More iterations per
+   batch (ROPE_ITERS 6) would do it on the worker threads at no cost to the frame; not tried.
+5. Drag budget: 2.7 ms worst frame against 2: split _cables() over two frames after the probe has been still, or re-lay only the
+   supply leads whose boxes the probe's old and new body touched.
+6. Chapter 9: no guides (RepairGadget tags no walls); a lead into a gadget is an ordinary rope against the gadget's solids. When the
+   gadget's shell is final, tag its opening edge as "rim" and the same code applies.
+
 ## Repairs (chapter 9), 11-30 (Ingrid, game lead): state and what is left
 
 Code: `godot/look2/repairs/` (RepairGadget extends DeviceCase; RepairDesk: gadget motion, the card on the right, R-3 safety and
