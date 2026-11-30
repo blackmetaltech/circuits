@@ -133,7 +133,10 @@ func _lead_lies(l: PackedVector3Array, r: float, solids: Array) -> String:
 		var q: Vector3 = sm[si][0]
 		if si > 0: acc += q.distance_to(sm[si - 1][0])
 		if acc < 0.016 or total - acc < 0.016: continue
-		if q.x < -0.33 or q.x > 0.33 or q.z < -0.16 or q.z > 0.30: return "leaves the bench mat at %s" % str(q)
+		# the mat, and what lies between it and a terminal that stands off it (the scope's jack at the bench's back edge)
+		var ex0 := minf(-0.33, minf(l[0].x, l[l.size() - 1].x) - 0.005); var ex1 := maxf(0.33, maxf(l[0].x, l[l.size() - 1].x) + 0.005)
+		var ez0 := minf(-0.16, minf(l[0].z, l[l.size() - 1].z) - 0.005); var ez1 := maxf(0.30, maxf(l[0].z, l[l.size() - 1].z) + 0.005)
+		if q.x < ex0 or q.x > ex1 or q.z < ez0 or q.z > ez1: return "leaves the bench mat at %s" % str(q)
 		if q.y <= CableRoute.FLOOR + r + 0.002: touch = true
 		elif not touch:
 			for sl in solids: if CableRoute.inside(sl, q, r + 0.003): touch = true; break
@@ -201,6 +204,9 @@ func budget(t: String) -> void:
 			if bool(wb.backend.set_probe("ch1", c).get("ok", false)): next = c; break
 		if next.is_empty(): break
 		here = next; steps += 1
+		await process_frame
+	if steps < 2 and here != [int(cur[0]), int(cur[1])]:   # a job with one pin to go to (1-4): the legal moves are that pin and back
+		wb.backend.set_probe("ch1", [int(cur[0]), int(cur[1])]); steps += 1
 		await process_frame
 	var dms := float(wb.wire_max_us) / 1000.0
 	print("    [%s] probe dragged over %d pins: worst frame %.2f ms of wire work" % [t, steps, dms])
