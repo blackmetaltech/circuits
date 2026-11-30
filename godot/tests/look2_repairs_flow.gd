@@ -109,9 +109,10 @@ func _arrive(id: String, kind: String) -> void:
 	ok(tag != null and tag.visible, "%s: the work-order tag is tied on" % id)
 
 func _open(id: String) -> void:
-	var lid0: Transform3D = wb.case_node.lid.transform
+	var gd0: RepairGadget = wb.case_node
+	ok(not gd0.service.visible and not wb.board.visible, "%s closed: no tray and no board on the bench, only the gadget (BUGS R14: no hood)" % id)
 	wb.open_case(); await _frames(70)
-	ok(not wb.case_closed() and wb.case_node.lid.transform.origin.distance_to(lid0.origin) > 0.05, "%s opens: the cover comes off (%s)" % [id, wb.note.left(60)])
+	ok(not wb.case_closed() and gd0.service.visible and wb.board.visible, "%s opens: the service tray and the board come out (%s)" % [id, wb.note.left(60)])
 	ok(Workbench.OPEN_LINE.has(id) and _plain(wb.note), "%s: the open line says what is inside" % id)
 	var generic: Array = []
 	for u in wb.parts3d: if (wb.parts3d[u] as Part3D).generic: generic.append(u)
@@ -144,6 +145,27 @@ func _on_screen(p: Vector3) -> Vector2:
 	c.queue_free()
 	return Vector2(-1, -1) if behind else sp
 
+## The share of the viewport that the tray, its cable and the lead cover while closed: the bounding boxes of their visible meshes
+## projected with the hero camera (0 when they are hidden, as they should be closed).
+func _screen_share(gd: RepairGadget) -> float:
+	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
+	var area := 0.0
+	var nodes: Array = [gd.service, gd.ribbon, gd.hv_lead, gd.lid]
+	for root in nodes:
+		if root == null or not is_instance_valid(root): continue
+		var items: Array = root.find_children("*", "MeshInstance3D", true, false)
+		if root is MeshInstance3D: items.append(root)
+		for mi in items:
+			if not (mi as MeshInstance3D).is_visible_in_tree() or (mi as MeshInstance3D).mesh == null: continue
+			var bb: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).mesh.get_aabb()
+			var lo := Vector2(1e9, 1e9); var hi := Vector2(-1e9, -1e9)
+			for k in 8:
+				var q := _on_screen(bb.get_endpoint(k))
+				if q.x < -0.5: continue
+				lo = lo.min(q); hi = hi.max(q)
+			if hi.x > lo.x: area += Rect2(lo, hi - lo).intersection(Rect2(Vector2.ZERO, vs)).get_area()
+	return area / (vs.x * vs.y)
+
 ## Closed (or handed back): the camera's goal is the gadget, close; open: the gadget and the board both in the clear middle.
 func _views(id: String, open: bool) -> void:
 	var gd: RepairGadget = wb.case_node
@@ -153,6 +175,11 @@ func _views(id: String, open: bool) -> void:
 	var b := _on_screen(wb.board_centre())
 	var mid := Rect2(vs.x * 0.22, vs.y * 0.05, vs.x * 0.56, vs.y * 0.9)
 	if not open:
+		var cover := _screen_share(gd)
+		ok(cover < 0.02, "%s closed hero view: everything of the tray and cable covers %.1f %% of the viewport (under 2 %%)" % [id, cover * 100.0])
+		var marks: Array = []
+		for n in gd.find_children("*", "", true, false): if str(n.name).to_lower().contains("chevron") or str(n.name).to_lower().contains("logo") or n.has_meta("mark"): marks.append(n.name)
+		ok(marks.is_empty(), "%s: no chevron, logo or mark mesh %s" % [id, str(marks)])
 		ok(wb.g_tgt.distance_to(gd.body.global_position) < 0.16 and wb.g_dist < (0.9 if gd.kind == "crt" else 0.45) and mid.has_point(g), "%s closed: the gadget is the hero, in the middle of the frame (%s, camera %.2f m)" % [id, str(g.round()), wb.g_dist])
 	else:
 		ok(mid.has_point(g) and mid.grow(vs.x * 0.06).has_point(b), "%s open: the gadget %s and the board %s are both in the frame, clear of the ticket" % [id, str(g.round()), str(b.round())])

@@ -38,6 +38,7 @@ var tv: Node3D                ## crt: the set (model, tube, screen) in the set's
 var tube_anode := Vector3.ZERO   ## crt: the anode button on the bell, in this node's frame
 var hv_lead: MeshInstance3D
 var door: Node3D              ## tape: the cassette door; cd: the disc lid; crt: the rear hood
+var service: Node3D             ## the service tray, brought out with the board when the case opens (hidden closed)
 var ribbon: MeshInstance3D
 var _door_open := Transform3D()
 var _door_closed := Transform3D()
@@ -68,11 +69,11 @@ func build(board_inner: Vector2, ticket_id: String, title: String, customer: Str
 		"cd": _cd()
 		"crt": _crt()
 	_ticket_tag(ticket_id, title, customer)
-	lid.transform = _lid_closed
 
 ## The service tray's cover slides off to the mat in front; the gadget's own door, lid or hood opens.
 func set_state(s: String, animate := true) -> void:
 	super.set_state(s, animate)
+	_show_service(s == "open")
 	if door == null: return
 	var opened := s == "open"
 	var target := _door_open if opened else _door_closed
@@ -92,6 +93,12 @@ func set_state(s: String, animate := true) -> void:
 			tw.tween_property(door, "transform", target, 0.9)
 			if opened: tw.tween_callback(func(): door.visible = false)
 		else: tw.tween_property(door, "transform", target, 0.8)
+
+## The tray, the board's cable and the set's EHT lead are on the bench only while the case is open.
+func _show_service(on: bool) -> void:
+	if service: service.visible = on
+	if ribbon: ribbon.visible = on
+	if hv_lead: hv_lead.visible = on
 
 ## Where the camera looks at the gadget as it arrives (three-quarter, close): [target, yaw, pitch, distance] in world terms.
 func hero_pose() -> Array:
@@ -131,6 +138,16 @@ func _round_disc(parent: Node3D, r: float, h: float, bev: float, m: Material, po
 		MeshKit.add(parent, cap, m, pos + Vector3(0, s * (h * 0.5 - bev), 0))
 		var ring := TorusMesh.new(); ring.inner_radius = r - 2.0 * bev; ring.outer_radius = r; ring.rings = 72; ring.ring_segments = 10
 		MeshKit.add(parent, ring, m, pos + Vector3(0, s * (h * 0.5 - bev), 0))
+
+## A flat ring (annulus) in the XZ plane, facing up: inner radius r0, outer r1.
+func _annulus(r0: float, r1: float, seg: int) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_normal(Vector3.UP)
+	for i in seg:
+		var a0 := TAU * i / seg; var a1 := TAU * (i + 1) / seg
+		var p0 := Vector3(cos(a0) * r0, 0, sin(a0) * r0); var p1 := Vector3(cos(a0) * r1, 0, sin(a0) * r1)
+		var p2 := Vector3(cos(a1) * r1, 0, sin(a1) * r1); var p3 := Vector3(cos(a1) * r0, 0, sin(a1) * r0)
+		for q in [p0, p1, p2, p0, p2, p3]: st.add_vertex(q)
+	return st.commit()
 
 ## A flat cable along `pts` (this node's frame), `w` wide, its face up: the service cable from the gadget to the tray.
 func _flat_cable(pts: PackedVector3Array, w: float, m: Material) -> MeshInstance3D:
@@ -178,23 +195,16 @@ func _tray() -> void:
 	size = Vector3(w, 0.014, d)
 	var crt := kind == "crt"
 	var m := MeshKit.mat(Color(0.55, 0.56, 0.57), 0.42, 0.9, {"normal": 0.35}) if crt else MeshKit.mat(Color(0.16, 0.17, 0.18), 0.7, 0.0, {"normal": 0.25})
-	_shell(w, d, 0.0, size.y, m, 0.0015)
-	for sx in [-1, 1]: for sz in [-1, 1]: _screw(self, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(w * 0.8, 0.009, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
+	# the tray is the player's own: it is brought out with the board when the case is opened, so closed there is no tray, no hood and
+	# no board on the bench, only the gadget (R14: a black hood slab covered a third of the hero shot)
+	service = Node3D.new(); add_child(service)
+	_shell(w, d, 0.0, size.y, m, 0.0015, service)
+	for sx in [-1, 1]: for sz in [-1, 1]: _screw(service, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
+	MeshKit.add(service, MeshKit.rounded_box(Vector3(w * 0.8, 0.009, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
 	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else "SERVICE TRAY   ESD SAFE"
-	MeshKit.label(self, warn, 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
-	# the cover: a smoked acrylic hood over the board (top and four skirts down to the tray's rim), two finger tabs; it hides the
-	# board until the job starts and goes behind the board, to the right, when the job is opened
-	lid = Node3D.new(); add_child(lid)
-	var smoke := MeshKit.mat(Color(0.045, 0.05, 0.055), 0.14, 0.0, {"clearcoat": 1.0, "normal": 0.0, "rough_tex": false})   # dark smoked acrylic: it hides the board
-	var hh := 0.040   # the hood's height above the tray's rim: clear of the tallest part
-	MeshKit.add(lid, MeshKit.rounded_box(Vector3(w + 0.006, 0.003, d + 0.006), 0.0012), smoke)
-	for sx in [-1, 1]: MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.003, hh, d + 0.006), 0.001), smoke, Vector3(sx * (w * 0.5 + 0.0015), -hh * 0.5, 0))
-	for sz in [-1, 1]: MeshKit.add(lid, MeshKit.rounded_box(Vector3(w + 0.006, hh, 0.003), 0.001), smoke, Vector3(0, -hh * 0.5, sz * (d * 0.5 + 0.0015)))
-	for sx in [-1, 1]: MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.020, 0.004, 0.006), 0.0015), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.5), Vector3(sx * w * 0.3, 0.0005, d * 0.5 - 0.004))
-	MeshKit.label(lid, "BOARD FROM THE " + ("SET" if crt else "PLAYER"), 0.000045, Vector3(0, 0.0016, 0.0), Color(0.75, 0.75, 0.72), false)
-	_lid_closed = Transform3D(Basis(), Vector3(0, Y_MAT + size.y + hh, 0))
-	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(12.0)), Vector3(-w * 0.5 - (0.30 if crt else 0.26), Y_MAT + hh + 0.002, d * 0.5 + 0.06))   # set aside far left, under the paper ticket: clear of the supply and the scope
+	MeshKit.label(service, warn, 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
+	service.visible = false
+	lid = Node3D.new(); add_child(lid)   # the base case's API wants a lid; this one has none to move
 
 ## ------------------------------------------------------------------------------------------------ R-1 cassette player
 
@@ -335,17 +345,38 @@ func _cd() -> void:
 	door.position = Vector3(0, y0 + hb, -R + 0.002)
 	var lid_m := Node3D.new(); door.add_child(lid_m)
 	var lh := H - hb
-	_round_disc(lid_m, R, lh, 0.003, plastic, Vector3(0, lh * 0.5, R - 0.002))
-	var ring := TorusMesh.new(); ring.inner_radius = 0.040; ring.outer_radius = 0.0425; ring.rings = 64
-	MeshKit.add(lid_m, ring, MeshKit.mat(Color(0.40, 0.41, 0.43), 0.25, 0.8), Vector3(0, lh + 0.0001, R - 0.002))
-	MeshKit.label(lid_m, "ANTI-SKIP   DIGITAL AUDIO", 0.000045, Vector3(0, lh + 0.0004, R - 0.002 - 0.052), Color(0.62, 0.63, 0.66), false)
+	var cz := R - 0.002   # the lid's centre in the hinge's frame
+	var shell := plastic.duplicate() as StandardMaterial3D   # the lid is a thin shell: seen from inside as well, when it stands open
+	shell.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bev := 0.003
+	# the lid is a hollow shell: a wall, a rounded top edge and a flat top with a clear window over the disc (the base's disc shows through)
+	var wall := CylinderMesh.new(); wall.top_radius = R; wall.bottom_radius = R; wall.height = lh - bev; wall.radial_segments = 72; wall.cap_top = false; wall.cap_bottom = false
+	MeshKit.add(lid_m, wall, shell, Vector3(0, (lh - bev) * 0.5, cz))
+	var edge := TorusMesh.new(); edge.inner_radius = R - 2.0 * bev; edge.outer_radius = R; edge.rings = 72; edge.ring_segments = 10
+	MeshKit.add(lid_m, edge, shell, Vector3(0, lh - bev, cz))
+	var win_r := 0.019
+	MeshKit.add(lid_m, _annulus(win_r, R - bev, 72), shell, Vector3(0, lh, cz))
+	var glass := CylinderMesh.new(); glass.top_radius = win_r; glass.bottom_radius = win_r; glass.height = 0.0006; glass.radial_segments = 48
+	MeshKit.add(lid_m, glass, MeshKit.mat(Color(0.16, 0.19, 0.22), 0.25, 0.0, {"alpha": 0.35, "normal": 0.0, "rough_tex": false}), Vector3(0, lh - 0.0003, cz))
+	MeshKit.add(lid_m, _annulus(win_r, win_r + 0.0016, 48), MeshKit.m("steel"), Vector3(0, lh + 0.0003, cz))   # the window's bezel
+	# the printed label ring round the centre: a matt printed band, a darker edge line, and the embossed words
+	MeshKit.add(lid_m, _annulus(0.026, 0.038, 72), MeshKit.mat(Color(0.20, 0.27, 0.36), 0.82, 0.0, {"normal": 0.0}), Vector3(0, lh + 0.0002, cz))
+	MeshKit.add(lid_m, _annulus(0.0385, 0.0405, 72), MeshKit.mat(Color(0.72, 0.70, 0.64), 0.7, 0.0, {"normal": 0.0}), Vector3(0, lh + 0.0002, cz))
+	MeshKit.label(lid_m, "Compact disc", 0.000050, Vector3(0, lh + 0.0006, cz + 0.0325), Color(0.86, 0.84, 0.78), false)
+	MeshKit.label(lid_m, "Digital audio", 0.000040, Vector3(0, lh + 0.0006, cz - 0.0325), Color(0.62, 0.63, 0.66), false)
 	# the key marks along the rim, the open latch at the front edge
 	for i in keys.size():
 		var ka: float = key_a[i]
 		MeshKit.label(lid_m, keys[i], 0.000034, Vector3(sin(ka) * (R - 0.006), lh + 0.0003, R - 0.002 + cos(ka) * (R - 0.006)), Color(0.75, 0.76, 0.78), false, Vector3(-PI / 2, ka, 0))
 	MeshKit.add(lid_m, MeshKit.rounded_box(Vector3(0.014, 0.0040, 0.005), 0.0015), MeshKit.mat(Color(0.20, 0.42, 0.70), 0.4), Vector3(0, lh * 0.5, 2.0 * R - 0.002 + 0.0015))   # the open latch
-	# the hinge barrels at the back
-	for s in [-1, 1]: PartsLab._cyl(body, 0.0030, 0.016, plastic, Vector3(s * 0.020, y0 + hb, -R + 0.002), Vector3(0, 0, PI / 2), 16)
+	# the hinge at the back: two knuckles on the base, one on the lid between them, a pin through all three and a plate under each
+	var hm := MeshKit.mat(Color(0.12, 0.12, 0.13), 0.55, 0.0, {"normal": 0.1})
+	for s in [-1, 1]:
+		PartsLab._cyl(body, 0.0045, 0.014, hm, Vector3(s * 0.020, y0 + hb, -R + 0.0005), Vector3(0, 0, PI / 2), 18)
+		PartsLab._box(body, Vector3(0.014, 0.0035, 0.008), hm, Vector3(s * 0.020, y0 + hb - 0.002, -R + 0.005), 0.0008)
+	PartsLab._cyl(door, 0.0045, 0.022, hm, Vector3(0, 0, -0.0035), Vector3(0, 0, PI / 2), 18)
+	PartsLab._box(door, Vector3(0.022, 0.0030, 0.008), hm, Vector3(0, 0.0015, 0.0005), 0.0008)
+	PartsLab._cyl(body, 0.0014, 0.064, MeshKit.m("steel"), Vector3(0, y0 + hb, -R + 0.0005), Vector3(0, 0, PI / 2), 10)
 	_door_closed = door.transform
 	_door_open = door.transform * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-100.0)), Vector3.ZERO)
 	_set_lcd("")
@@ -489,6 +520,7 @@ func _crt_lead(cap_world: Vector3) -> void:
 	var ctrl := PackedVector3Array([a, a + Vector3(0, 0.012, -0.006), rim + Vector3(0, 0.004, 0), rim + Vector3(0, -0.008, -0.012), mat_pt, Vector3(side.x, Y_MAT + 0.02, side.z), side, b + Vector3(-0.01, 0.02, 0.0), b])
 	var pts := MeshKit.round_corners(ctrl, 0.012, 5)
 	hv_lead = MeshKit.add(self, MeshKit.tube(pts, 0.0022, 10), MeshKit.mat(Color(0.40, 0.05, 0.04), 0.75, 0.0, {"normal": 0.2}))
+	hv_lead.visible = state == "open"
 	hv_lead.set_meta(CableRoute.META_NONE, true)   # a lead of the set, not an obstacle box (its box would span half the bench)
 
 ## ------------------------------------------------------------------------------------------------ after the board is drawn
