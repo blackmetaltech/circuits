@@ -19,8 +19,9 @@ export interface BinEntry {
 
 /** A source the BENCH provides (not a placed part): the bench supply or the function generator, wired to connectors. */
 export type SupplyDef =
-  /** `fixed`: a rail the board offers at a set voltage (3-3's 12 V and 24 V rails); the supply keys do not move it. */
-  | { id: string; kind: 'bench'; plus: string; minus: string; fixed?: number }
+  /** `fixed`: a rail the board offers at a set voltage (3-3's 12 V and 24 V rails); the supply keys do not move it.
+   *  `battery`: the gadget's own battery box (chapter 9). For an ohms reading its batteries are out, so the source is taken off the board, not shorted. */
+  | { id: string; kind: 'bench'; plus: string; minus: string; fixed?: number; battery?: boolean }
   /** A bench-driven contact between two connectors (chapter 3): the bouncing arcade button of 3-2 (`press` / `release` seconds, `bounce` = one pattern per condition: the open / close times, s after the first contact),
    *  or a plain switch that closes once (`bounce` absent) at `press` (3-4's charge-sharing switch). */
   | { id: string; kind: 'contact'; plus: string; minus: string; press: number; release?: number; bounce?: number[][]; ron?: number }
@@ -305,7 +306,7 @@ export interface LevelDef {
 /** The gadget on the bench (chapter 9). `probe` is a bench probe watched over every live frame (min, max, mean, and the fraction of the frame at or above `level`).
  *  tape: the capstan motor's terminal voltage -> rpm = (V - I0 Ra) / ke of the motor part; works when the speed is inside `lo` .. `hi` (rpm).
  *  cd:   the laser current -> light = slope (I - Ith) of the laser part; works when the current is inside `lo` .. `hi` (A): the disc reads and the spindle turns.
- *  crt:  the B+ rail -> picture = the fraction of the frame the rail holds at or above `level` (V, the line stage's supply minimum); works when that is the whole
+ *  crt:  the rectified DC rail -> picture = the fraction of the frame the rail holds at or above `level` (V, the regulator's dropout: under it the line stage stops); works when that is the whole
  *        frame and the rail's ripple (max - min) is at most `hi` (V). */
 export interface GadgetDef { kind: 'tape' | 'cd' | 'crt'; probe: string; part: string; lo: number; hi: number; level?: number }
 

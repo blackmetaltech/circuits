@@ -1,22 +1,26 @@
 // Ticket R-3 "Television" (chapter 9 "Repairs", docs/API-REPAIRS.md). An old colour television: the picture shrinks, rolls and drops out. The low-voltage side:
 // mains (through the bench's isolation transformer, 1:1, behind the keep-out) -> a 4.7 Ω surge resistor -> a 1N4007 bridge -> the main filter capacitor
-// (220 µF 400 V) -> B+. The line stage and the rest of the set are a 150 mA constant-current load on B+ (fixture load-cc); the tube (fixture crt-tube, 2 nF)
-// holds the flyback's 25 kV on its anode, on a node of its own (the flyback is not simulated). There is no bleeder resistor.
+// (220 µF 400 V) -> the rectified DC rail (about 315 V, on BPLUS). Not "B+": in a set like this B+ is the regulated line supply (110 .. 150 V) the regulator
+// makes FROM this rail. The regulator and line stage are modelled as one constant-current load of 150 mA on the rail (fixture load-cc: the same current
+// whatever the rail's voltage, as a regulator feeding a fixed load draws), and the regulator drops out (the picture fails) when the rail falls under 250 V
+// (the gadget's `level`). The tube (fixture crt-tube, 1 nF) holds the flyback's 25 kV on its anode, on a node of its own (the flyback is not simulated).
+// There is no bleeder resistor.
 // THE FAULT: the filter capacitor has dried out: still marked 220 µF, it holds 220 x 0.045 = 9.9 µF (drift 0.045).
 // HAND CALCULATION (checked against the solver in src/engine/repairs.test.ts):
-//   peak: 230 V x 1.414 = 325 V, less two diode drops and the surge resistor at the charging peak: the solver's B+ peaks at 318 V (207 V: 286 V; 253 V: 351 V).
+//   peak: 230 V x 1.414 = 325 V, less two diode drops and the surge resistor at the charging peak: the solver's rail peaks at 318 V (207 V: 286 V; 253 V: 351 V).
 //   ripple, healthy: dV = I t / C with the load fed for at most half a cycle, t = 10 ms: 0.15 A x 10 ms / 220 µF = 6.8 V; solver 5.83 V (the diodes refill it
 //            before the full 10 ms). Spec <= 20 V: 3.4 x margin. Mean 315 V at 230 V, 283 V at 207 V (spec >= 270 V), 348 V at 253 V.
 //   ripple, arrived: 0.15 A x 10 ms / 9.9 µF = 152 V by the same bound; the solver gives 106 V because with a sag that deep the diodes conduct again after
-//            about 7 ms (C dV / I = 9.9 µF x 106 V / 0.15 A = 7.0 ms). B+ swings 217 .. 323 V; at 207 V mains it averages 244 V: fails ripple and mean.
-//   the picture (gadget): the line stage needs B+ >= 250 V; arrived it drops below that for part of every cycle; healthy B+ never leaves 312 .. 318 V.
+//            about 7 ms (C dV / I = 9.9 µF x 106 V / 0.15 A = 7.0 ms). The rail swings 217 .. 323 V; at 207 V mains it averages 244 V: fails ripple and mean.
+//   the picture (gadget): the regulator needs the rail >= 250 V; arrived it drops below that for part of every cycle; the healthy rail never leaves 312 .. 318 V.
 //   find it: the scope on BPLUS: 106 V peak to peak against 5.8 V. The explainer turns the ripple back into capacitance: C <= I t / dV = 1.5 mC / 106 V = 14 µF.
 //   naive fixes: a 250 V part sees 351 V at 253 V mains and vents (rating); a 47 µF part ripples 26.9 V; 100 µF and up pass.
 // STORED CHARGE (the safety half of the job; numbers asserted in repairs.test.ts):
-//   the set arrives with the tube at 25 kV (1/2 C V^2 = 0.5 x 2 nF x 25 kV^2 = 0.625 J) and the capacitor at 300 V (0.5 x 9.9 µF x 300^2 = 0.446 J).
-//   HV probe, 1 MΩ: tau = 1 MΩ x 2 nF = 2 ms: under 1 V within one live frame (1/30 s). The 2.2 kΩ discharge lead is rated 500 V: refused on the anode.
+//   the set arrives with the tube at 25 kV (1/2 C V^2 = 0.5 x 1 nF x 25 kV^2 = 0.3125 J) and the capacitor at 300 V (0.5 x 9.9 µF x 300^2 = 0.446 J).
+//   HV probe, 1 MΩ: tau = 1 MΩ x 1 nF = 1 ms: under 1 V within one live frame (1/30 s). The 2.2 kΩ discharge lead is rated 500 V: refused on the anode.
 //   discharge lead on the capacitor: tau = 2.2 kΩ x 9.9 µF = 21.8 ms: 300 V -> 66 V -> 14.6 V -> 3.2 V frame by frame (BE, 64 steps per frame, within 2 % of
-//   the exponential). A bare wire, about 0.1 Ω: 300 V / 0.1 Ω = 3000 A at the first instant: allowed, logged, explained.
+//   the exponential). A bare wire, about 0.1 Ω, in series with the dried part's own ESR (tan d 0.15 at 120 Hz over 9.9 µF: 20.1 Ω): 300 V / 20.2 Ω = 14.9 A
+//   at the first instant (a fresh 220 µF, ESR 0.90 Ω, would give 300 A): allowed, logged, explained.
 import type { LevelDef } from './types';
 
 const mains = (v: number): { target: string; key: string; value: number }[] => [{ target: 'mains', key: 'vrms', value: v }];

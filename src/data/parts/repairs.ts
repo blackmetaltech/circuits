@@ -40,21 +40,28 @@ export const laserCd: PartDef = {
 };
 
 /** R-3: the picture tube of a 14-inch class colour television, seen as what matters for safety: the capacitor between the anode (inner coating) and the
- *  earthed outer coating, about 2 nF, charged to the 25 kV the flyback gives. Stored energy 0.5 C V^2 = 0.625 J. The glass leaks: 1e13 ohm, a time
- *  constant of 2e4 s (about 5.5 hours), which is why a tube can still bite the next day. */
+ *  earthed outer coating (the earth braid), about 1 nF, charged to the 25 kV the flyback gives. Stored energy 0.5 C V^2 = 0.3125 J. The glass leaks: 1e13 ohm,
+ *  a time constant of 1e4 s (about 2.8 hours), which is why a tube can still bite hours later.
+ *  Why 1 nF (11-30, changed from 2 nF): a parallel plate across the funnel glass, C = e0 er A / d, with er 6.5 (lead glass), A 0.10 .. 0.15 m^2 of coated funnel
+ *  for a 14-inch tube and d 6 .. 10 mm of glass, gives 0.6 .. 1.4 nF. Published figures: about 500 pF (Wikipedia, Aquadag), 1350 .. 1750 pF on an RCA colour
+ *  tube data sheet (larger tubes), about 1000 pF measured on TV tubes (a hobbyist's report). 2 nF belongs to a 20 to 25 inch tube. Still UNVERIFIED for any one tube. */
 export const crtTube: PartDef = {
   id: 'crt-tube', kind: 'C', nameKey: 'part.crt-tube.name', footprint: 'block2', pins: ['+', '-'],
   variants: [variant('14in', { Vrated: 30000 }, CUSTOMER_T)],
-  model: { c: 2e-9, rbleed: 1e13, eht: 25000 },
+  model: { c: 1e-9, rbleed: 1e13, eht: 25000 },
   source: {
-    doc: FIX_DOC('the R-3 picture tube as its anode capacitance: 2 nF at 25 kV, 1e13 ohm leakage'), gameFixture: true,
-    note: FIX('Colour tubes of 14 to 25 inches have about 1 to 2.5 nF from anode to outer coating and run at 22 to 27 kV; 2 nF at 25 kV is picked inside those ranges, not read. The leakage is an order of magnitude. Dielectric absorption (a tube recharging a little after it was discharged) is not modelled.') + TAU_R,
+    doc: FIX_DOC('the R-3 picture tube as its anode capacitance: 1 nF at 25 kV, 1e13 ohm leakage'), gameFixture: true,
+    note: FIX('Colour tubes have about 0.5 nF (small) to 2.5 nF (25 inch) from anode to outer coating and run at 22 to 27 kV; 1 nF at 25 kV is a 14-inch estimate (parallel plate across the funnel glass), not read. The leakage is an order of magnitude. Dielectric absorption (a tube recharging a little after it was discharged) is not modelled.') + TAU_R,
   },
   verified: false, scope: 'sandbox', simplifications: ['part.simplify.crt-fixture'],
 };
 
 /** R-3: the main filter (reservoir) electrolytic of a mains-powered set, 400 V class. Values and prices are game estimates (no datasheet read). A 100 Mohm
- *  leakage stands for a healthy capacitor's own self-discharge (a 220 uF part then keeps its charge for hours: tau = 22 000 s). */
+ *  leakage stands for a healthy capacitor's own self-discharge (a 220 uF part then keeps its charge for hours: tau = 22 000 s).
+ *  ESR from the dissipation factor: ESR = tanD / (2 pi fTan C), tanD 0.15 at 120 Hz (the usual catalogue ceiling for the 400 V class; generic, not read).
+ *  Healthy 220 uF: 0.90 ohm. Taken over the capacitance that is LEFT (C x drift) at the same tanD, so a part dried to 9.9 uF has 20.1 ohm; a dried part's
+ *  tanD rises too, so that is a lower bound on its ESR. Used only where it limits a current the solver does not see: the bare-wire surge (src/engine/charge.ts).
+ *  The transient solver does not put it in series (the rectifier's charging peaks and the frame-scale RC decays are not changed by it). */
 export const capElHv: PartDef = {
   id: 'cap-el-hv', kind: 'CE', nameKey: 'part.cap-el-hv.name', footprint: 'radial2', pins: ['+', '-'],
   values: [22e-6, 47e-6, 100e-6, 150e-6, 220e-6, 330e-6],
@@ -63,10 +70,10 @@ export const capElHv: PartDef = {
     variant('400V', { Vrated: 400, VrevMax: 1 }, semiThermal(25, 105, TAU.electrolytic, { tFail: 125 })),
     variant('450V', { Vrated: 450, VrevMax: 1 }, semiThermal(25, 105, TAU.electrolytic, { tFail: 125 })),
   ],
-  model: { rbleed: 1e8 }, tolerance: { C: 0.2 },
+  model: { rbleed: 1e8, tanD: 0.15, fTan: 120 }, tolerance: { C: 0.2 },
   source: {
     doc: 'generic 400 V class aluminium electrolytic for mains reservoirs (no datasheet read)',
-    note: 'UNVERIFIED: values, ratings and the 100 Mohm self-discharge are generic game numbers for the 250 V, 400 V and 450 V classes; no series datasheet was read. ESR and ripple current are not modelled (as for cap-el). ' + TAU_R,
+    note: 'UNVERIFIED: values, ratings and the 100 Mohm self-discharge are generic game numbers for the 250 V, 400 V and 450 V classes; no series datasheet was read. ESR (from tan d 0.15 at 120 Hz) enters only the bare-wire surge message; the solver does not model ESR or ripple current (as for cap-el). ' + TAU_R,
   },
   verified: false, scope: 'sandbox', simplifications: ['part.simplify.cap-esr'],
 };

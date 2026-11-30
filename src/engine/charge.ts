@@ -1,6 +1,6 @@
 // Chapter 9 (R-3): stored charge. A television keeps a lethal charge after the plug is out: the tube's anode (2 nF at 25 kV) and the main filter capacitor.
 // While the set is unplugged the live view keeps simulating what the board holds: every bench source is removed, the set's own supply draws nothing, and the
-// capacitors start each frame from the voltage they hold (TicketState.stored). A discharge tool clipped from a pad to chassis, a bleeder, the meter's own
+// capacitors start each frame from the voltage they hold (TicketState.stored). A discharge tool clipped from a pad to the earth return (node 0), a bleeder, the meter's own
 // 10 Mohm: each drains them by the RC law, frame by frame, with backward Euler (L-stable: a near-short decays to zero, it never rings). Board edits are refused
 // while the set is plugged in, while any stored voltage is above the safe level, or until the meter has read each meterable capacitor below it.
 // Engine layer: may use state. Every number here comes from the solver or from the level data (docs/API-REPAIRS.md).
@@ -30,6 +30,12 @@ export function capOf(tk: TicketState, uid: string): number {
   const p = tk.board.parts.find((x) => x.uid === uid), d = p ? getDef(p.partId) : undefined;
   if (!p || !d) return 0;
   return (p.value ?? d.model.c ?? 0) * (p.drift ?? 1);
+}
+/** A capacitor's equivalent series resistance on the board, ohm: tanD / (2 pi fTan C) over the capacitance it has now (src/data/parts/repairs.ts), or 0 when
+ *  the part has no dissipation factor (the tube). Only the bare-wire surge uses it; the solver does not. */
+export function esrOf(tk: TicketState, uid: string): number {
+  const p = tk.board.parts.find((x) => x.uid === uid), m = p ? getDef(p.partId)?.model : undefined, c = capOf(tk, uid);
+  return m?.tanD && m.fTan && c > 0 ? m.tanD / (2 * Math.PI * m.fTan * c) : 0;
 }
 /** Parts the meter must read below the safe level before work (capacitors rated within the meter's range; the tube is checked with the HV probe). */
 export const needsMeter = (def: LevelDef, tk: TicketState, uid: string): boolean => vrated(tk, uid) <= (def.charge?.meterMax ?? 0);
@@ -128,14 +134,19 @@ export function captureStored(tk: TicketState, def: LevelDef): void {
 }
 
 /** A bare wire across a charged part: allowed (it does discharge it), recorded, and explained with the solver's numbers: the energy 1/2 C V^2 of the parts on that
- *  node and the first-instant current V / R through the wire. Returns the explanation's key and vars. */
+ *  node and the first-instant current, V / (R wire + ESR), with the ESRs of the capacitors on that node in parallel (a dried part's ESR is what keeps the
+ *  surge to tens of amps rather than thousands). The lead's current is said the same way. Returns the explanation's key and vars. */
 export function shortOut(s: NodeState, tk: TicketState, def: LevelDef, pad: Pad, v: number, rWire: number): { key: string; vars: Record<string, string | number> } | null {
   const ch = def.charge; if (!ch || Math.abs(v) <= ch.safeV) return null;
   const rig = liveRig({ ...tk, live: { ...tk.live, powered: false } }, def), n = rig.padNode(pad);
-  let e = 0; const who: string[] = [];
-  for (const { uid, v: vs } of storedList(tk)) { const [p, q] = pinNodeNames(rig, uid); if ((p === n && q === '0') || (q === n && p === '0')) { e += 0.5 * capOf(tk, uid) * vs * vs; who.push(uid); } }
+  let e = 0, g = 0; const who: string[] = [];
+  for (const { uid, v: vs } of storedList(tk)) {
+    const [p, q] = pinNodeNames(rig, uid);
+    if ((p === n && q === '0') || (q === n && p === '0')) { e += 0.5 * capOf(tk, uid) * vs * vs; who.push(uid); const r = esrOf(tk, uid); g += r > 0 ? 1 / r : Infinity; }
+  }
+  const esr = g > 0 && Number.isFinite(g) ? 1 / g : 0, rLead = ch.tools.find((x) => x.id === 'lead')?.r ?? 1;
   const tube = who.length > 0 && who.every((u) => !needsMeter(def, tk, u));
-  const out = { key: tube ? 'charge.short.tube' : 'charge.short.cap', vars: { part: who.length > 0 ? partName(tk.board, who[0]!) : '-', v: volts(v), e: sig(e, 3), i: sig(Math.abs(v) / rWire, 3), r: rWire, iLead: sig(Math.abs(v) / (ch.tools.find((x) => x.id === 'lead')?.r ?? 1), 3) } };
+  const out = { key: tube ? 'charge.short.tube' : 'charge.short.cap', vars: { part: who.length > 0 ? partName(tk.board, who[0]!) : '-', v: volts(v), e: sig(e, 3), i: sig(Math.abs(v) / (rWire + esr), 3), r: rWire, esr: sig(esr, 3), iLead: sig(Math.abs(v) / (rLead + esr), 3) } };
   const id = (s.progress.failureLog[s.progress.failureLog.length - 1]?.id ?? 0) + 1;
   pushFailure(s.progress, { id, ticket: tk.id, tick: s.tick, kind: out.key, vars: out.vars });
   return out;

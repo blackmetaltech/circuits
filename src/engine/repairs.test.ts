@@ -56,9 +56,13 @@ describe('R-1 cassette player: the motor speed regulator', () => {
     expect(ba).toBeCloseTo(3.369, 2); expect(bh).toBeCloseTo(3.767, 2); expect(bh - ba).toBeGreaterThan(0.3);
     expect(ma).toBeCloseTo(2.602, 2); expect(mh).toBeCloseTo(3.000, 2);
     expect(bh - mh).toBeCloseTo(0.767, 2);                                   // one Vbe at 80 mA: Vt ln(Ic / Is) with the catalogue's Is
-    // in-circuit ohms across R1 (power off, battery shorted by the meter's own zeroing): 884 || 1.3 k = 526 Ω arrived, 680 || 1.3 k = 446 Ω healthy
-    ok(a, 'power', false); ok(a, 'setMeter', 'ohm', [[8, 3], [8, 7]]); expect(q(a, 'meter').value).toBeCloseTo((884 * 1300) / (884 + 1300), 0);
-    ok(h, 'power', false); ok(h, 'setMeter', 'ohm', [[8, 3], [8, 7]]); expect(q(h, 'meter').value).toBeCloseTo((680 * 1300) / (680 + 1300), 0);
+    // in-circuit ohms across R1 (power off: the battery box is a battery-out source, so it is taken out, not shorted). Red on the battery side drives the
+    // collector-base junction backwards and the base-emitter junction backwards, so no other path conducts: R1 alone, 884 Ω arrived against 680 Ω healthy.
+    // (Before 11-30 the meter shorted the battery: 884 || 1.3 k = 526 Ω, a reading no technician with the batteries out would see.)
+    ok(a, 'power', false); ok(a, 'setMeter', 'ohm', [[8, 3], [8, 7]]); expect(q(a, 'meter').value).toBeCloseTo(680 * 1.3, 0);
+    ok(h, 'power', false); ok(h, 'setMeter', 'ohm', [[8, 3], [8, 7]]); expect(q(h, 'meter').value).toBeCloseTo(680, 0);
+    // leads the other way round: 1 mA through 884 Ω puts 0.88 V on Q1's collector-base junction forwards, and it conducts: 648.5 Ω, not R1's value
+    ok(a, 'setMeter', 'ohm', [[8, 7], [8, 3]]); expect(q(a, 'meter').value).toBeGreaterThan(600); expect(q(a, 'meter').value).toBeLessThan(700);
   });
   it('the ref repair (a fresh 680 Ω for R1) passes: MOT 3.000 V, 2400 rpm, the gadget works', () => {
     const e = fixed('R-1'); const b = q(e, 'benchResult'); expect(b.pass).toBe(true); expect(b.measured.speed).toBeCloseTo(3.0, 2);
@@ -100,13 +104,23 @@ describe('R-2 CD player: the laser current source', () => {
   });
 });
 
+describe('R-2 over-driven laser (11-30 review, point 8)', () => {
+  it('an 11 Ω emitter resistor drives 53.7 mA: over the 50 mA top of the read window, under the 55 mA absolute maximum, and the text says which is which', () => {
+    const e = open('R-2'); const w = tk(e).board.wires.find((x) => !x.fixed && x.path[0]![0] === 19 && x.path[0]![1] === 15)!;
+    ok(e, 'deleteWire', w.wid); ok(e, 'addWire', [[20, 15], [2, 15], [2, 14]]); ok(e, 'setValue', 'x4', 11);
+    const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.laser * 1000).toBeGreaterThan(50); expect(b.measured.laser * 1000).toBeLessThan(55);
+    const why = b.failures.map((f: any) => f.text).join(' ');
+    expect(why).toMatch(/top of its read window/); expect(why).toMatch(/absolute maximum is 55 mA/);
+  });
+});
+
 describe('R-3 television: the B+ filter capacitor and the stored charge', () => {
   const discharge = (e: Engine<NodeState>) => replay(e, dischargeActions(def('R-3')));
   it('opens unplugged with the tube at 25 kV and the filter capacitor at 300 V; every board edit is refused, with the reason', () => {
     const e = open('R-3'); const c = q(e, 'charge');
     expect(c.unplugged).toBe(true); expect(c.touch).toBe(false);
     expect(c.parts.map((p: any) => [p.uid, p.v])).toEqual([['f7', 25000], ['x1', 300]]);
-    expect(c.parts[0].joules).toBeCloseTo(0.5 * 2e-9 * 25000 ** 2, 6);       // 0.625 J in the tube
+    expect(0.5 * 1e-9 * 25000 ** 2).toBe(0.3125); expect(c.parts[0].joules).toBe(0.313);   // 0.3125 J, said to 3 figures, in the tube (1 nF: a 14-inch funnel, see docs/API-REPAIRS.md)
     expect(no(e, 'deletePart', 'x1')).toMatch(/still holds 25 kV.*300 V/);
     expect(no(e, 'setValue', 'x1', 220e-6)).toMatch(/Discharge each one below 50 V/);
     expect(no(e, 'addWire', [[16, 6], [16, 8]])).toMatch(/still holds/);
@@ -165,10 +179,14 @@ describe('R-3 television: the B+ filter capacitor and the stored charge', () => 
   it('a bare wire is allowed (it does drain it) but it is the wrong way, and the text says why with the solver\'s numbers', () => {
     const e = open('R-3'); ok(e, 'readSafety'); ok(e, 'discharge', [14, 7], 'hv'); ok(e, 'advance', 1); ok(e, 'discharge', null);
     const r = ok(e, 'discharge', [16, 4], 'wire');
-    expect(r.message).toMatch(/dead short/); expect(r.message).toMatch(/300 V, 0\.445 J/); expect(r.message).toMatch(/3000 A/); expect(r.message).toMatch(/0\.136 A/);
+    // the dried capacitor's own ESR limits the surge: tan d 0.15 at 120 Hz over the 9.9 uF left, ESR = 0.15 / (2 pi 120 x 9.9 uF) = 20.1 ohm;
+    // 300 V / (0.1 + 20.1) ohm = 14.9 A (not the 3000 A of the wire alone); the lead: 300 V / (2200 + 20.1) ohm = 0.135 A
+    const esr = 0.15 / (2 * Math.PI * 120 * 220e-6 * 0.045); expect(esr).toBeCloseTo(20.1, 1);
+    expect(r.message).toMatch(/dead short/); expect(r.message).toMatch(/300 V, 0\.445 J/); expect(r.message).toMatch(/up to 14\.9 A/); expect(r.message).toMatch(/20\.1 Ω/); expect(r.message).toMatch(/0\.135 A/);
+    expect(r.message).not.toMatch(/3000 A/);
     expect((e.state as NodeState).progress.failureLog.at(-1)!.kind).toBe('charge.short.cap');
     ok(e, 'advance', 1); expect(Math.abs(tk(e).stored!.x1)).toBeLessThan(1e-6);
-    const t = open('R-3'); ok(t, 'readSafety'); expect(ok(t, 'discharge', [14, 7], 'wire').message).toMatch(/0\.625 J/);
+    const t = open('R-3'); ok(t, 'readSafety'); expect(ok(t, 'discharge', [14, 7], 'wire').message).toMatch(/0\.313 J/);
   });
   it('the ref (discharge, check, a new 220 µF 400 V) passes at all three mains voltages; a 250 V part vents at 253 V; a 47 µF part ripples over 20 V', () => {
     const e = fixed('R-3'); const b = q(e, 'benchResult'); expect(b.pass).toBe(true);
@@ -184,6 +202,16 @@ describe('R-3 television: the B+ filter capacitor and the stored charge', () => 
     expect(card.lines.join(' ')).toMatch(/Unplug it.*Wait.*Discharge the tube.*filter capacitor.*meter.*One hand.*charged again/s);
     // a drained tube recovers part of its charge by dielectric absorption (not simulated): the card must say to discharge it again, in the tube's own step
     expect(card.lines[2]).toMatch(/soaks.*back.*again/);
+    // 11-30 review (point 6): on a hot chassis the return is the tube's earth braid (outer coating), never "chassis"; the meter is proved on a known live source first
+    expect(card.lines[2]).toMatch(/earth braid/);
+    expect(card.lines.join(' ')).not.toMatch(/to chassis/);
+    expect(card.lines[4]).toMatch(/known live source/);
+  });
+  it('R-3 text names the rail honestly: no "B+" for the 315 V rectified rail; the regulator and line stage draw a steady 150 mA and drop out under 250 V', () => {
+    const r3 = Object.entries(repairsEn).filter(([k]) => /R-3|crt|charge\.|rep\.crt/.test(k));
+    for (const [k, v] of r3) expect(v, k).not.toMatch(/B\+/);
+    expect(repairsEn['ticket.R-3.onboard']).toMatch(/regulator and line stage/); expect(repairsEn['ticket.R-3.onboard']).toMatch(/150 mA/); expect(repairsEn['ticket.R-3.onboard']).toMatch(/250 V/);
+    for (const k of ['coach.R-3.s1', 'coach.R-3.s2', 'charge.tool.on.ok']) expect(repairsEn[k], k).not.toMatch(/chassis/);
   });
   it('the brief does not claim the dried capacitor held 300 V for hours: its own 100 MΩ leakage on 9.9 µF gives tau = 990 s', () => {
     const x1 = def('R-3').fault!.parts[0]!; const cap = REPAIR_PARTS.find((p) => p.id === x1.partId)!;

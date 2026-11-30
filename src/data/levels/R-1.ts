@@ -9,8 +9,10 @@
 //            Vbe = Vt ln(Ic / Is) = 0.02585 x ln(0.08 / 1e-14) = 0.768 V; Vmotor = 3.762 - 0.768 = 2.994 V (solver: base 3.767 V, motor 2.9997 V, 2400 rpm).
 //   arrived: Vth = 6 x 1.3 k / (884 + 1.3 k) = 3.571 V, Rth = 884 || 1.3 k = 526.2 Ω; Vb = 3.571 - 0.398 mA x 526.2 = 3.362 V; Vmotor = 3.362 - 0.768 = 2.594 V
 //            (solver: base 3.369 V, motor 2.602 V, (2.602 - 1.0) / ke = 1922 rpm, 80 % of speed). Spec 2.94 .. 3.06 V (+-3 %, 2328 .. 2472 rpm): fails by 0.34 V.
-//   find it: DC volts, black on GND: the base reads 3.37 V (healthy 3.77 V), MOT 2.60 V (3.00 V). Ohms across R1 in circuit (power off): 526 Ω = 884 || 1.3 k
-//            against 446 Ω = 680 || 1.3 k healthy.
+//   find it: DC volts, black on GND: the base reads 3.37 V (healthy 3.77 V), MOT 2.60 V (3.00 V). Ohms across R1 in circuit (power off, batteries out:
+//            `battery: true`), red on the battery side: 884 Ω against 680 Ω healthy. The other paths from BATT to the base run through Q1's collector-base
+//            junction (backwards for this polarity) or collector-emitter-motor-R2 (base below emitter: off), so R1 reads alone. Red on the base side would
+//            forward-bias the collector-base junction at 0.88 V across 884 Ω and read lower: measure with red on the battery side, or lift a leg.
 //   fix: a new 680 Ω (setValue on R1 fits a fresh part: the drift goes). A new transistor alone leaves MOT at 2.60 V. 680 Ω is not an end of the E24 bin.
 import { eseries } from '../eseries';
 import type { LevelDef } from './types';
@@ -38,7 +40,7 @@ export const LR_1: LevelDef = {
     ],
     smoked: [],
   },
-  supplies: [{ id: 'batt', kind: 'bench', plus: 'BATT', minus: 'GND', fixed: 6 }],
+  supplies: [{ id: 'batt', kind: 'bench', plus: 'BATT', minus: 'GND', fixed: 6, battery: true }],
   instruments: { supply: { v: 6, ilim: 1 }, scope: { timePerDiv: 2e-3, voltsPerDiv: [1, 1] } },
   bin: [
     { partId: 'res-cf', values: eseries('E24', 100, 100e3), variants: ['0.25W'], max: 3 },

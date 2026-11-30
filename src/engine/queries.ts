@@ -215,7 +215,7 @@ function explainCtx(tk: TicketState | null, def: LevelDef | undefined, prior = 0
   if (def.explain === 'repair' && def.gadget) {
     const g = def.gadget, gp = tk.board.parts.find((p) => p.uid === g.part), gm = gp ? getDef(gp.partId)?.model ?? {} : {};
     if (g.kind === 'tape') ctx.rep = { kind: 'tape', vStall: (gm.i ?? 0) * (gm.Ra ?? 0), ke: gm.ke ?? 1, rpm: gm.rpm ?? 1, vbe: 0.76 };
-    else if (g.kind === 'cd') ctx.rep = { kind: 'cd', ith: gm.Ith ?? 0, inom: gm.Inom ?? 0 };
+    else if (g.kind === 'cd') { const gd = gp ? getDef(gp.partId) : undefined, gv = gd?.variants.find((x) => x.id === gp!.variant) ?? gd?.variants[0]; ctx.rep = { kind: 'cd', ith: gm.Ith ?? 0, inom: gm.Inom ?? 0, imax: gv?.ratings.IFAV ?? 0 }; }
     else {
       const ce = tk.board.parts.filter((p) => !p.fixed && getDef(p.partId)?.kind === 'CE'), loads = tk.board.parts.filter((p) => p.fixed && getDef(p.partId)?.model.cc !== undefined);
       const mainsF = (def.supplies.find((x) => x.kind === 'mains') as { f: number } | undefined)?.f ?? 50;
@@ -499,7 +499,9 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
   return Q;
 }
 
-/** Resistance between the DMM leads with every source zeroed and 1 mA pushed in: the DMM ohm range (never from the powered state). */
+/** Resistance between the DMM leads with every source zeroed and 1 mA pushed in: the DMM ohm range (never from the powered state). A battery box
+ *  (`battery: true`, chapter 9) is taken out instead of zeroed: a technician measures with the batteries out, and a zeroed battery would put a short
+ *  across the board that is not there (R-1: R1 alone reads 884 ohm; with the battery shorted it read 884 || 1.3 k = 526 ohm). */
 function measureOhms(tk: TicketState, def: LevelDef): number | null {
   const m = tk.board.meter;
   if (m.pads.length < 2) return null;
@@ -507,7 +509,8 @@ function measureOhms(tk: TicketState, def: LevelDef): number | null {
   if (!ckt || rig.errors.length > 0) return null;
   const a = rig.padNode(m.pads[0]!), b = rig.padNode(m.pads[1]!); if (a === null || b === null) return null;
   const nl = rig.netlist, ia = nl.nodeNames.indexOf(a), ib = nl.nodeNames.indexOf(b);
-  const els: Element[] = nl.elements.map((e) => {
+  const out = new Set(def.supplies.filter((x) => x.kind === 'bench' && x.battery === true).map((x) => x.id));
+  const els: Element[] = nl.elements.filter((e) => !out.has(e.owner)).map((e) => {
     if (e.kind === 'BAT') return { ...e, p: { ...e.p, emf: 0 } };
     if (e.kind === 'BENCH' || e.kind === 'V') { const { wave: _w, ...rest } = e; return { ...rest, p: { ...e.p, v: 0 } }; }
     return e;

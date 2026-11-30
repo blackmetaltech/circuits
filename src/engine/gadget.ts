@@ -15,7 +15,7 @@ export interface Gadget {
   amount: number;
   /** The same quantity unclamped (a tape running fast reads above 1). */
   ratio: number;
-  /** The number the gadget shows and its unit: rpm, mA, or the B+ rail's lowest volts over the frame. */
+  /** The number the gadget shows and its unit: rpm, mA, or the rectified DC rail's lowest volts over the frame. */
   value: number; unit: string;
   /** The band `value` must sit in to work. */
   lo: number; hi: number;
@@ -53,7 +53,7 @@ export function gadgetOf(def: LevelDef, tk: TicketState): Gadget | null {
     const note = say(i < ith ? 'gadget.cd.dark' : works ? 'gadget.cd.ok' : i < g.lo ? 'gadget.cd.dim' : 'gadget.cd.hot', { ma: sig(i * 1000, 3) });
     return { kind: 'cd', works, amount: r4(clamp01(ratio)), ratio: r4(Math.max(0, ratio)), value: sig(i * 1000, 4), unit: 'mA', lo: g.lo * 1000, hi: g.hi * 1000, note, spindle: works, extra: sig(light * 1000, 3) };
   }
-  // crt: the line stage runs while B+ is at or above its minimum; the picture holds for that share of the frame. Steady and within the ripple limit: it works.
+  // crt: the regulator feeds the line stage while the DC rail is at or above its dropout level; the picture holds for that share of the frame. Steady and within the ripple limit: it works.
   const ripple = hi - lo, works = frac >= 0.999 && ripple <= g.hi;
   const note = say(frac <= 0 ? 'gadget.crt.dead' : frac < 0.999 ? 'gadget.crt.drops' : ripple > g.hi ? 'gadget.crt.hum' : 'gadget.crt.ok', { pct: sig(frac * 100, 3), ripple: sig(ripple, 3), min: sig(lo, 3), level: g.level ?? 0 });
   return { kind: 'crt', works, amount: r4(clamp01(frac)), ratio: r4(frac), value: sig(lo, 4), unit: 'V', lo: g.level ?? 0, hi: g.hi, note, extra: sig(ripple, 3) };

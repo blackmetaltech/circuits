@@ -533,7 +533,7 @@ function explainChapter6(f: BenchFailure, ctx: ExplainContext): Explained | null
 /** Chapter 9: the repair tickets' gadget figures as the board stands (from the level data and the parts' models; the measured value comes with the failure).
  *  tape: the motor's stall voltage (I0 Ra), ke (V per rpm) and nominal rpm, the transistor's Vbe at the motor current. cd: the laser's threshold and nominal current.
  *  crt: the line stage's current, the reservoir capacitance as MARKED on the board, the mains frequency. */
-export interface RepCtx { kind: 'tape' | 'cd' | 'crt'; vStall?: number; ke?: number; rpm?: number; vbe?: number; ith?: number; inom?: number; iLoad?: number; cMarked?: number; f?: number }
+export interface RepCtx { kind: 'tape' | 'cd' | 'crt'; vStall?: number; ke?: number; rpm?: number; vbe?: number; ith?: number; inom?: number; imax?: number; iLoad?: number; cMarked?: number; f?: number }
 /** Chapter 9 failures in plain words, with the measured number turned into what the customer hears or sees. Null when the failure is not one of theirs. */
 function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
   const r = ctx.rep; if (!r || ctx.miss?.mode !== 'repair') return null;
@@ -547,7 +547,7 @@ function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
     return { key: rpm <= 0 ? 'explain.rep.tape.stopped' : value < lo ? 'explain.rep.tape.slow' : 'explain.rep.tape.fast', vars };
   }
   if (r.kind === 'cd' && id === 'laser') {
-    const vars: Vars = { ma: value < 1e-6 ? 0 : sig(value * 1000, 3), lo: sig(lo * 1000, 3), hi: sig(hi * 1000, 3), ith: sig((r.ith ?? 0) * 1000, 3), inom: sig((r.inom ?? 0) * 1000, 3) };
+    const vars: Vars = { ma: value < 1e-6 ? 0 : sig(value * 1000, 3), lo: sig(lo * 1000, 3), hi: sig(hi * 1000, 3), ith: sig((r.ith ?? 0) * 1000, 3), inom: sig((r.inom ?? 0) * 1000, 3), imax: sig((r.imax ?? 0) * 1000, 3) };
     return { key: value < 1e-3 ? 'explain.rep.cd.none' : value < (r.ith ?? 0) ? 'explain.rep.cd.dark' : value < lo ? 'explain.rep.cd.dim' : 'explain.rep.cd.hot', vars };
   }
   if (r.kind === 'crt' && id === 'ripple') {

@@ -36,7 +36,7 @@ export const LR_2: LevelDef = {
     ],
     wires: BOARD_WIRES(true), smoked: [],
   },
-  supplies: [{ id: 'v5', kind: 'bench', plus: 'V5', minus: 'GND', fixed: 5 }],
+  supplies: [{ id: 'v5', kind: 'bench', plus: 'V5', minus: 'GND', fixed: 5, battery: true }],
   instruments: { supply: { v: 5, ilim: 1 }, scope: { timePerDiv: 2e-3, voltsPerDiv: [1, 1] } },
   bin: [
     { partId: 'res-cf', values: eseries('E24', 10, 100e3), variants: ['0.25W'], max: 4 },
