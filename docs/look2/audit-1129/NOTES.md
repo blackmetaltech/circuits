@@ -343,3 +343,37 @@ penetrations left are under 1 mm. W1 low, W2 medium (visible: a loop on the red 
 loop on the testbed board, mat zigzag 4 -> 20 from the wider lip). The flow stays red and the gate report says so; nothing
 was lowered. Repairs, primers and the sweep come first. If context is left after the playtest: one narrow pass on the mat
 zigzag (turn cost in RimGuide.choose) and the two visible loops, nothing else.
+
+## Hand-over pass (Ingrid, 11-30): FROZEN for the history rewrite. Exact state and what is left
+
+Done and pushed (layer-0.7):
+- Wires close-out, one pass: look2_wires_flow 188 -> 164 failed of 781, then 180 after the board-first camera (leads touch the
+  smaller meter's jack). Not green, minimum not raised. W1 low (residue under 1 mm), W2 medium (loop on the 3-2 red lead at the
+  rim, red meter lead loop on the testbed board, mat zigzag 4 -> 20 from the wider lip).
+- Repairs: R10-R15 fixed (worst-condition result rows, RAIL not BPLUS, 0 V under 1 mV, capacitor heat i^2 ESR), R13 fixed; hood
+  slab gone (tray and board hidden while closed), CD lid detailed. R14 art open. R16, R17 low.
+- Idea cards: docs/PRIMERS.md (educator), engine `primers [id]` for 1-1..6-7 (46 cards, 39 demos, dense plot samples), shared
+  card godot/look2/primers/ for chapters 1-6 and 9, primer_flow. Level text fixes (1-1 LED line, 5-1 base current, 6-1, 6-6,
+  four hints that gave the answer). P1, P2 fixed; P3 low open (seen ids beside the save, not in it).
+- Look audit: sweep1 (110 shots, sheets), AUDIT.md mean 5.1, no job >= 7 (art director scores rope-4-1 a 6). Fix pass A (A1,
+  A2 high fixed; result card <= 450 px, ALL-CAPS gone, burn shows on the bench, shot hooks) and pass B (bin to scale, tags,
+  board-first camera: case 41 % of the width, floor 38 % restored after a lowered-floor commit was reverted). Not re-scored
+  (no second art round, by brief). A3 partly (card top-left, repairs keep a second card for the safety tools), A5 partly.
+- QA (Bao, stopped mid-pass): all 33 jobs reach a pass in the flows; tests/result_check.gd checks each result against the
+  engine's benchResult. Q1 high fixed (burnt LED came back on undo/redo). Makefile LEVEL= opens the job. 1464 teardown errors
+  in ch1 gone. Q10 card label overlap fixed.
+- Gate at 93d74f8: tsc clean, vitest 158 files, 1274 passed, 4 todo, 0 failed (2 workers). docs/PLAY-THIS.md drafted.
+
+Left, in this order:
+1. Q12 (high until disproved): a window resize 1920 -> 1280x800 shrinks the cards to about 11 px text. Seen on Xvfb, which has
+   no window manager: confirm on the real display with a windowed run (scratch save) and fix with a check if real.
+2. Finish the hand play: 2-3, 3-2, 4-1 (safety card), 5-3, 6-2 and the 1-1 pass by mouse; R-2 and R-3 replay; read the
+   2560x1440 shot; run CLASSIC=1 once; pad by hand if the harness can.
+3. Medium: Q8 gadget card over the instruments, Q9 3-2 ticket card covers the bin, Q11 a short orbit drag puts the camera inside
+   the meter. Low: Q4-Q7, R16, R17, P3. Open: W2, A3, A5, R14 (art).
+4. Gate: tsc and vitest again after 494e7b0 and 9fb8eff (the QA helper's full run timed out under load); scripts/flows.sh end to
+   end (look2_wires_flow will fail, 180 of 781: report it); RAISE only flows that are green (look2_ui_flow is at 558, its runs
+   give 650); a fresh-save start through the title with a scratch data folder (make run SAVE=fresh).
+5. docs/PLAY-THIS.md: fill "Known rough" (wires flow red, art mean 5.1 and no job at 7, the open mediums above, pad not hand
+   played, chapters 7-8 not built), and check LEVEL=R-1 there against the Makefile fix.
+6. factory board/circuits.md line and the BOARD.md CIRCUITS row; push. No tag, no release, no site change until the owner plays.
