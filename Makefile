@@ -18,7 +18,7 @@ SRCS      := $(shell find src core/ts -type f 2>/dev/null) vite.bridge.config.ts
 # Game-specific switches (the only block that differs between the games).
 NOSAVE_ENV  := CB_NOSAVE=1
 CLASSIC_ENV := CB_LOOK=stall
-LEVEL_ENV    = $(if $(CLASSIC),CB_TICKET,CB_L2_TICKET)=$(LEVEL)
+LEVEL_ENV    = $(if $(CLASSIC),CB_TICKET=$(LEVEL),CB_L2=job CB_L2_TICKET=$(LEVEL))
 
 # Rendering. Default: Forward+ on the NVIDIA GPU (the desktop itself runs on the integrated AMD GPU, and the user
 # environment may point VK_ICD_FILENAMES at a missing file, which silently drops Godot to software rendering).

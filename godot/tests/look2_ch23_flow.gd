@@ -6,6 +6,7 @@ extends SceneTree
 ## (2-2, 2-4) are driven through the bench's own input path: press and drag on the slide wire, the wheel, the arrow keys, J, and the
 ## pad (A, the stick, RB, the right stick key). The exams are marked on the ticket after their prediction boxes are filled.
 ##   godot --headless --path godot -s res://tests/look2_ch23_flow.gd          (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+const ResultCheck := preload("res://tests/result_check.gd")
 var wb: Workbench
 var trap := ErrorTrap.new()
 var fails := 0
@@ -163,6 +164,7 @@ func _exam_boxes(vals: Array) -> void:
 func _pass_and_hand_back(id: String, exam := false) -> void:
 	await _bench()
 	ok(wb.backend.passed, "the bench passes %s (%s)" % [id, wb.note])
+	ok(ResultCheck.mismatches(wb).is_empty(), "%s: the result equals the engine benchResult %s" % [id, str(ResultCheck.mismatches(wb))])
 	wb.changed.emit(); await _frames(3)
 	if exam:
 		var marked := false; var working := false

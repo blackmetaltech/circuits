@@ -7,6 +7,7 @@ extends SceneTree
 ## build passes and pays, it goes back to the customer and Next job opens the next ticket. 4-1 refuses power and the bench until the
 ## safety card on the ticket is read. Selectors are keys on the rail. The exams are marked on the ticket after their boxes are filled.
 ##   godot --headless --path godot -s res://tests/look2_ch45_flow.gd          (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+const ResultCheck := preload("res://tests/result_check.gd")
 var wb: Workbench
 var trap := ErrorTrap.new()
 var fails := 0
@@ -213,6 +214,7 @@ func _run() -> void:
 			ok(lens != null and lens.emission_energy_multiplier > 3.0, "5-2: with the gate on, the strip's LEDs light (%.2f)" % (lens.emission_energy_multiplier if lens else -1.0))
 		await _bench()
 		ok(wb.backend.passed, "the bench passes %s (%s)" % [id, wb.note.left(90)])
+		ok(ResultCheck.mismatches(wb, w0).is_empty(), "%s: the result equals the engine benchResult %s" % [id, str(ResultCheck.mismatches(wb, w0))])
 		ok(wb.backend.wallet_minor > w0, "%s pays (%d -> %d)" % [id, w0, wb.backend.wallet_minor])
 		wb.changed.emit(); await _frames(3)
 		if eb:

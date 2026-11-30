@@ -4,6 +4,7 @@ extends SceneTree
 ## it, the board is cleared and built to the reference, the bench passes and pays, the device is handed back, and "Next job"
 ## opens the next ticket. Then the free bench: place, power, save build 1, clear, load build 1.
 ##   godot --headless --path godot -s res://tests/look2_ch1_flow.gd         (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+const ResultCheck := preload("res://tests/result_check.gd")
 var wb: Workbench
 const LevelBurnt := {"1-1": ["x1"], "1-4": ["x1"]}
 var trap := ErrorTrap.new()
@@ -216,6 +217,7 @@ func _run() -> void:
 		wb.backend.set_dial("V"); wb.backend.set_probe("red", cs[0].pad); wb.backend.set_probe("black", cs[1].pad); await _step(0.2)
 		wb.run_test(); await _frames(5)
 		ok(wb.backend.passed, "the bench passes %s" % id)
+		ok(ResultCheck.mismatches(wb).is_empty(), "%s: the result equals the engine benchResult %s" % [id, str(ResultCheck.mismatches(wb))])
 		if id == "1-2":
 			# 0.6: a series chain reads one current on all three LEDs, live, and the battery's current reads as a size (it showed
 			# "-19.6 mA" and LEDs 2 and 3 carried the tired-battery test while LED 1 was live)

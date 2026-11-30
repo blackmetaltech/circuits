@@ -8,6 +8,7 @@ extends SceneTree
 ## the meter checks the capacitor, a run charges it again. The card on the right is docked right, at most 30 % wide, text 16 px
 ## or more, sentence case. Chapter 9 follows 6-7 in the job list.
 ##   godot --headless --path godot -s res://tests/look2_repairs_flow.gd          (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+const ResultCheck := preload("res://tests/result_check.gd")
 var wb: Workbench
 var trap := ErrorTrap.new()
 var fails := 0
@@ -286,6 +287,7 @@ func _r1() -> void:
 	ok(absf(gd.shown.reel_rps - 1.1) < 0.05, "R-1 right fix: the reels turn at speed (%.2f rev/s)" % gd.shown.reel_rps)
 	if not wb.backend.passed: wb.run_test(); await _frames(5)
 	ok(wb.backend.passed, "R-1: the bench passes (%s)" % wb.note.left(70))
+	ok(ResultCheck.mismatches(wb).is_empty(), "R-1: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
 	await _card("R-1", "fixed")
 	wb.hand_back(); await _frames(70)
 	await _step(0.5)
@@ -337,6 +339,7 @@ func _r2() -> void:
 	ok(float(gd.shown.get("disc_rps", 0.0)) > 0.0 and str(gd.shown.get("lcd", "")).begins_with("01"), "R-2 right fix: the disc spins and the LCD counts (%s)" % str(gd.shown.get("lcd", "")))
 	if not wb.backend.passed: wb.run_test(); await _frames(5)
 	ok(wb.backend.passed, "R-2: the bench passes (%s)" % wb.note.left(70))
+	ok(ResultCheck.mismatches(wb).is_empty(), "R-2: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
 	await _card("R-2", "fixed")
 	wb.hand_back(); await _frames(70)
 	var nb := _find_button("Next job")
@@ -490,4 +493,5 @@ func _r3() -> void:
 	ok(float(gd.shown.picture.on) > 0.9 and float(gd.shown.picture.shrink) == 1.0, "R-3 right fix: the picture is full size and bright")
 	if not wb.backend.passed: wb.run_test(); await _frames(5)
 	ok(wb.backend.passed, "R-3: the bench passes (%s)" % wb.note.left(70))
+	ok(ResultCheck.mismatches(wb).is_empty(), "R-3: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
 	await _card("R-3", "fixed")

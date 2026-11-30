@@ -8,6 +8,7 @@ extends SceneTree
 ## inside the screen, it goes back to the customer and Next job opens the next ticket. The dual-rail tickets show a third (blue) post on
 ## the bench supply. Op-amp chips are DIP-8 bodies with a pin-1 dimple and their name.
 ##   godot --headless --path godot -s res://tests/look2_ch6_flow.gd          (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+const ResultCheck := preload("res://tests/result_check.gd")
 var wb: Workbench
 var trap := ErrorTrap.new()
 var fails := 0
@@ -211,6 +212,7 @@ func _run() -> void:
 		await _signal(id)
 		await _bench()
 		ok(wb.backend.passed, "the bench passes %s (%s)" % [id, wb.note.left(90)])
+		ok(ResultCheck.mismatches(wb, w0).is_empty(), "%s: the result equals the engine benchResult %s" % [id, str(ResultCheck.mismatches(wb, w0))])
 		ok(wb.backend.wallet_minor > w0, "%s pays (%d -> %d)" % [id, w0, wb.backend.wallet_minor])
 		if id == "6-4":
 			var thd_t: String = wb.spec_text("thd", float(wb.backend.last_result.get("measured", {}).get("thd", -1.0)))

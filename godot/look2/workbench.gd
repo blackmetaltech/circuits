@@ -1610,7 +1610,8 @@ func _cables() -> void:
 ## ------------------------------------------------------------------------------------------------ live loop
 
 func _exit_tree() -> void:
-	_rope_finish()
+	if _rope_gid >= 0:   # teardown: wait for the batch, publish nothing (the scene is leaving the tree; publishing routes against it)
+		WorkerThreadPool.wait_for_group_task_completion(_rope_gid); _rope_gid = -1; _rope_jobs = []; _route_pending = {}
 	if backend != null and is_instance_valid(backend): backend.stop_live_worker()
 
 func _process(dt: float) -> void:
