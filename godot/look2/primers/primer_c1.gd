@@ -121,7 +121,7 @@ func p_led_curve(r: Rect2) -> void:
 	var volts := cf("volts", 1.8); var ma := rf("ma", 1.0)
 	var lr := Rect2(r.position + Vector2(r.size.x * 0.16, 60), Vector2(r.size.x * 0.62, r.size.y - 60 - 90))
 	var L := rloop(lr, {"left": [{"k": "pack", "cells": 4, "plus_at_a": false, "id": "pack", "len": 100}], "top": [{"k": "led", "glow": clampf(ma / 30.0, 0.0, 1.5), "id": "l", "len": 90}]}, true, 10, spd(ma))
-	txt(L.at.pack + Vector2(-34, 0), "adjustable", DIM, 16, 1, true)
+	txt(L.at.pack + Vector2(0, 84), "adjustable", DIM, 16, 0, true)
 	var lp: Vector2 = L.at.l
 	bracket(Vector2(lp.x - 45, lp.y - 40), Vector2(lp.x + 45, lp.y - 40), QCOL.voltage, "%s V" % num(volts), -1)
 	meter(Vector2(lr.get_center().x, lr.end.y - 44), "%s mA" % num(ma), "current", 18)
