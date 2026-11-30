@@ -20,7 +20,7 @@ the text follows the window. Other options:
    works" on the ticket (I, or LT on a pad) shows them again any time.
 2. 1-1, the torch: Open the case, click a part in the bin to take it, click a hole to put it down, Wire to join legs, then
    Power and Test. Wheel zooms, right-drag turns the view, middle-drag pans, right-click on a part removes it, Shift+wheel on a
-   part changes its value.
+   part, or on the part in your hand, changes its value.
 3. Go on to 1-2 and 1-3.
 
 ## Then a repair
@@ -49,7 +49,9 @@ In a campaign the repairs open after chapter 6. To go straight to one: `make run
 - The television's safety card is tall and covers the edge of the meter until you have read it.
 - On a long ticket the scrollbar sits over the price.
 - Chapters 7 and 8 are not built: the campaign goes from chapter 6 to the repairs.
-- Not hand-played in this pass: jobs 2-3, 3-2, 4-1, 5-3, 6-2 and 1-1 to their pass, and the repairs. The automatic flows
-  reach a pass on all 33 jobs and check every result against the engine, but nobody played them start to end by hand this
-  time. Pad and touch were not played by hand.
+- Hand-played to a pass by mouse and key: 1-1, R-1 and 3-2. Not hand-played: the other jobs and repairs. The automatic flows
+  reach a pass on all 33 jobs and check every result against the engine. Pad and touch were not played by hand.
+- On 3-2 the idea card's demo uses 4.2 V, 2.1 V and 16 kohm; the job has 5 V, 2.5 V and 10 kohm. The first resistor on 3-2
+  lands behind the arcade button in the first view. Zoomed to the board, the parts bin can leave the screen (take the part
+  first). On R-1 the meter pins have no hover tip, and the repair passes without a Test press.
 - The title still says v0.6.0 (set at release).
