@@ -540,6 +540,8 @@ func start_job(id := "") -> void:
 	if OS.get_environment("CB_DEMO") != "": _demo(OS.get_environment("CB_DEMO"))
 	if OS.get_environment("CB_OPEN_AT") != "":    # QA/clip hook: open the case after N seconds
 		get_tree().create_timer(float(OS.get_environment("CB_OPEN_AT"))).timeout.connect(func(): open_case())
+	if OS.get_environment("CB_TEST_AT") != "":    # shot hook (audit 11-30 sweep1): power on if off, then TEST, after N seconds
+		get_tree().create_timer(float(OS.get_environment("CB_TEST_AT"))).timeout.connect(_shot_test)
 	if OS.get_environment("CB_VIEW_AT") != "":    # QA/clip hook: "view@seconds,view@seconds" camera moves
 		for part in OS.get_environment("CB_VIEW_AT").split(","):
 			var vv := int(part.get_slice("@", 0)); var tt := float(part.get_slice("@", 1))
@@ -2390,6 +2392,10 @@ func run_test() -> void:
 	if bool(backend.ticket.get("eb", false)) and not backend.predictions_done():
 		note = "Predict first: write your numbers on the ticket and press Lock in."; changed.emit(); return
 	backend.run_bench(); changed.emit()
+
+func _shot_test() -> void:   # CB_TEST_AT hook: the bench's own power key, then its own TEST
+	if not backend.powered: toggle_power()
+	run_test()
 
 func undo() -> void:
 	var r := backend.undo(); note = str(r.get("msg", ""))
