@@ -69,8 +69,13 @@ func _card(id: String, when: String) -> void:
 	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
 	var right := pn.position.x + pn.size.x >= vs.x - 40.0 and pn.position.x > vs.x * 0.5
 	var left := pn.position.x <= 40.0 and pn.position.x + pn.size.x < vs.x * 0.5   # Q8: the television's card sits left, clear of the scope and supply
-	ok(pn.is_visible_in_tree() and pn.size.x <= vs.x * 0.30 + 0.5 and (right or left),
-		"%s %s: the card is docked at a side (%s), %.0f of %.0f px wide (%.0f %%)" % [id, when, "right" if right else "left", pn.size.x, vs.x, 100.0 * pn.size.x / vs.x])
+	if wb.repair_desk.safety_modal():   # Q13: R-3's unread safety card is a centred modal over a dimmed bench (the docked card covered the meter's edge)
+		var mid := absf(pn.position.x + pn.size.x * 0.5 - vs.x * 0.5) <= 1.0
+		ok(pn.is_visible_in_tree() and mid and pn.size.x <= vs.x * 0.46 + 0.5 and wb.repair_desk.dim.visible,
+			"%s %s: the unread safety card is centred over the dimmed bench, %.0f of %.0f px wide (%.0f %%)" % [id, when, pn.size.x, vs.x, 100.0 * pn.size.x / vs.x])
+	else:
+		ok(pn.is_visible_in_tree() and pn.size.x <= vs.x * 0.30 + 0.5 and (right or left),
+			"%s %s: the card is docked at a side (%s), %.0f of %.0f px wide (%.0f %%)" % [id, when, "right" if right else "left", pn.size.x, vs.x, 100.0 * pn.size.x / vs.x])
 	var small: Array = []; var caps: Array = []; var bad: Array = []
 	for c in pn.find_children("*", "", true, false):
 		var txt := ""; var sz := 99
@@ -399,12 +404,20 @@ func _r3() -> void:
 		if (c as Label).text.contains("simulation") and (c as Label).text.contains("training"): sim = true
 		if (c as Label).text.substr(0, 2) in ["1.", "2.", "3.", "4.", "5.", "6.", "7."]: lines += 1
 	ok(sim and lines == 7, "R-3: the card says it is a simulation that needs training, and shows all 7 steps (%d)" % lines)
+	# Q13: the unread safety card is a modal: centred, on the screen, over a dim that covers the bench and takes the clicks
+	var mis: Array = []
+	for vs in [Vector2(1280, 800), Vector2(1920, 1080), Vector2(2560, 1440)]:
+		var cr: Rect2 = dk.card_rect(vs)
+		if absf(cr.get_center().x - vs.x * 0.5) > 1.0 or cr.position.x < 16.0 or cr.end.x > vs.x - 16.0 or cr.position.y < 16.0: mis.append("%s: %s" % [str(vs), str(Rect2i(cr))])
+	ok(mis.is_empty(), "R-3: the unread safety card is centred and on the screen at 1280x800, 1920x1080 and 2560x1440 %s" % str(mis))
+	ok(dk.dim.visible and dk.dim.mouse_filter == Control.MOUSE_FILTER_STOP and dk.dim.size == wb.get_viewport().get_visible_rect().size, "R-3: the bench behind the unread safety card is dimmed and takes no clicks")
 	await _card("R-3", "card")
 	wb.toggle_power(); await _frames(2)
 	ok(not wb.backend.powered, "R-3: Power is refused before the card is read (%s)" % wb.note.left(60))
 	_refused("before anything", "Unplug" if wb.backend.powered else "Stop")
 	dk.read_card(); await _frames(3)
 	ok(not wb.backend.safety_pending(), "R-3: the card is read")
+	ok(not dk.dim.visible, "R-3: once the card is read the dim is gone and the bench takes clicks again")
 	await _card_clear("R-3", "after the safety card")
 	# BUGS R7: the fault is measured on the board as it came in, plugged in (the stored-charge check later does not count)
 	await _power(true); await _step(1.0)

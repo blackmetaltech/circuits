@@ -12,6 +12,7 @@ var wb: Workbench
 var gadget: RepairGadget
 var layer: CanvasLayer
 var panel: PanelContainer
+var dim: ColorRect                ## Q13: behind the unread safety card (R-3), over the whole bench
 var box: VBoxContainer
 var gadget_q: Dictionary = {}     ## the engine's gadget query at the last frame ({} when off)
 var charge: Dictionary = {}       ## the engine's charge query (R-3), {} on the other tickets
@@ -26,6 +27,9 @@ var _sig := ""
 func setup(w: Workbench, g: RepairGadget) -> void:
 	wb = w; gadget = g
 	layer = CanvasLayer.new(); layer.layer = 5; add_child(layer)
+	# Q13: R-3's safety card is a reading gate. While it is unread the bench behind is dimmed and takes no clicks; the card is centred
+	dim = ColorRect.new(); dim.name = "SafetyDim"; dim.color = Color(0.0, 0.0, 0.0, 0.55); dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.visible = false; layer.add_child(dim)
 	panel = PanelContainer.new(); layer.add_child(panel)
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.93, 0.90, 0.82, 0.97); sb.set_corner_radius_all(6)
 	sb.content_margin_left = 16; sb.content_margin_right = 16; sb.content_margin_top = 12; sb.content_margin_bottom = 14
@@ -283,20 +287,31 @@ func _clip(p: Vector3, m: Material) -> void:
 ## buttons come right under the headline; whatever grows (the checklist, the engine's detail) is below them.
 ## Q8: at 40 % it covered the meter and the supply's knobs; the mat below them on the right is clear. Its top is fixed so its buttons never move.
 func card_rect(vs: Vector2) -> Rect2:
-	var w := floorf(vs.x * W_FRAC)
+	var w := card_w(vs)
 	var ph := panel.get_combined_minimum_size().y
 	var top := vs.y * 0.56   # a fixed top, never from the card's own height (R6: it is huge for a frame while the card rebuilds)
-	if is_crt() and wb.backend.safety_pending(): return Rect2(vs.x - w - 16, maxf(16.0, vs.y - ph - 110.0), w, ph)   # the long safety card, read once
+	# Q13: the long safety card, read once, is a modal: centred on the dimmed bench (it covered the meter's edge on the right)
+	if safety_modal(): return Rect2(floorf((vs.x - w) * 0.5), maxf(16.0, floorf((vs.y - ph) * 0.5)), w, ph)
 	# the television fills the middle and its view puts the scope and the supply on the right: its card goes on the left, under the ticket
 	if is_crt(): return Rect2(30.0, vs.y * 0.36, w, ph)
 	return Rect2(vs.x - w - 16, top, w, ph)
 
+## Q13: R-3 with its safety card still unread
+func safety_modal() -> bool:
+	return is_crt() and wb != null and wb.backend.safety_pending()
+
+## the card's width: the working card is narrow (W_FRAC); the safety card is wide, so its seven steps are short enough to read whole
+func card_w(vs: Vector2) -> float:
+	if safety_modal(): return floorf(clampf(vs.x * 0.44, minf(520.0, vs.x - 32.0), 860.0))
+	return floorf(vs.x * W_FRAC)
+
 func _refresh(force := false) -> void:
 	if panel == null or not is_instance_valid(wb.ui): return
 	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
-	var w := floorf(vs.x * W_FRAC)
+	var w := card_w(vs)
 	panel.custom_minimum_size = Vector2(w, 0); panel.size = Vector2(w, 0)
 	panel.position = card_rect(vs).position
+	dim.visible = safety_modal(); dim.position = Vector2.ZERO; dim.size = vs
 	var s := _state_sig()
 	if not force and s == _sig: return
 	_sig = s

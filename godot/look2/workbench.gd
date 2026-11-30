@@ -2580,7 +2580,7 @@ const ARRIVE_LINE := {
 	"6-7": "The exam rig is on the bench: a summing amplifier. No customer: this one is graded.",
 	"R-1": "{c}'s cassette player plays slow: voices sound tired. Press Power to hear it, then open it.",
 	"R-2": "{c}'s CD player was dropped. It says no disc and the disc never spins.",
-	"R-3": "{c}'s television: the picture shrinks and rolls. It ran a minute ago, so it is still charged. Read the card on the right first.",
+	"R-3": "{c}'s television: the picture shrinks and rolls. It ran a minute ago, so it is still charged. Read the safety card first.",
 }
 ## The slide wire's jockey (2-2, 2-4): a press or drag on the wire puts it under the pointer, the wheel, the arrow keys (and LB / RB
 ## on the pad, over the wire) step it by the engine's step (10, 1 or 0.1 mm; J or the right stick key changes it).
