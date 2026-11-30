@@ -377,7 +377,7 @@ func step(count: int, grid: Dictionary, segs: Array, sig := 0) -> void:
 	var p0 := pts.duplicate()
 	# per point, the few solids and segments of earlier leads that can reach it during these iterations; kept until the point has
 	# moved 8 mm from where they were collected (or the earlier leads moved)
-	var rr := r + MARGIN + 0.012
+	var rr := r + MARGIN + look_ahead(count)   # the colliders a point can meet in this call (it moves at most MAX_STEP an iteration)
 	if cl.size() != n or sig != sg_sig:
 		cl.resize(n); sg.resize(n); cl_at.resize(n); touch.resize(n)
 		for i in n: cl[i] = null
@@ -418,6 +418,8 @@ func step(count: int, grid: Dictionary, segs: Array, sig := 0) -> void:
 	if rest and calm < 2 and not capped: _snap_to_mean()
 	_bounds()
 
+## how far a point may get in a call, as far as the candidate lists look ahead (a call of 6 iterations: 12 mm)
+static func look_ahead(count: int) -> float: return MAX_STEP * float(count) * 0.8
 const HIST := 6
 const TREMOR := 0.0003
 func _trembles() -> bool:

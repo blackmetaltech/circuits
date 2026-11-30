@@ -1339,7 +1339,8 @@ func _rope_tick() -> void:
 ## [p, q, radius] of every segment of the born ropes laid before `rp` that lie near it
 func _rope_priors(rp: Rope) -> Array:
 	var segs: Array = []
-	var box := rp.bb.grow(0.03 + rp.r)   # the rope may move a few centimetres in one call
+	var box := rp.bb.grow(2.5 * Rope.look_ahead(ROPE_ITERS) + rp.r)   # the rope may move a few centimetres in one call
+	var rch := Rope.look_ahead(ROPE_ITERS)
 	for k in _rope_sorted():
 		var o: Rope = _ropes[k]
 		if o == rp: break
@@ -1348,7 +1349,7 @@ func _rope_priors(rp: Rope) -> Array:
 		var st := 2
 		for i in range(0, ln.size() - st, st):
 			var p := ln[i]; var q := ln[mini(i + st, ln.size() - 1)]
-			if box.has_point(p) or box.has_point(q): segs.append([p, q, o.r, (p + q) * 0.5, 0.5 * p.distance_to(q) + o.r + rp.r + Rope.GAP + 0.012])
+			if box.has_point(p) or box.has_point(q): segs.append([p, q, o.r, (p + q) * 0.5, 0.5 * p.distance_to(q) + o.r + rp.r + Rope.GAP + rch])
 	return segs
 
 var _last_ctrl := 0
