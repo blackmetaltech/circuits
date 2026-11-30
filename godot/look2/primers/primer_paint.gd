@@ -399,8 +399,8 @@ func plot(r: Rect2, d: Dictionary, marker := {}) -> void:
 	var pts := PackedVector2Array()
 	for i in xs.size(): pts.append(f.call(float(xs[i]), float(ys[i])))
 	poly(pts, col, 4.0)
-	var ends: Array = []   # [end point, label, colour] of every labelled series
-	if str(d.get("label", "")) != "" and pts.size() > 0: ends.append([pts[pts.size() - 1], str(d.label), col.darkened(0.1)])
+	var ends: Array = []   # [label, colour, dashed] of every labelled series: a small key at the plot's top left
+	if str(d.get("label", "")) != "" and pts.size() > 0: ends.append([str(d.label), col.darkened(0.1), false])
 	var seen_q := {str(d.get("yQuantity", "")): 1}
 	for m in more:
 		var pts2 := PackedVector2Array(); var my: Array = m.get("y", [])
@@ -417,14 +417,18 @@ func plot(r: Rect2, d: Dictionary, marker := {}) -> void:
 			line(Vector2(a.end.x, a.end.y), Vector2(a.end.x, a.position.y), c2, 2.0)
 			txt(Vector2(a.end.x + 6.0, a.position.y + 2.0), num(o1), c2.darkened(0.2), 16, -1); txt(Vector2(a.end.x + 6.0, a.end.y - 2.0), num(o0), c2.darkened(0.2), 16, -1)
 		for i in mini(xs.size(), my.size()): pts2.append(fm.call(float(xs[i]), float(my[i])))
-		if seen_q.has(q) and not bool(m.get("ownScale", false)): dashed(pts2, c2.darkened(0.3), 4.0)   # a second curve of one quantity: dashed and darker, not the same line twice
+		var dash: bool = seen_q.has(q)
+		if dash: dashed(pts2, c2.darkened(0.3), 4.0)   # a second curve of one quantity: dashed and darker, not the same line twice
 		else: poly(pts2, c2, 4.0)
 		seen_q[q] = 1
-		if pts2.size() > 0: ends.append([pts2[pts2.size() - 1], str(m.get("label", "")), c2.darkened(0.1)])
-	ends.sort_custom(func(e1, e2): return e1[0].y < e2[0].y)
-	for i in ends.size():   # the highest end label sits above its line, the others below, so two curves that finish together stay readable
-		var e: Array = ends[i]
-		txt(e[0] + Vector2(-4, (-0.9 if i == 0 else 0.9 * i) * fsz(16)), str(e[1]), e[2], 16, 1)
+		if pts2.size() > 0: ends.append([str(m.get("label", "")), c2.darkened(0.3) if dash else c2.darkened(0.1), dash])
+	if ends.size() > 1:   # a key, so two curves of one colour are told apart by line and name, wherever they run
+		for i in ends.size():
+			var e: Array = ends[i]; var ky := a.position.y + fsz(16) * (1.1 + 1.45 * i); var kx := a.position.x + 12.0
+			c.draw_rect(Rect2(kx - 6.0, ky - fsz(16) * 0.7, 40.0 + tw(str(e[0]), 16) + 14.0, fsz(16) * 1.4), Color(PAPER, 0.88), true)
+			if bool(e[2]): dashed(PackedVector2Array([Vector2(kx, ky), Vector2(kx + 34.0, ky)]), e[1], 4.0, 8.0, 5.0)
+			else: line(Vector2(kx, ky), Vector2(kx + 34.0, ky), e[1], 4.0)
+			txt(Vector2(kx + 42.0, ky), str(e[0]), e[1], 16, -1)
 	for mk in d.get("marks", []):
 		var q: Vector2 = f.call(float(mk.get("x", 0.0)), float(mk.get("y", 0.0)))
 		dot(q, 6.0, INK); dot(q, 3.5, PAPER)

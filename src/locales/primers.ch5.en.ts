@@ -100,6 +100,6 @@ export const primersCh5En: Record<string, string> = {
   'primers.axis.c5outV': 'collector voltage (V)',
   'primers.axis.restMa': 'resting collector current (mA)',
   'primers.axis.gmMa': 'transconductance (mA/V)',
-  'primers.mark.c5input': 'input, own scale on the right',
+  'primers.mark.c5input': 'input (scale on the right)',
   'primers.series.c5output': 'output',
 };
