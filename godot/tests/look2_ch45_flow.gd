@@ -43,7 +43,7 @@ func _button(prefix: String) -> Button:
 	return null
 
 func _label(text: String) -> bool:
-	for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text == text and (lb as Label).is_visible_in_tree(): return true
+	for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text.to_lower() == text.to_lower() and (lb as Label).is_visible_in_tree(): return true
 	return false
 
 ## Every part on the board has a model of its own (not the labelled-box fallback) and stands inside the picture at views 1 and 5.

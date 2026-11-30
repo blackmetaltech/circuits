@@ -48,6 +48,7 @@ func show_concept(at := 0) -> void: wb.show_primers(0, at)
 ## dischargeActions: card, HV probe on the anode, lead on the capacitor, meter check); CB_REPAIR_TOOL=id,x,y clips a tool on a pad;
 ## CB_SCOPE=x,y clips the scope probe.
 func _shot_hooks() -> void:
+	if OS.get_environment("CB_REPAIR_FIX") == "1": _fix_hook(); return
 	if OS.get_environment("CB_REPAIR_SAFE") == "1" and is_crt():
 		read_card(); one_hand = true
 		for st in [["hv", [14, 7]], ["lead", [16, 4]]]:
@@ -74,6 +75,51 @@ func _shot_hooks() -> void:
 				break
 	var sc := OS.get_environment("CB_SCOPE").split(",")
 	if sc.size() == 2: wb.backend.set_probe("ch1", [int(sc[0]), int(sc[1])])
+
+## Shot hook CB_REPAIR_FIX=1 (env only): the expert's repair with the engine's own calls, as tests/look2_repairs_flow does it. Measure the
+## fault with the meter on the board as it came, make the fix, power it, run the bench test: the result state the sweep could not reach.
+func _fix_hook() -> void:
+	var b = wb.backend
+	var meter := func(red: Array, black: Array):
+		b.set_dial("V"); b.set_probe("red", red); b.set_probe("black", black)
+		for i in 10: b._act("advance", [3])
+		b.dmm()   # the engine notes a reading when the meter is read (measure-first)
+		b.set_probe("red", null); b.set_probe("black", null)
+	if is_crt() and b.safety_pending(): read_card()
+	if not b.powered: b.set_power(true)
+	for i in 10: b._act("advance", [3])
+	if is_crt():
+		meter.call([16, 4], [16, 6])   # the rail as it came, plugged in
+		b.set_power(false)
+		one_hand = true
+		for st in [["hv", [14, 7]], ["lead", [16, 4]]]:
+			b._act("discharge", [st[1], st[0]])
+			for i in 8: b._act("advance", [1])
+			b._act("discharge", [null])
+		meter.call([16, 4], [16, 6])
+		_swap_part("cap-el-hv", {"partId": "cap-el-hv", "value": 220e-6, "variant": "400V", "kind": "CE"}, 16, 4, 1)
+	elif gadget.kind == "tape":
+		meter.call([15, 8], [2, 14]); meter.call([22, 6], [2, 14])
+		b.set_power(false)
+		for p in b.parts: if str(p.partId) == "res-cf" and int(p.x) == 8 and int(p.y) == 3: b.set_value(str(p.uid), 680.0)
+	else:
+		meter.call([20, 15], [2, 14]); meter.call([19, 15], [2, 14])
+		b.set_power(false)
+		b.add_wire([19, 15], [20, 15])
+	b.set_power(true)
+	for i in 30: b._act("advance", [3])
+	b.run_bench()
+
+func _swap_part(pid: String, item: Dictionary, x: int, y: int, rot: int) -> void:
+	var b = wb.backend
+	var paths: Array = []
+	for w in b.wires: paths.append(w.path)
+	for p in b.parts: if str(p.partId) == pid and int(p.x) == x and int(p.y) == y: b.delete_part(str(p.uid)); break
+	b.place(item, x, y, rot)
+	var now := {}
+	for w in b.wires: now[str(w.path)] = true
+	for pth in paths: if not now.has(str(pth)): b._act("addWire", [pth])
+	b._after_edit()
 
 ## View 2 for a repair (Workbench.set_view calls this with the bench's work pose): closed or handed back, the gadget is the hero in a
 ## close three-quarter view; open, the frame takes in the gadget and the board on its tray (shifted towards the gadget, pulled back).

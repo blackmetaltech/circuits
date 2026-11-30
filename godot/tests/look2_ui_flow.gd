@@ -83,6 +83,9 @@ func _ticket(id: String, st: String, result: bool) -> void:
 	ok(narrow.is_empty(), "%s %s: the description keeps the width, never a column of single words %s" % [id, st, str(narrow)])
 	ok(below, "%s %s: each measured value is on its own line under the condition" % [id, st])
 	if result:
+		var pay_y := 9999.0
+		for lb2 in cd.find_children("*", "Label", true, false): if (lb2 as Label).text.contains("Paid") and (lb2 as Label).text.contains("$"): pay_y = (lb2 as Label).get_global_rect().end.y - cd.get_global_rect().position.y
+		ok(pay_y <= cd.size.y or not wb.backend.passed, "%s %s: the pay line is on the visible part of the card (%d of %d)" % [id, st, int(pay_y), int(cd.size.y)])
 		ok(r.size.y <= 450.5, "%s %s: the result card is %d px tall (450 at most)" % [id, st, int(r.size.y)])
 		var asp := vs.x / vs.y
 		for nmn in ["board", "sort_box"]:
@@ -121,7 +124,7 @@ func _run() -> void:
 		# the first bench run as it came: a failure on the bench
 		if not wb.backend.powered: wb.toggle_power()
 		await _step(0.6); wb.run_test(); await _frames(5)
-		_ids(id, "tested"); await _ticket(id, "tested", false)
+		_ids(id, "tested"); await _ticket(id, "tested", true)
 		ok(not wb.backend.passed, "%s: the bench fails it as it came" % id)
 		# A6: every part the engine calls smoked is charred; a dead output reads dark
 		var smoked_uids: Array = []

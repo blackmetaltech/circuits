@@ -210,13 +210,13 @@ func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	return v
 
 ## The card is as tall as its content, never taller than the room above the tool rail (or `_card_cap`): the rest scrolls.
-func _fit_paper(p: Control, sc: ScrollContainer, v: Control) -> void:
+func _fit_paper(p, sc, v) -> void:
 	if not is_instance_valid(p) or not is_instance_valid(sc) or not is_instance_valid(v): return
-	var room := _canvas_h() - p.position.y - _rail_h - 72.0
+	var room: float = _canvas_h() - p.position.y - _rail_h - 72.0
 	var cap: float = float(p.get_meta("cap", 0.0))
 	if cap > 0.0: room = minf(room, cap)
 	var frame := 10.0 + 14.0 + 18.0   # the red edge and the margins
-	var h := minf(v.get_combined_minimum_size().y, maxf(room - frame, 80.0))
+	var h: float = minf(v.get_combined_minimum_size().y, maxf(room - frame, 80.0))
 	if absf(sc.custom_minimum_size.y - h) > 0.5:
 		sc.custom_minimum_size.y = h; p.reset_size()
 
@@ -371,7 +371,7 @@ func _job_card() -> void:
 		if bench.note != "": _ink(fv, bench.note, 17, Color(0.14, 0.20, 0.42), f_sans)
 		return
 	var done: bool = bench.backend.passed and not bench.handed and bench.mode == "job" and not bench.case_closed()
-	_card_cap = 450.0 if done else 0.0   # audit A3: the result card is at most 450 px tall; the rest scrolls
+	_card_cap = 450.0 if (done or not bench.last_failure.is_empty()) else 0.0   # audit A3: the result card is at most 450 px tall; the rest scrolls
 	var v := _paper(Vector2(30, 26), 430)
 	_card_cap = 0.0
 	var head := HBoxContainer.new(); v.add_child(head)
@@ -408,6 +408,7 @@ func _job_card() -> void:
 		# the way out first, where it can never sit under the bench panels (Noor: hidden behind Bench Control at 1280x800)
 		var st2 := Stamp.new(); st2.font = f_engr; st2.custom_minimum_size = Vector2(0, 56 if short else 80); st2.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(st2)
 		_key(v, "Close up and hand back", func(): bench.hand_back(), "H", true)
+		if bench.note != "": _ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)   # the one pay line, above the checks so it is never scrolled away
 		_marked(v)
 	var sep := ColorRect.new(); sep.color = Color(0.3, 0.27, 0.22, 0.5); sep.custom_minimum_size = Vector2(0, 2); v.add_child(sep)   # 2 px: 1 px broke into dashes at 1280x800
 	var pred_ids := {}
@@ -421,6 +422,7 @@ func _job_card() -> void:
 		var nm := _ink(col, _short(str(s.get("id", "")), str(s.get("name", ""))), 18, INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.name = "SpecName"
 		var val := _ink(col, "—", 19, INK, f_type, true); val.size_flags_horizontal = Control.SIZE_EXPAND_FILL; val.name = "SpecValue"
 		_spec_vals[str(s.id)] = [mark, val]
+	_failure(v, short)
 	if str(t.get("on_board", "")) != "" and not done: _ink(v, str(t.on_board), 18, INK, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
 	# 0.6 (D-money-06): build cost is a score, scored with the stars; it never leaves the wallet, so it is not on the money line
 	if not done:
@@ -440,6 +442,8 @@ func _job_card() -> void:
 		# a burn is a rush order: say what it costs, on the ticket, the moment it happens
 		_ink(v, "Each burnt part is a rush order: the part plus %s courier, out of your pay." % str(bench.backend.bench_q.get("rushFeeText", "")), 15, RED_INK, f_sans)
 	_predict_slip(v, t)
+## The failure, right under the checks (audit A3: it sat under the stakes lines and ran down over the parts bin).
+func _failure(v: VBoxContainer, short: bool) -> void:
 	var f: Dictionary = bench.last_failure
 	if not f.is_empty() and not bench.backend.passed:
 		var sep2 := ColorRect.new(); sep2.color = RED_INK; sep2.custom_minimum_size = Vector2(0, 2); v.add_child(sep2)
@@ -455,7 +459,7 @@ func _job_card() -> void:
 			if why_head.length() < why.length() - 1: _key(v, "Less" if show_why else "More", func(): show_why = not show_why; _rebuild(), "", false, show_why)
 		var burnt: bool = not bench.backend.smoked.is_empty() or not bench.backend.arrived_burnt.is_empty()
 		if burnt and not short: _ink(v, "Right-click a burnt part to fit a fresh one. Its wires stay.", 15, Color(0.30, 0.28, 0.25), f_sans)   # 0.7 (Mina): only when a part burnt
-	elif bench.note != "":
+	elif bench.note != "" and not bench.backend.passed:
 		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)
 
 ## "SIMULATED MAINS: DO NOT TRY THIS AT HOME" -> "Simulated mains: do not try this at home" (only an all-caps line is changed).
@@ -748,7 +752,7 @@ func _tools_row() -> void:
 	# the hover tip and the meter reading sit on their own plate above the rail: a long tip used to widen the rail past the
 	# window and push Power and Test off the left edge at 1280 x 800 (phase C GPU shot of 2-3)
 	var tip: String = bench.hover_tip
-	if tip == "" and bench.backend.dial != "OFF": tip = "Meter  " + bench.meter_text()
+	if tip == "" and bench.backend.dial != "OFF": tip = _meter_tip()
 	if tip == "" and bench.thermal: tip = bench.thermal_text()
 	var tv := _plate(Vector2.ZERO, "")
 	_tip_plate = tv.get_parent(); _rail_nodes.append(_tip_plate)
@@ -756,6 +760,15 @@ func _tools_row() -> void:
 	if tip == bench.thermal_text() and bench.thermal: _tip_label.text = tip   # the thermal camera's line in normal case (Sigrid)
 	(_tip_plate as Control).visible = tip != ""
 	_place_tip()
+
+## The meter's reading as a small line above the rail, only while it has one (audit 11-30: "METER V LEADS NOT PLACED" said nothing).
+## Hook for the 3D pass: set METER_CHIP false once the meter's own LCD is in frame at every job.
+const METER_CHIP := true
+func _meter_tip() -> String:
+	if not METER_CHIP: return ""
+	var t: String = bench.meter_text()
+	if t.contains("leads not placed") or t.begins_with("off"): return ""
+	return "Meter  " + t
 
 var _rail_nodes: Array = []
 var _tip_plate: Control
@@ -775,8 +788,8 @@ func _place_tip() -> void:
 var _tip_label: Label
 func _refresh_live() -> void:
 	var b = bench.backend
-	if _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and b.dial != "OFF":
-		_tip_label.text = "Meter  " + bench.meter_text(); _tip_plate.visible = true; _place_tip()
+	if _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and b.dial != "OFF" and _meter_tip() != "":
+		_tip_label.text = _meter_tip(); _tip_plate.visible = true; _place_tip()
 	elif _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and bench.thermal:
 		_tip_label.text = bench.thermal_text(); _tip_plate.visible = true; _place_tip()
 	if _status and is_instance_valid(_status): _status.text = "Power %s" % ("on" if b.powered else "off")

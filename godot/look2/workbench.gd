@@ -532,6 +532,18 @@ func start_job(id := "") -> void:
 		var m := OS.get_environment("CB_METER").split(",")
 		if m.size() == 4: backend.set_dial("V"); backend.set_probe("red", [int(m[0]), int(m[1])]); backend.set_probe("black", [int(m[2]), int(m[3])])
 	if OS.get_environment("CB_PIN") != "": backend.set_selector("pin", int(OS.get_environment("CB_PIN")))
+	# shot hooks for the result states the sweep could not reach (audit 11-30; env only, normal play never sets them):
+	# CB_SAFETY=1 reads the mains safety card (4-1); CB_L2_RES=<ohms> sets the first resistor (a wrong value: the part smokes);
+	# CB_MEASURE=1 takes the reading a job wants first (the meter on the first two connectors, power on, a second of sim).
+	if OS.get_environment("CB_SAFETY") == "1" and backend.safety_pending(): backend.read_safety()
+	if OS.get_environment("CB_L2_RES") != "":
+		for rp in backend.parts: if str(rp.partId) == "res-cf": backend.set_value(str(rp.uid), float(OS.get_environment("CB_L2_RES"))); break
+	if OS.get_environment("CB_MEASURE") == "1":
+		var mcs: Array = backend.ticket.board.connectors
+		if mcs.size() >= 2:
+			if not backend.powered: backend.set_power(true)
+			backend.set_dial("V"); backend.set_probe("red", mcs[0].pad); backend.set_probe("black", mcs[1].pad)
+			for mi in 10: backend._act("advance", [3])
 	if OS.get_environment("CB_POWER") == "1": backend.set_power(true)
 	if OS.get_environment("CB_THERMAL") == "1": toggle_thermal()   # shot hook: chapter 4's thermal camera on
 	if OS.get_environment("CB_POWER_AT") != "":   # QA/clip hook: switch the bench on after N seconds (the clip shows the moment)
