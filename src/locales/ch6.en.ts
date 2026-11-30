@@ -4,7 +4,7 @@ export const ch6En: Record<string, string> = {
   'chapter.6.blurb': "{mentor}'s sixth page: six repairs and an exam, all with op-amps. A mic preamp, a pH meter, a studio preamp, a piezo driver, a thermostat and your own generator came in broken.",
   // ---- 6-1 Mic Preamp
   'ticket.6-1.title': 'Mic Preamp',
-  'ticket.6-1.brief': "{customer} busks with a dynamic mic. Its preamp should turn the mic's 10 mV into 470 mV (an inverting gain of 47), but the output is stuck at one rail and the mic does nothing. Find out why and fix it.",
+  'ticket.6-1.brief': "{customer} busks with a dynamic mic. Its preamp should turn the mic's 10 mV into 470 mV (an inverting gain of 47), but the output is stuck near one rail and the mic does nothing. Find out why and fix it.",
   'ticket.6-1.short': 'Gain 47 (+-5 %) from the mic, OUT centred on 0 V',
   'ticket.6-1.onboard': 'On the board: +12 V on VP, -12 V on VN. The mic gives 10 mV peak at 1 kHz through 150 Ω.',
   'ticket.6-1.spec.gain': 'OUT swings 0.893 to 0.987 V peak to peak (a gain of 47 +-5 % on the 10 mV peak mic)',
@@ -76,7 +76,7 @@ export const ch6En: Record<string, string> = {
   'coach.6-5.s4': "{customer}'s eggs stay warm and the relay is quiet.",
   // ---- 6-6 Ramp
   'ticket.6-6.title': 'Ramp',
-  'ticket.6-6.brief': "Your own function generator makes its triangle by integrating its square wave. The triangle has gone wrong: it sits down at the -10.5 V rail, flattened. The square is +-1 V at 1 kHz, but it carries 50 mV of DC it should not.",
+  'ticket.6-6.brief': "Your own function generator makes its triangle by integrating its square wave. The triangle has gone wrong: it sits down at -10.5 V, as low as the output can go, flattened. The square is +-1 V at 1 kHz, but it carries 50 mV of DC it should not.",
   'ticket.6-6.short': 'A 2.0 V peak-to-peak triangle (+-10 %) centred on 0 V (+-0.3 V)',
   'ticket.6-6.onboard': 'On the board: +12 V on VP, -12 V on VN. IN is a 1 kHz square, -0.95 V to +1.05 V, through 50 Ω.',
   'ticket.6-6.spec.vpp': 'OUT swings 1.8 to 2.2 V peak to peak',

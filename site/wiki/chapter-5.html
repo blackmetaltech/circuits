@@ -19,7 +19,7 @@
 <section class="ticket" id="t5-1">
 <h2>5-1 · Fan Driver </h2>
 <figure class="shot"><img src="assets/jobs/5-1.jpg" alt="5-1 Fan Driver on the workbench, fixed and powered" width="960" height="540" loading="lazy"></figure>
-<p>Kit's maker space has a microcontroller whose pin gives 5 V through 25 ohm and must never give more than 20 mA here. It has to switch a 12 V fan (60 ohm and a 10 mH winding: 200 mA). A pin cannot do that alone, so a transistor does the heavy lifting: the pin gives a small base current and the transistor lets a hundred times more through the fan. The fan must see at least 11.0 V with the pin high and at most 0.5 V with it low, and the bench also switches it on and off at 100 Hz.</p>
+<p>Kit's maker space has a microcontroller whose pin gives 5 V through 25 ohm and must never give more than 20 mA here. It has to switch a 12 V fan (60 ohm and a 10 mH winding: 200 mA). A pin cannot do that alone, so a transistor does the heavy lifting: the pin gives a small base current, and the transistor lets a much bigger current through the fan. Used as a switch, it needs a base current of about a tenth of the fan's current. The fan must see at least 11.0 V with the pin high and at most 0.5 V with it low, and the bench also switches it on and off at 100 Hz.</p>
 <p class="arrives"><b>On the bench:</b> Q1 is burnt, and nothing across the fan catches its turn-off kick.</p><h3>The bench checks</h3>
 <ul><li>The fan gets at least 11.0 V when the pin is high</li><li>The fan gets at most 0.5 V when the pin is low</li><li>The pin gives at most 20 mA when it is high</li></ul>
 <p class="parts"><b>Parts tray:</b> 2N2222A NPN, BC547B NPN, TIP120, 1N4007 rectifier diode, 1N4148 signal diode, Carbon-film resistor 5 %</p>

@@ -4,7 +4,7 @@ export const ch5En: Record<string, string> = {
   'chapter.5.blurb': "{mentor}'s fifth page: five jobs from the maker space on {lane}. A pin runs a fan, a 3.3 V board lights a strip, loose parts become a NAND gate, a synth gets a preamp, and the exam desk asks about gain.",
   // ---- 5-1 Fan Driver
   'ticket.5-1.title': 'Fan Driver',
-  'ticket.5-1.brief': "{customer}'s maker space has a microcontroller whose pin gives 5 V through 25 ohm and must never give more than 20 mA here. It has to switch a 12 V fan (60 ohm and a 10 mH winding: 200 mA). A pin cannot do that alone, so a transistor does the heavy lifting: the pin gives a small base current and the transistor lets a hundred times more through the fan. The fan must see at least 11.0 V with the pin high and at most 0.5 V with it low, and the bench also switches it on and off at 100 Hz.",
+  'ticket.5-1.brief': "{customer}'s maker space has a microcontroller whose pin gives 5 V through 25 ohm and must never give more than 20 mA here. It has to switch a 12 V fan (60 ohm and a 10 mH winding: 200 mA). A pin cannot do that alone, so a transistor does the heavy lifting: the pin gives a small base current, and the transistor lets a much bigger current through the fan. Used as a switch, it needs a base current of about a tenth of the fan's current. The fan must see at least 11.0 V with the pin high and at most 0.5 V with it low, and the bench also switches it on and off at 100 Hz.",
   'ticket.5-1.short': 'Fan 11 V or more with the pin high, 0.5 V or less with it low, pin 20 mA at most',
   'ticket.5-1.spec.fanhi': 'The fan gets at least 11.0 V when the pin is high',
   'ticket.5-1.spec.fanlo': 'The fan gets at most 0.5 V when the pin is low',
@@ -14,7 +14,7 @@ export const ch5En: Record<string, string> = {
   'ticket.5-1.sel.pin.low': 'low',
   'ticket.5-1.sel.pin.pwm': '100 Hz',
   'ticket.5-1.hint.nudge': 'A transistor used as a switch must be driven hard enough to be fully on (saturated). Aim for a base current of about a tenth of the collector current, no more, and keep it under what the pin can give. A fan is a coil, and a coil does not like to be switched off: give its current a place to go.',
-  'ticket.5-1.hint.equation': 'The fan draws {vfan} V / {rfan} ohm = 200 mA. With a forced gain of {beta} the base needs 20 mA, but the pin may only give 20 mA at 5 V through {rpin} ohm: so use a part whose actual gain is higher and push less. Rb = ({vpin} - {vbe} V) / Ib - {rpin} ohm.',
+  'ticket.5-1.hint.equation': 'The fan draws {vfan} V / {rfan} ohm = 200 mA. A forced gain of {beta} asks the base for {ib} A, and the pin may give at most 20 mA through its {rpin} ohm. Rb = ({vpin} - {vbe} V) / Ib - {rpin} ohm.',
   'coach.5-1.s1': "{customer}'s fan board. Drag a transistor from the shoebox onto the board: the 2N2222A is rated for 600 mA, the BC547B only for 100.",
   'coach.5-1.s2': 'A resistor goes from the PIN pad to the transistor\'s base: it sets how much base current the pin gives.',
   'coach.5-1.s3': 'Wire the PIN pad through the resistor to the base, the emitter to GND and the collector to the COLL pad (the fan\'s low end).',

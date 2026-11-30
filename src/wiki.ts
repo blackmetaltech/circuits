@@ -15,7 +15,7 @@ const partName = (id: string): string => { const d = PARTS.find((p) => p.id === 
 
 /** What is on the bench when the case opens: the workbench's own open line (godot/look2/workbench.gd OPEN_LINE), without "Case open.". */
 export const ARRIVES: Record<string, string> = {
-  '1-1': "The LED sits straight across the 9 V clip with no resistor: fit one in series with it.",
+  '1-1': "The LED sits straight across the 9 V clip with no resistor: fit one in the loop with it.",
   '1-2': "Three LEDs in series on one resistor. Measure the current before you change anything.",
   '1-3': "A link wire puts the full 12 V on the heater element. It needs 8 V.",
   '1-4': "The load resistor is burnt. Measure the pack before you choose a new one.",

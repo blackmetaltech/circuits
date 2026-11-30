@@ -56,7 +56,7 @@ export const L5_1: LevelDef = {
   explain: 'switch',
   hints: {
     nudge: 'ticket.5-1.hint.nudge',
-    equation: { key: 'ticket.5-1.hint.equation', vars: { vfan: 12, rfan: 60, beta: 10, vpin: 5, vbe: 0.7, rpin: 25 } },
+    equation: { key: 'ticket.5-1.hint.equation', vars: { vfan: 12, rfan: 60, beta: 10, ib: { op: 'div', a: { op: 'div', a: 12, b: 60 }, b: 10 }, vpin: 5, vbe: 0.7, rpin: 25 } },
   },
   ref: {
     parts: [
