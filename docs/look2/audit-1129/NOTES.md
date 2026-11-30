@@ -95,3 +95,36 @@ Left, in the order I would take it:
   flow PASS (look2_ch1/ch23/ch45/ch6/swap/testbed/tools/pad/frame/async, sfx, save, camera 12/12, boot, stall, drag, ch1-5 engine, n5,
   layout 8710, save_migrate); only look2_wires_flow FAILED.
 - The jumper (wire being drawn) sawtooth and the ground-lead/cable crossing at 0.6-1.3 mm are the next cheapest fixes after the budgets.
+
+
+## Rope pass (11-30, Kofi): leads settled as ropes
+
+Method as built (godot/look2/rope.gd, plumbing in workbench.gd `_route`, `_rope_tick`, `_rope_join`):
+- CableRoute.route is only the first guess. A rope is a chain of 6 to 40 points (one per 16 mm, not 8-10 mm: the cost in GDScript would not
+  allow more), fixed rest length = max(route length, chord x slack, a drop-to-the-mat course for long leads). Verlet, fixed step, gravity
+  strong for the first 24 iterations then light, distance constraints (3 passes), a bending limit (the two neighbours of a point stay
+  2 seg cos(th/2) apart; th at most 0.5 rad, the probe cable stiffest), ends pinned with a stub (one segment) along the terminal's
+  direction, points pushed out of the solids' boxes grown by radius + 1.5 mm (a point that was outside leaves by the face it came through,
+  so a wall 4 mm thick does not let a lead through), floor = mat, mat edge, static friction on a touched point, and a gap of 0.8 mm kept from
+  the leads laid before it, span against span (where two cross, the later one goes over). The drawn line is a Catmull-Rom curve through
+  the points, a point every 4 mm, clamped to the mat.
+- Cost: the iterations run on worker threads (WorkerThreadPool group task, one batch per frame, 6 iterations per rope, a snapshot of the
+  leads laid before it taken on the main thread, joined at the start of the next frame, so scheduling cannot change the result). The first
+  guess of one rope per frame also runs there. The main thread only publishes meshes. A rope is frozen when two calls in a row move no point
+  more than 0.6 mm, or after 192 iterations (marked `capped`; the flow fails on that). A moved probe keeps its cable's shape and the rope
+  follows (a jump over 6 cm lays it again); only the probe's own cable and ground lead are live during a drag.
+- The flow (look2_wires_flow) audits the settled state, has the new budgets (BUGS W6), a no-floating rule, a mat-bounds rule, and
+  replaced "at most 6 control points" (a property of the old router) with "6 to 40 rope points". WIRES_DUMP=<dir> writes the settled leads
+  and solids as JSON for plotting.
+- Result: full flow 654 checks, 301 FAIL (was 528 checks, 69 FAIL before the pass; the extra checks are the new rules, so the numbers are
+  not comparable). Budgets are met on most jobs (BUGS W6); the shapes are not: 98 penetration checks (0.0-0.9 mm, the drawn curve cuts a
+  rim corner), 126 shape checks (bend radius, kink), 38 lead-through-lead (a lead laid again after its probe moved), 30 audits with a
+  rope that never calms. The jumper (wire being drawn) sawtooth was not touched.
+- GPU shots (docs/look2/audit-1129/wires/rope-*.jpg): leads lie on the mat, go over the rim once, no hairpins, no floating diagonals
+  (4-1, 3-2, 5-1, 6-2, 4-1 with the probe). Not a yes: 6-2 red lead has a small S wiggle at the rim, 5-1 one lead runs along the rim top.
+  A testbed shot with meter leads was not obtained (CB_METER on the testbed said "leads not placed").
+- Next, in order: (1) rope solver quality at corners: the bending limit is applied before the collision pass, so a lead pushed round a
+  rim corner is tighter than the limit: apply the limit after the collision pass or make the collision margin grow where the lead turns;
+  (2) the rope that never calms (find which, print its per-point motion: the lead-lead push and the floor friction fight); (3) a lead
+  laid again after its probe moved crosses the probe cable (the order of births: wake the later ropes before they rest); (4) the jumper
+  sawtooth in the board hop router; (5) a testbed shot with meter leads.
