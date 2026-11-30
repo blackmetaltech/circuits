@@ -278,17 +278,25 @@ func _clip(p: Vector3, m: Material) -> void:
 
 ## ------------------------------------------------------------------------------------------------ the card on the right
 
+## Where the card goes on a canvas of this size.
+## BUGS R6: the card was docked by its bottom and grew upward, so its buttons moved when a line was added. Its top is fixed and the
+## buttons come right under the headline; whatever grows (the checklist, the engine's detail) is below them.
+## Q8: at 40 % it covered the meter and the supply's knobs; the mat below them on the right is clear. It stays above the tool rail.
+func card_rect(vs: Vector2) -> Rect2:
+	var w := floorf(vs.x * W_FRAC)
+	var ph := panel.get_combined_minimum_size().y
+	var top := minf(vs.y * 0.58, vs.y - ph - 110.0)
+	if is_crt() and wb.backend.safety_pending(): return Rect2(vs.x - w - 16, maxf(16.0, vs.y - ph - 110.0), w, ph)   # the long safety card, read once
+	# the television fills the middle and its view puts the scope and the supply on the right: its card goes on the left, under the ticket
+	if is_crt(): return Rect2(30.0, minf(vs.y * 0.36, vs.y - ph - 110.0), w, ph)
+	return Rect2(vs.x - w - 16, top, w, ph)
+
 func _refresh(force := false) -> void:
 	if panel == null or not is_instance_valid(wb.ui): return
 	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
 	var w := floorf(vs.x * W_FRAC)
 	panel.custom_minimum_size = Vector2(w, 0); panel.size = Vector2(w, 0)
-	var ph := panel.get_combined_minimum_size().y
-	# BUGS R6: the card was docked by its bottom and grew upward, so its buttons moved when a line was added. Its top is fixed now and
-	# the buttons come right under the headline; whatever grows (the checklist, the engine's detail) is below them.
-	var top := vs.y * 0.40
-	if is_crt() and wb.backend.safety_pending(): top = maxf(16.0, vs.y - ph - 110.0)   # the long safety card, read once
-	panel.position = Vector2(vs.x - w - 16, top)
+	panel.position = card_rect(vs).position
 	var s := _state_sig()
 	if not force and s == _sig: return
 	_sig = s

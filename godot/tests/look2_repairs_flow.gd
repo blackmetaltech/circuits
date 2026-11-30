@@ -5,7 +5,7 @@ extends SceneTree
 ## wrong fix leaves it broken and the gadget says the true reason; the right fix makes it work, and the gadget shows it (reels at
 ## speed, the disc spinning and the LCD counting, the picture full and steady). R-3: power is refused until the card is read,
 ## every edit is refused while it is plugged in, charged or unchecked (the refusal says why), the tools go on in the safe order,
-## the meter checks the capacitor, a run charges it again. The card on the right is docked right, at most 30 % wide, text 16 px
+## the meter checks the capacitor, a run charges it again. The repair card is docked at a side and covers no instrument, at most 30 % wide, text 16 px
 ## or more, sentence case. Chapter 9 follows 6-7 in the job list.
 ##   godot --headless --path godot -s res://tests/look2_repairs_flow.gd          (exit code 0 = green; needs godot/sidecar/bridge.mjs)
 const ResultCheck := preload("res://tests/result_check.gd")
@@ -67,8 +67,10 @@ func _card(id: String, when: String) -> void:
 	wb.repair_desk._refresh(true); await _frames(3)
 	var pn: PanelContainer = wb.repair_desk.panel
 	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
-	ok(pn.is_visible_in_tree() and pn.size.x <= vs.x * 0.30 + 0.5 and pn.position.x + pn.size.x >= vs.x - 40.0 and pn.position.x > vs.x * 0.5,
-		"%s %s: the card is docked right, %.0f of %.0f px wide (%.0f %%)" % [id, when, pn.size.x, vs.x, 100.0 * pn.size.x / vs.x])
+	var right := pn.position.x + pn.size.x >= vs.x - 40.0 and pn.position.x > vs.x * 0.5
+	var left := pn.position.x <= 40.0 and pn.position.x + pn.size.x < vs.x * 0.5   # Q8: the television's card sits left, clear of the scope and supply
+	ok(pn.is_visible_in_tree() and pn.size.x <= vs.x * 0.30 + 0.5 and (right or left),
+		"%s %s: the card is docked at a side (%s), %.0f of %.0f px wide (%.0f %%)" % [id, when, "right" if right else "left", pn.size.x, vs.x, 100.0 * pn.size.x / vs.x])
 	var small: Array = []; var caps: Array = []; var bad: Array = []
 	for c in pn.find_children("*", "", true, false):
 		var txt := ""; var sz := 99
@@ -108,6 +110,24 @@ func _arrive(id: String, kind: String) -> void:
 	ok(wb.repair_desk != null and wb.repair_desk.panel.is_visible_in_tree(), "%s: the repair card is on the right" % id)
 	var tag: Node3D = wb.case_node.tag
 	ok(tag != null and tag.visible, "%s: the work-order tag is tied on" % id)
+	if not (id == "R-3" and wb.backend.safety_pending()): await _card_clear(id, "closed")   # R-3: checked once its safety card is read
+
+## Q8: the repair card on the right never covers the meter, the supply or the scope (it sat over the meter and the supply knobs).
+## Headless draws on a square canvas, so the card and the instruments are placed for 16:9 and 16:10 canvases with the camera's maths.
+func _card_clear(id: String, when: String) -> void:
+	for i in 40: wb._update_camera(0.1)
+	await _frames(3)
+	var hit: Array = []
+	for vs in [Vector2(1920, 1080), Vector2(1920, 1200)]:
+		var cr: Rect2 = wb.repair_desk.card_rect(vs)
+		for inst in [wb.dmm, wb.psu, wb.scope]:
+			if inst == null: continue
+			var bb := CableRoute.merged(inst, [], true); var pts: Array = []
+			for i in 8: pts.append((inst as Node3D).global_transform * (bb.position + bb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
+			var ir: Rect2 = wb._pose_rect(wb.g_tgt, wb.g_yaw, wb.g_pitch, wb.g_dist, vs.aspect(), pts)
+			var ov := cr.intersection(ir)
+			if ov.get_area() > 400.0: hit.append("%s at %s: %s by %s" % [str(inst.name), str(vs), str(Rect2i(cr)), str(Vector2i(ov.size))])
+	ok(hit.is_empty(), "%s %s: the repair card covers no instrument at 16:9 and 16:10 (%s)" % [id, when, str(hit)])
 
 func _open(id: String) -> void:
 	var gd0: RepairGadget = wb.case_node
@@ -385,6 +405,7 @@ func _r3() -> void:
 	_refused("before anything", "Unplug" if wb.backend.powered else "Stop")
 	dk.read_card(); await _frames(3)
 	ok(not wb.backend.safety_pending(), "R-3: the card is read")
+	await _card_clear("R-3", "after the safety card")
 	# BUGS R7: the fault is measured on the board as it came in, plugged in (the stored-charge check later does not count)
 	await _power(true); await _step(1.0)
 	var vrail: float = await _meter([16, 4], [16, 6])
