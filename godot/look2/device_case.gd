@@ -14,6 +14,26 @@ var _lid_closed := Transform3D()
 var _lid_open := Transform3D()
 var size := Vector3(0.16, 0.03, 0.12)
 
+## 0.7 (W1): the four walls and the accent bands are the case's rim for the leads (Workbench builds the lead colliders from them: a lead crosses
+## the rim once, at a RimGuide; the walls themselves are not solids for it). A gadget that builds its own shell (RepairGadget) tags nothing.
+const META_RIM := "rim"
+const WALL_T := 0.004
+
+## The rim in world axes: {outer: AABB of the four walls, inner: the opening (outer less the wall thickness), top: the walls' top}, or {} when
+## this case has no tagged walls or is turned (the leads then treat it as an ordinary solid).
+func rim_info() -> Dictionary:
+	var acc := AABB(); var first := true
+	var stack: Array = [self]
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is MeshInstance3D and c.has_meta(META_RIM) and str(c.get_meta(META_RIM)) == "wall":
+			var bb := (c as MeshInstance3D).global_transform * (c as MeshInstance3D).get_aabb()
+			acc = bb if first else acc.merge(bb); first = false
+		for k in c.get_children(): stack.append(k)
+	if first or absf(global_transform.basis.x.y) > 1e-4 or absf(global_transform.basis.x.z) > 1e-4 or absf(global_transform.basis.z.x) > 1e-4: return {}
+	var inner := AABB(acc.position + Vector3(WALL_T, 0, WALL_T), acc.size - Vector3(2.0 * WALL_T, 0, 2.0 * WALL_T))
+	return {"outer": acc, "inner": inner, "top": acc.end.y}
+
 ## ticket -> [brand moulded on the lid, model plate, shell colour, accent colour]
 const DEVICES := {
 	"1-1": ["LUMO", "POCKET TORCH  9 V PP3", Color(0.10, 0.10, 0.11), Color(0.95, 0.72, 0.12)],
@@ -69,16 +89,16 @@ func build(inner: Vector2, ticket_id: String, title: String, customer: String) -
 	var accent := MeshKit.mat(dev[3], 0.35, 0.0, {"clearcoat": 0.3})
 	var t := 0.004
 	MeshKit.add(self, MeshKit.rounded_box(Vector3(size.x, t, size.z), 0.0015), shell, Vector3(0, -0.0145, 0))
-	for sx in [-1, 1]: MeshKit.add(self, MeshKit.rounded_box(Vector3(t, size.y, size.z), 0.0015), shell, Vector3(sx * (size.x - t) * 0.5, size.y * 0.5 - 0.0165, 0))
-	for sz in [-1, 1]: MeshKit.add(self, MeshKit.rounded_box(Vector3(size.x, size.y, t), 0.0015), shell, Vector3(0, size.y * 0.5 - 0.0165, sz * (size.z - t) * 0.5))
+	for sx in [-1, 1]: MeshKit.add(self, MeshKit.rounded_box(Vector3(t, size.y, size.z), 0.0015), shell, Vector3(sx * (size.x - t) * 0.5, size.y * 0.5 - 0.0165, 0)).set_meta(META_RIM, "wall")
+	for sz in [-1, 1]: MeshKit.add(self, MeshKit.rounded_box(Vector3(size.x, size.y, t), 0.0015), shell, Vector3(0, size.y * 0.5 - 0.0165, sz * (size.z - t) * 0.5)).set_meta(META_RIM, "wall")
 	for sx in [-1, 1]:   # screw bosses in the corners
 		for sz in [-1, 1]:
 			var b := CylinderMesh.new(); b.top_radius = 0.004; b.bottom_radius = 0.0045; b.height = size.y - 0.004
 			MeshKit.add(self, b, shell, Vector3(sx * (size.x * 0.5 - 0.008), size.y * 0.5 - 0.0165, sz * (size.z * 0.5 - 0.008)))
 	for sz in [-1, 1]:   # an accent band moulded round the rim
-		MeshKit.add(self, MeshKit.rounded_box(Vector3(size.x + 0.0016, 0.004, 0.0016), 0.0006), accent, Vector3(0, size.y - 0.0165 - 0.004, sz * size.z * 0.5))
+		MeshKit.add(self, MeshKit.rounded_box(Vector3(size.x + 0.0016, 0.004, 0.0016), 0.0006), accent, Vector3(0, size.y - 0.0165 - 0.004, sz * size.z * 0.5)).set_meta(META_RIM, "band")
 	for sx in [-1, 1]:
-		MeshKit.add(self, MeshKit.rounded_box(Vector3(0.0016, 0.004, size.z + 0.0016), 0.0006), accent, Vector3(sx * size.x * 0.5, size.y - 0.0165 - 0.004, 0))
+		MeshKit.add(self, MeshKit.rounded_box(Vector3(0.0016, 0.004, size.z + 0.0016), 0.0006), accent, Vector3(sx * size.x * 0.5, size.y - 0.0165 - 0.004, 0)).set_meta(META_RIM, "band")
 	# cable grommet towards the fan and the supply
 	var g := TorusMesh.new(); g.inner_radius = 0.003; g.outer_radius = 0.006
 	MeshKit.add(self, g, MeshKit.m("rubber"), Vector3(size.x * 0.25, 0.006, -size.z * 0.5 - 0.001), Vector3(PI / 2, 0, 0))

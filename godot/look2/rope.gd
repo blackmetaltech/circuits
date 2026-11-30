@@ -14,9 +14,12 @@ const LEN_SLACK := 1.0      ## the first guess is a tight path: the rope is a li
 const MAX_STEP := 0.0025     ## the most a point moves in one iteration (m): less than the thinnest inflated wall, so no iteration carries a point through
 const ANNEAL_FROM := 48
 const ANNEAL_LEN := 96
+const ANNEAL_FLOOR := 0.03   # the step cap ends at this share of MAX_STEP: a rope that still trembles at 144 iterations is calmed by it
 const MAT_SMOOTH := 0.4
 const N_MIN := 6
 const N_MAX := 40
+const IN_SLACK := 1.08       ## a guided lead's inside span is its first guess and this much
+const SEG_IN := 0.010        ## its points are closer (a short span with a bend)
 const STUB := 0.012          ## the straight run out of a terminal (m)
 const GRAV := 0.0008
 const GRAV_HI := 0.004
@@ -57,9 +60,38 @@ var calm := 0
 var motion := 0.0
 var gen := 0
 var n := 0
-var seg := SEG
-var k := 1                   ## stub segments at each end (their points are pinned)
-var exz := 2                 ## points at each end that may sit in the solid the end plugs into
+var seg := SEG               ## the nominal rest length of a segment (a guided rope has its own per span, see segl)
+var ka := 1                  ## stub segments at the first end (their points are pinned)
+var kb := 1                  ## ... and at the last end
+var exa := 2                 ## points at each end that may sit in the solid the end plugs into
+var exb := 2
+var segl := PackedFloat32Array()   ## rest length of every segment (n - 1)
+var cum := PackedFloat32Array()    ## arc length at every point at rest
+var total := 0.0
+## 0.7 (W1): a lead that crosses the case's rim has a GUIDE: the one point `gi` that is held on the rim's top edge (it may slide along the edge
+## between g_lo and g_hi). The two spans on either side of it are solved against what is on their own side only (in_grid_out for the points
+## before the guide, in_grid_in after it), so no point can tunnel the wall: the wall is not an obstacle for either span, the case's outer
+## block (outside) and the slabs outside the opening (inside) are.
+var arc := false             ## a short lead (a probe's ground lead, 20 to 40 mm) is the router's one circular arc, kept as it is: a rope this short only zigzags
+var arc_job := false         ## the arc is made again (an end moved)
+var gi := -1
+var pubs := 0                ## how often the main thread published this rope
+var ver := 0                 ## counts the changes of what a batch reads (the ends, the guide's window); a batch that took an older one is dropped
+var in_ver := 0
+var a_out := true            ## the first end is the one outside the case
+var segb := PackedFloat32Array()   ## the rest lengths as born (a moved probe stretches them within 0.5 to 1.8 times these)
+var g_p0 := Vector3.ZERO     ## the edge's start, on the wall's top centre line
+var g_u := Vector3.RIGHT
+var g_lo := 0.0
+var g_hi := 0.0
+var g_wall := -1
+var g_top := 0.0
+var g_n := Vector3.ZERO      ## the wall's outward direction
+var g_s0 := 0.0              ## where the guide is first put (the ideal)
+var g_line := -1             ## index of the guide in the drawn line
+var in_grid_out: Dictionary = {}
+var in_grid_in: Dictionary = {}
+var hist: Array = []         ## the points after each of the last calls (a rope that only trembles is at rest)
 var pts := PackedVector3Array()
 var prv := PackedVector3Array()
 var own: Dictionary = {}     ## the solids an end plugs into, by world box
@@ -70,7 +102,6 @@ var sg_sig := -1
 var moves := 0               ## how often the rope moved (the leads laid after it look at this)
 var cl: Array = []           ## per point: the solids near it (built per call)
 var sg: Array = []           ## per point: the segments of earlier leads near it
-var th_max := 0.8
 var cos_max := cos(0.8)
 var bb := AABB()
 var da0 := Vector3.UP        ## the directions as given (CableRoute leans them itself)
@@ -104,46 +135,142 @@ func set_ends(a_: Vector3, da_: Vector3, b_: Vector3, db_: Vector3) -> void:
 func birth(route_in: PackedVector3Array, near: Array) -> void:
 	var chord := a.distance_to(b)
 	var route := route_in
-	var rl := 0.0
-	for i in range(1, route.size()): rl += route[i].distance_to(route[i - 1])
+	var rl := _plen(route)
 	var len := maxf(rl * LEN_SLACK, chord * slack)
 	if reach and chord > 0.08:   # a long lead is long enough to drop to the mat, run along it and come up again
 		var hd := Vector2(b.x - a.x, b.z - a.z).length()
 		len = maxf(len, ((a.y - FLOOR) + hd + (b.y - FLOOR)) * 1.04)
-	n = clampi(int(round(len / SEG)) + 1, N_MIN, N_MAX)
+	if key.begins_with("gnd"): len = minf(len, maxf(chord * GND_SLACK, 0.02))   # a probe's ground lead hangs between its collar and its clip, it does not coil on the board
+	n = clampi(int(round(len / _seg_for(len))) + 1, N_MIN, N_MAX)   # a short lead has finer points: its bends are near its own length
 	seg = len / float(n - 1)
-	k = clampi(int(round(minf(STUB, 0.3 * chord) / seg)), 1, maxi(1, (n - 1) / 3))
-	exz = int(ceil(END_ZONE / seg))
-	th_max = clampf(seg / min_r, 0.2, TH_CAP); cos_max = cos(th_max)
+	gi = -1
+	segl.resize(n - 1); segl.fill(seg)
+	segb = segl.duplicate()
 	pts.resize(n); prv.resize(n)
-	# resample the route by arc length
-	var cum := PackedFloat32Array(); cum.resize(route.size())
-	for i in range(1, route.size()): cum[i] = cum[i - 1] + route[i].distance_to(route[i - 1])
-	var j := 0
-	for i in n:
-		var s := rl * float(i) / float(n - 1)
-		while j < route.size() - 2 and cum[j + 1] < s: j += 1
-		var l := cum[j + 1] - cum[j]
-		pts[i] = route[j].lerp(route[j + 1], clampf((s - cum[j]) / l if l > 1e-9 else 0.0, 0.0, 1.0))
+	_resample(route, rl, 0, n - 1)
 	pts[0] = a; pts[n - 1] = b
+	_finish_birth(near)
+
+## A guided lead: `r1` runs from the first end to the guide, `r2` from the guide to the last end. The span on the outside of the wall is as long
+## as its first guess needs (or a drop to the mat and back); the span inside is its first guess and 8 % (a gentle arc, not a long S).
+func birth_guided(r1: PackedVector3Array, r2: PackedVector3Array, near: Array) -> void:
+	var g := guide_at(g_s0)
+	var l1 := _plen(r1); var l2 := _plen(r2)
+	var len1 := _span_len(l1, a, g, a_out)
+	var len2 := _span_len(l2, g, b, not a_out)
+	var n2 := clampi(int(round(len2 / (SEG if not a_out else SEG_IN))) + 1, DENSE_N + 3, N_MAX - DENSE_N - 2)
+	var n1 := clampi(int(round(len1 / (SEG if a_out else SEG_IN))) + 1, DENSE_N + 3, N_MAX - n2 + 1)
+	n = n1 + n2 - 1
+	gi = n1 - 1
+	# the points are close together round the guide (DENSE apart, DENSE_N segments on each side) and may bend there as tight as the lip
+	# is round (LIP_R, see _bend): a bend of 8 mm radius over a wall 4 mm thick needs points that sample it. The rest of each span is even.
+	var d1 := minf(DENSE, len1 / float(DENSE_N + 3)); var d2 := minf(DENSE, len2 / float(DENSE_N + 3))
+	var s1 := (len1 - float(DENSE_N) * d1) / float(n1 - 1 - DENSE_N); var s2 := (len2 - float(DENSE_N) * d2) / float(n2 - 1 - DENSE_N)
+	seg = s1
+	segl.resize(n - 1)
+	for i in n - 1:
+		if i < gi: segl[i] = d1 if i >= gi - DENSE_N else s1
+		else: segl[i] = d2 if i < gi + DENSE_N else s2
+	segb = segl.duplicate()
+	pts.resize(n); prv.resize(n)
+	_resample(r1, l1, 0, gi)
+	_resample(r2, l2, gi, n - 1)
+	pts[0] = a; pts[gi] = g; pts[n - 1] = b
+	_finish_birth(near)
+
+## the rest length of a span of a guided lead: outside, the first guess or a drop to the mat and back; inside, the first guess and IN_SLACK
+func _span_len(route_len: float, p: Vector3, q: Vector3, outside: bool) -> float:
+	var chord := p.distance_to(q)
+	if not outside: return maxf(route_len * IN_SLACK, chord * 1.02)
+	var l := maxf(route_len * LEN_SLACK, chord * slack)
+	if reach and chord > 0.08:
+		var hd := Vector2(q.x - p.x, q.z - p.z).length()
+		l = maxf(l, ((p.y - FLOOR) + hd + (q.y - FLOOR)) * 1.04)
+	return l
+
+## point spacing for a rope of this length: 16 mm from 25 cm up, finer below it (6 mm at 6 cm and under)
+func _seg_for(len_: float) -> float:
+	return clampf(SEG * len_ / 0.25, SEG_SHORT, SEG)
+const SEG_SHORT := 0.006
+const DENSE := 0.004         ## spacing of the points round a guide
+const DENSE_N := 3          ## how many segments of each span are that close
+const LIP_R := 0.013        ## the bend radius the rope may have over the lip (the flow wants 8 mm and no 60 degrees in 10 mm: 10 mm and more)
+const GND_SLACK := 1.25
+
+func _plen(route: PackedVector3Array) -> float:
+	var l := 0.0
+	for i in range(1, route.size()): l += route[i].distance_to(route[i - 1])
+	return l
+
+## the route's points, evenly by arc length, as pts[i0 .. i1]
+func _resample(route: PackedVector3Array, rl: float, i0: int, i1: int) -> void:
+	var cm := PackedFloat32Array(); cm.resize(route.size())
+	for i in range(1, route.size()): cm[i] = cm[i - 1] + route[i].distance_to(route[i - 1])
+	var j := 0
+	var cnt := i1 - i0
+	for i in range(0, cnt + 1):
+		var s := rl * float(i) / float(cnt)
+		while j < route.size() - 2 and cm[j + 1] < s: j += 1
+		var l := cm[j + 1] - cm[j]
+		pts[i0 + i] = route[j].lerp(route[j + 1], clampf((s - cm[j]) / l if l > 1e-9 else 0.0, 0.0, 1.0))
+
+func _finish_birth(near: Array) -> void:
+	_lengths()
+	_stubs()
 	_pin()
 	prv = pts.duplicate()
 	_own(near)
-	born = true; rest = false; capped = false; iters = 0; calm = 0
+	born = true; rest = false; capped = false; iters = 0; calm = 0; hist = []
 	_bounds()
+
+## prefix sums of the rest lengths
+func _lengths() -> void:
+	cum.resize(n); cum[0] = 0.0
+	for i in range(1, n): cum[i] = cum[i - 1] + segl[i - 1]
+	total = cum[n - 1]
+
+## how many segments of each end are the straight stub, and how many points may sit in what the end plugs into
+func _stubs() -> void:
+	var span_a := a.distance_to(pts[gi] if gi >= 0 else b)
+	var span_b := b.distance_to(pts[gi] if gi >= 0 else a)
+	var cap_a := maxi(1, ((gi if gi >= 0 else n - 1)) / 3)
+	var cap_b := maxi(1, ((n - 1 - gi) if gi >= 0 else n - 1) / 3)
+	ka = clampi(int(round(minf(STUB, 0.3 * span_a) / segl[0])), 1, cap_a)
+	kb = clampi(int(round(minf(STUB, 0.3 * span_b) / segl[n - 2])), 1, cap_b)
+	exa = int(ceil(END_ZONE / segl[0])); exb = int(ceil(END_ZONE / segl[n - 2]))
+
+## where the guide is for the position s along the rim edge: on the edge, a wire's radius and the margin above the wall's top
+func guide_at(s: float) -> Vector3:
+	return g_p0 + g_u * s + Vector3.UP * (r + MARGIN + 0.0002)
 
 ## The terminals moved a little (a probe dragged): the rope keeps its shape and follows; its length follows the chord.
 func retarget(a_: Vector3, da_: Vector3, b_: Vector3, db_: Vector3, near: Array) -> void:
-	var chord0 := a.distance_to(b)
+	if arc:   # the arc is made again from the new ends (the old line stays on show until it is)
+		set_ends(a_, da_, b_, db_)
+		ver += 1
+		_own(near)
+		arc_job = true; rest = false; polished = false; capped = false; iters = 0; calm = 0
+		bb = bb.expand(a).expand(b)
+		return
+	var ca0 := a.distance_to(pts[gi]) if gi >= 0 else a.distance_to(b)
+	var cb0 := b.distance_to(pts[gi]) if gi >= 0 else ca0
 	set_ends(a_, da_, b_, db_)
-	var chord := a.distance_to(b)
-	seg = clampf(seg * (chord / maxf(chord0, 1e-4)) if absf(chord - chord0) > 0.0 else seg, 0.5 * seg, 1.8 * seg)
-	k = clampi(int(round(minf(STUB, 0.3 * chord) / seg)), 1, maxi(1, (n - 1) / 3))
-	th_max = clampf(seg / min_r, 0.2, TH_CAP); cos_max = cos(th_max)
+	ver += 1
+	if gi >= 0:
+		var ca := a.distance_to(pts[gi]); var cb := b.distance_to(pts[gi])
+		for i in n - 1:
+			var rt := (ca / maxf(ca0, 1e-4)) if i < gi else (cb / maxf(cb0, 1e-4))
+			segl[i] = clampf(segl[i] * rt, 0.5 * segb[i], 1.8 * segb[i])
+	else:
+		var chord := a.distance_to(b)
+		var ns := clampf(seg * (chord / maxf(ca0, 1e-4)) if absf(chord - ca0) > 0.0 else seg, 0.5 * seg, 1.8 * seg)
+		seg = ns; segl.fill(ns)
+	_lengths()
+	_stubs()
 	_own(near)
 	_pin()
 	bb = bb.expand(a).expand(b)   # where its leads-before are looked up from: the new ends too
-	rest = false; capped = false; iters = 0; calm = 0
+	rest = false; capped = false; iters = 0; calm = 0; hist = []
 
 func _own(near: Array) -> void:
 	own = {}
@@ -152,13 +279,26 @@ func _own(near: Array) -> void:
 		if CableRoute.inside(sl, a, pad) or CableRoute.inside(sl, b, pad): own[sl[0]] = true
 
 func total_length() -> float:
-	return seg * float(n - 1)
+	return total
 
 func _pin() -> void:
-	for i in range(0, k + 1):
-		pts[i] = a + da * (seg * float(i))
-		pts[n - 1 - i] = b + db * (seg * float(i))
-		if born and prv.size() == n: prv[i] = pts[i]; prv[n - 1 - i] = pts[n - 1 - i]
+	for i in range(0, ka + 1):
+		pts[i] = a + da * cum[i]
+		if born and prv.size() == n: prv[i] = pts[i]
+	for i in range(0, kb + 1):
+		var j := n - 1 - i
+		pts[j] = b + db * (total - cum[j])
+		if born and prv.size() == n: prv[j] = pts[j]
+
+## a point that the constraints may move: not a stub point and not the guide
+func _mv(i: int) -> bool:
+	return i > ka and i < n - 1 - kb and i != gi
+
+## the guide is held on the rim's edge: slides along it between g_lo and g_hi
+func _guide_clamp() -> void:
+	if gi < 0: return
+	var s := clampf((pts[gi] - g_p0).dot(g_u), g_lo, g_hi)
+	pts[gi] = guide_at(s)
 
 func _bounds() -> void:
 	var m := AABB(pts[0], Vector3.ZERO)
@@ -168,12 +308,29 @@ func _bounds() -> void:
 ## One batch of work, run on a worker thread: the iterations, the drawn line and the tube's arrays. Reads only its own state and the
 ## snapshot in in_grid / in_segs (taken before the batch started), so the result does not depend on how the threads are scheduled.
 func work(count: int) -> void:
-	if birth_job:
-		birth_job = false
-		var rt := CableRoute.route(a, da0, b, db0, in_solids, r, slack, in_prior, lateral, in_grid, body)
-		var near := CableRoute.cands_of(in_grid, a, r + 0.004)
-		near.append_array(CableRoute.cands_of(in_grid, b, r + 0.004))
-		birth(rt, near)
+	if birth_job or arc_job:
+		var was_arc := arc_job
+		birth_job = false; arc_job = false
+		if body != Vector3.INF and a.distance_to(b) < CableRoute.SHORT_LEAD and _try_arc():
+			rest = true; polished = true
+			arrays = tube_arrays(line, r, sides)
+			return
+		if was_arc: arc = false   # no arc is clear: the rope is born from the first guess like any other
+		if g_wall >= 0:
+			var g := guide_at(g_s0)
+			var to_out := (g_n * 0.8 + Vector3.UP * 0.6).normalized()   # the first guess meets the guide from outside and above
+			var to_in := (-g_n * 0.5 + Vector3.UP * 0.85).normalized()   # and meets it from inside and above, to turn down over the lip
+			var gr1 := in_grid_out if a_out else in_grid_in; var gr2 := in_grid_in if a_out else in_grid_out
+			var r1 := CableRoute.route(a, da0, g, to_out if a_out else to_in, [], r, slack if a_out else 1.0, in_prior, lateral if a_out else 0.0, gr1, body if a_out else Vector3.INF)
+			var r2 := CableRoute.route(g, to_in if a_out else to_out, b, db0, [], r, 1.0 if a_out else slack, in_prior, 0.0 if a_out else lateral, gr2, Vector3.INF if a_out else body)
+			var near := CableRoute.cands_of(gr1, a, r + 0.004)
+			near.append_array(CableRoute.cands_of(gr2, b, r + 0.004))
+			birth_guided(r1, r2, near)
+		else:
+			var rt := CableRoute.route(a, da0, b, db0, in_solids, r, slack, in_prior, lateral, in_grid, body)
+			var near := CableRoute.cands_of(in_grid, a, r + 0.004)
+			near.append_array(CableRoute.cands_of(in_grid, b, r + 0.004))
+			birth(rt, near)
 		polished = false
 		line = drawn()
 	elif not rest:
@@ -185,6 +342,29 @@ func work(count: int) -> void:
 		polished = true
 	arrays = tube_arrays(line, r, sides)
 
+## A short lead is the router's circular arc (CableRoute.short_lead); the rope's points are only its bookkeeping (6 to 40 of them).
+func _try_arc() -> bool:
+	var al := CableRoute.short_lead(a, b, body, in_grid, r)
+	if al.size() < 3: return false
+	var pl := _plen(al)
+	n = clampi(int(round(pl / SEG)) + 1, N_MIN, N_MAX)
+	seg = pl / float(n - 1)
+	gi = -1; g_wall = -1
+	segl.resize(n - 1); segl.fill(seg); segb = segl.duplicate()
+	pts.resize(n); prv.resize(n)
+	_resample(al, pl, 0, n - 1)
+	prv = pts.duplicate()
+	_lengths(); ka = 1; kb = 1
+	line = al
+	arc = true; born = true; iters = 0; calm = 0; hist = []; motion = 0.0; capped = false
+	_bounds()
+	return true
+
+## the colliders of point i: the rope's own side of the rim
+func _grid_of(i: int) -> Dictionary:
+	if gi < 0: return in_grid
+	return in_grid_out if (i < gi) == a_out else in_grid_in
+
 ## `near`: the solids that may meet the rope; `segs`: [p, q, radius] of the leads laid before it, near it. Returns nothing; see `motion`.
 func step(count: int, grid: Dictionary, segs: Array, sig := 0) -> void:
 	var p0 := pts.duplicate()
@@ -195,12 +375,12 @@ func step(count: int, grid: Dictionary, segs: Array, sig := 0) -> void:
 		cl.resize(n); sg.resize(n); cl_at.resize(n); touch.resize(n)
 		for i in n: cl[i] = null
 		sg_sig = sig
-	for i in range(k, n - k):
+	for i in range(ka, n - kb):
 		var p := pts[i]
 		if cl[i] == null or p.distance_squared_to(cl_at[i]) >= 0.000064:
 			cl_at[i] = p
-			var cands := CableRoute.cands(grid, AABB(p, Vector3.ZERO).grow(rr))
-			if i <= exz or i >= n - 1 - exz:   # near an end: the solid it plugs into is not an obstacle
+			var cands := CableRoute.cands(_grid_of(i), AABB(p, Vector3.ZERO).grow(rr))
+			if i <= exa or i >= n - 1 - exb:   # near an end: the solid it plugs into is not an obstacle
 				var kept: Array = []
 				for sl in cands: if not own.has(sl[0]): kept.append(sl)
 				cands = kept
@@ -219,26 +399,54 @@ func step(count: int, grid: Dictionary, segs: Array, sig := 0) -> void:
 	if motion < REST_MOVE: calm += 1
 	else: calm = 0; moves += 1
 	if calm >= 2: rest = true
-	elif iters >= MAX_ITERS: rest = true; capped = true
+	else:
+		# a rope that only trembles (two constraints that trade a fraction of a millimetre) is at rest too: the last HIST calls
+		# stay within TREMOR of each other, so it is put at their mean and frozen
+		hist.append(pts.duplicate())
+		if hist.size() > HIST: hist.pop_front()
+		if hist.size() == HIST and _trembles(): rest = true
+		elif iters >= MAX_ITERS: rest = true; capped = true
+	if rest and calm < 2 and not capped: _snap_to_mean()
 	_bounds()
+
+const HIST := 6
+const TREMOR := 0.0003
+func _trembles() -> bool:
+	for i in n:
+		var lo_: Vector3 = hist[0][i]; var hi_: Vector3 = hist[0][i]
+		for h in hist:
+			var q: Vector3 = h[i]
+			lo_ = Vector3(minf(lo_.x, q.x), minf(lo_.y, q.y), minf(lo_.z, q.z))
+			hi_ = Vector3(maxf(hi_.x, q.x), maxf(hi_.y, q.y), maxf(hi_.z, q.z))
+		if (hi_ - lo_).length() >= TREMOR: return false
+	return true
+
+func _snap_to_mean() -> void:
+	for i in n:
+		if i <= ka or i >= n - 1 - kb or i == gi: continue
+		var m := Vector3.ZERO
+		for h in hist: m += (h[i] as Vector3)
+		pts[i] = m / float(hist.size()); prv[i] = pts[i]
 
 var it_in_tick := 0
 
 func _iter() -> void:
-	var lo := k + 1; var hi := n - 2 - k
+	var lo := ka + 1; var hi := n - 2 - kb
 	pre = pts.duplicate()
 	var g := Vector3(0, -(GRAV_HI if iters + it_in_tick < 24 else GRAV), 0)   # strong at first (a lead falls quickly), light later (little stretch left)
 	for i in range(lo, hi + 1):   # Verlet: the last step, damped, and gravity
+		if i == gi: continue
 		var p := pts[i]
 		pts[i] = p + (p - prv[i]) * DAMP + g
 		prv[i] = p
 	_pin()
+	_guide_clamp()
 	# the order: the solids, the other leads, then the rope's own length and bend (the last word: the rope keeps its shape; the air kept
 	# from a solid, MARGIN, is what absorbs what the last constraints move back into it)
 	_collide(lo, hi)
 	_apart()
 	for i in range(lo, hi + 1):   # static friction: a point that touched the mat or a solid stays where it was unless something pulls it harder
-		if not touch[i]: continue
+		if not touch[i] or i == gi: continue
 		var d := Vector3(pts[i].x - pre[i].x, 0, pts[i].z - pre[i].z)
 		if d.length() < STICK: pts[i] = Vector3(pre[i].x, pts[i].y, pre[i].z); prv[i] = pts[i]
 	for pass_i in 3:
@@ -246,15 +454,22 @@ func _iter() -> void:
 			for i in range(0, n - 1): _dist(i)
 		else:
 			for i in range(n - 2, -1, -1): _dist(i)
+		_guide_clamp()
 		_bend(lo, hi)
 	for i in range(0, n - 1): _dist(i)
+	_guide_clamp()
 	_bend(lo, hi)
-	var cap := MAX_STEP * clampf(1.0 - float(iters + it_in_tick - ANNEAL_FROM) / float(ANNEAL_LEN), 0.1, 1.0)   # the allowed step shrinks over time: two constraints that alternate end in a rest, not a cycle
+	if gi >= 0:   # the lip: the bend limit has the last word there (the length constraint pulls the guide's neighbours in; they are pushed out again)
+		for _k in 4:
+			_bend(maxi(ka, gi - DENSE_N - 1), mini(n - 1 - kb, gi + DENSE_N + 1))
+	var cap := MAX_STEP * clampf(1.0 - float(iters + it_in_tick - ANNEAL_FROM) / float(ANNEAL_LEN), ANNEAL_FLOOR, 1.0)   # the allowed step shrinks over time: two constraints that alternate end in a rest, not a cycle
 	for i in range(lo, hi + 1):   # a point moves at most MAX_STEP in one iteration: it cannot jump through a thin plate or wall between two collision passes
+		if i == gi: continue
 		var dd := pts[i] - pre[i]
 		var dl := dd.length()
 		if dl > cap: pts[i] = pre[i] + dd * (cap / dl)
 	_clamp_free(lo, hi)
+	_guide_clamp()
 
 ## where a free point of this rope may be, from above: the mat, and what lies between it and a terminal that stands off it (the scope's
 ## jack at the bench's back edge): the lead runs from there to the mat
@@ -269,9 +484,10 @@ func _clamp_free(lo: int, hi: int) -> void:
 	var mb := mat_box()
 	var bx0 := mb.position.x; var bx1 := mb.end.x; var bz0 := mb.position.z; var bz1 := mb.end.z
 	for i in range(lo, hi + 1):
+		if i == gi: continue
 		var q := pts[i]
 		if q.y < fl: q.y = fl
-		if i > exz and i < n - 1 - exz:
+		if i > exa and i < n - 1 - exb:
 			q.x = clampf(q.x, bx0, bx1); q.z = clampf(q.z, bz0, bz1)
 		pts[i] = q
 
@@ -280,26 +496,31 @@ func _dist(i: int) -> void:
 	var d := pts[j] - pts[i]
 	var l := d.length()
 	if l < 1e-9: return
-	var wi := 0.0 if i <= k else 1.0
-	var wj := 0.0 if j >= n - 1 - k else 1.0
+	var wi := 0.0 if i <= ka else 1.0
+	var wj := 0.0 if j >= n - 1 - kb else 1.0
 	var w := wi + wj
 	if w == 0.0: return
-	var c := d * ((l - seg) / l / w)
+	var c := d * ((l - segl[i]) / l / w)
 	pts[i] += c * wi
 	pts[j] -= c * wj
 
-## the bending limit: the two neighbours of a point stay at least 2 seg cos(th_max / 2) apart (a bend radius of min_r or more),
+## the bending limit: the two neighbours of a point stay at least (the two segments) cos(th_max / 2) apart (a bend radius of min_r or more),
 ## and a little smoothing
 func _bend(lo: int, hi: int) -> void:
-	var dmin := 2.0 * seg * cos(th_max * 0.5)
-	for i in range(k, n - k):   # the end of a stub is a corner too: its free neighbour is what moves
+	var i0 := ka if lo == ka + 1 else lo   # (the whole rope is asked for with lo = ka + 1, hi = n - 2 - kb)
+	var i1 := n - kb if hi == n - 2 - kb else hi + 1
+	for i in range(i0, i1):   # the end of a stub is a corner too: its free neighbour is what moves
+		var sl := segl[i - 1] + segl[i]
+		var mr := minf(min_r, LIP_R) if (gi >= 0 and absi(i - gi) <= DENSE_N) else min_r
+		var th := clampf(0.5 * sl / mr, 0.2, TH_CAP)
+		var dmin := sl * cos(th * 0.5)
 		var pa := pts[i - 1]; var pc := pts[i + 1]
 		var d := pc - pa
 		var l := d.length()
 		if l < dmin and l > 1e-9:
 			var push := d * ((dmin - l) / l)
-			var fa := i - 1 > k
-			var fc := i + 1 < n - 1 - k
+			var fa := _mv(i - 1)
+			var fc := _mv(i + 1)
 			if fa and fc: pts[i - 1] = pa - push * 0.5; pts[i + 1] = pc + push * 0.5
 			elif fa: pts[i - 1] = pa - push
 			elif fc: pts[i + 1] = pc + push
@@ -315,9 +536,10 @@ func _collide_pts(lo: int, hi: int, first: bool) -> void:
 	var fl := FLOOR + r + 0.0003
 	var mbx := mat_box()
 	for i in range(lo, hi + 1):
+		if i == gi: continue   # the guide is held on the rim; it does not collide
 		var p := pts[i]
 		var q := p
-		var free_end := i > exz and i < n - 1 - exz   # beyond the end zones: the mat edge counts
+		var free_end := i > exa and i < n - 1 - exb   # beyond the end zones: the mat edge counts
 		if q.y < fl: q.y = fl
 		if free_end:
 			q.x = clampf(q.x, mbx.position.x, mbx.end.x); q.z = clampf(q.z, mbx.position.z, mbx.end.z)
@@ -344,8 +566,8 @@ func _collide_spans(lo: int, hi: int) -> void:
 			for sl in l: q2 = _push(sl, q2, rr, mr)
 			if q2 == m: continue
 			var d := q2 - m
-			var w0 := (1.0 - t) if i >= lo else 0.0
-			var w1 := t if i + 1 <= hi else 0.0
+			var w0 := (1.0 - t) if _mv(i) else 0.0
+			var w1 := t if _mv(i + 1) else 0.0
 			var ws := w0 * w0 + w1 * w1
 			if ws < 1e-6: continue
 			if w0 > 0.0: pts[i] += d * (w0 / ws)
@@ -411,7 +633,7 @@ func _cr(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector
 	return 0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3)
 
 func _apart() -> void:
-	for i in range(k, n - 1 - k):
+	for i in range(ka, n - 1 - kb):
 		var q: Array = sg[i]
 		if not (sg[i + 1] as Array).is_empty(): q = q + sg[i + 1]
 		if q.is_empty(): continue
@@ -437,7 +659,7 @@ func _apart() -> void:
 				var idx := [ia, i, i + 1, ib]
 				var ws := 0.0
 				for m in 4:
-					if idx[m] <= k or idx[m] >= n - 1 - k or (m == 0 and ia == i) or (m == 3 and ib == i + 1): w[m] = 0.0
+					if not _mv(idx[m]) or (m == 0 and ia == i) or (m == 3 and ib == i + 1): w[m] = 0.0
 					ws += w[m] * w[m]
 				if ws < 1e-6: continue
 				for m in 4:
@@ -455,11 +677,16 @@ const POLISH_R := 0.012
 const POLISH_ROUNDS := 12
 func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 	var m := l_in.size()
-	if m < 8 or grid.is_empty(): return l_in
+	if m < 8 or (grid.is_empty() and gi < 0): return l_in
 	var l := l_in.duplicate()
 	var bbx := AABB(l[0], Vector3.ZERO)
 	for q in l: bbx = bbx.expand(q)
-	var near := CableRoute.cands(grid, bbx.grow(r + MARGIN + 0.004))
+	var near: Array
+	var near_o: Array = []; var near_i: Array = []   # a guided lead: each side of the guide has its own colliders
+	if gi >= 0:
+		near_o = CableRoute.cands(in_grid_out, bbx.grow(r + MARGIN + 0.004)); near_i = CableRoute.cands(in_grid_in, bbx.grow(r + MARGIN + 0.004))
+		near = near_o + near_i
+	else: near = CableRoute.cands(grid, bbx.grow(r + MARGIN + 0.004))
 	var arc := PackedFloat32Array(); arc.resize(m)
 	for i in range(1, m): arc[i] = arc[i - 1] + l[i].distance_to(l[i - 1])
 	var total := arc[m - 1]
@@ -483,7 +710,8 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 		var c: Array = []
 		if i >= lo and i <= hi:
 			var pb := AABB(l[i], Vector3.ZERO).grow(rr + 0.012)
-			for sl in near:
+			var src: Array = near if gi < 0 else (near_o if (i < g_line) == a_out else near_i)
+			for sl in (src if i != g_line else []):
 				if not (sl[0] as AABB).intersects(pb): continue
 				if plug.has(sl[0]) and (arc[i] < 0.016 or total - arc[i] < 0.016): continue
 				c.append(sl)
@@ -499,7 +727,7 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 			if not worse:
 				for sl in cs[i]:
 					if _push(sl, q, rr - 0.0004, ref[i]) != q: worse = true; break
-			if not worse and i > lo and i < hi:
+			if not worse and i > lo and i < hi and not _at_lip(i):
 				var a := l[i - 1]; var c2 := l[i + 1]
 				var cr := (q - a).cross(c2 - q).length()
 				if cr > 1e-12 and (a.distance_to(q) * q.distance_to(c2) * c2.distance_to(a)) / (2.0 * cr) < pr: worse = true
@@ -510,8 +738,9 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 			var near_bad := false
 			for j in range(maxi(lo, i - 2), mini(hi, i + 2) + 1): if bad[j] != 0: near_bad = true; break
 			if not near_bad: continue
+			if i == g_line: continue   # the guide stays on the rim
 			var q := l[i]
-			if i > lo and i < hi:   # round off a tight bend: towards the middle of the neighbours
+			if i > lo and i < hi and not _at_lip(i):   # round off a tight bend: towards the middle of the neighbours
 				var a := l[i - 1]; var c2 := l[i + 1]
 				var cr := (q - a).cross(c2 - q).length()
 				if cr > 1e-12 and (a.distance_to(q) * q.distance_to(c2) * c2.distance_to(a)) / (2.0 * cr) < pr: q = q.lerp((a + c2) * 0.5, 0.5)
@@ -529,6 +758,11 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 ## a lead that lies on the mat is drawn fair: each run on the mat is smoothed in the plane (ends of the run kept), so the slack is one
 ## arc and not a wobble round whatever the rope settled against; a run where a sample would go into a solid or within a gap of
 ## another lead stays as it was.
+## the drawn samples round the guide are left as the solver made them (rounding one side of a fixed guide made a corner of it)
+func _at_lip(i: int) -> bool:
+	return g_line >= 0 and absi(i - g_line) <= LIP_SAMPLES
+const LIP_SAMPLES := 8
+
 func _fair_mat_runs(l: PackedVector3Array, lo: int, hi: int, fl: float, cs: Array, rr: float) -> void:
 	var m := l.size()
 	var i := lo
@@ -560,8 +794,10 @@ func _fair_mat_runs(l: PackedVector3Array, lo: int, hi: int, fl: float, cs: Arra
 ## the rope as the line that is drawn: a Catmull-Rom curve through its points, a point about every 4 mm
 func drawn() -> PackedVector3Array:
 	var out := PackedVector3Array()
-	var sub := maxi(2, int(ceil(seg / 0.004)))   # a point about every 4 mm, so a bend is drawn as the curve it is
+	g_line = -1
 	for i in range(0, n - 1):
+		if i == gi: g_line = out.size()
+		var sub := maxi(2, int(ceil(segl[i] / 0.004)))   # a point about every 4 mm, so a bend is drawn as the curve it is
 		var p0 := pts[maxi(i - 1, 0)]; var p1 := pts[i]; var p2 := pts[i + 1]; var p3 := pts[mini(i + 2, n - 1)]
 		for s in sub:
 			var t := float(s) / float(sub)

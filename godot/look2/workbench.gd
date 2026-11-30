@@ -727,7 +727,7 @@ func _fam_name(it: Dictionary) -> String:
 
 func sync_board() -> void:
 	if board == null: return
-	_rope_join()
+	_rope_collect()
 	var sp := ""
 	var shown: Array = backend._all_parts if not backend._all_parts.is_empty() else backend.parts   # the 3D bench shows the PP3 too (the classic stall drew it in its supply view)
 	for p in shown: sp += "%s:%s:%d:%d:%d|" % [p.uid, p.partId, p.x, p.y, p.rot]
@@ -790,10 +790,10 @@ func sync_board() -> void:
 		_settle_left -= 1
 		if _settle_left == 0: _settle_gen += 1; _solids_at = -1; settled = true
 	_lead_route_sig = ssig + "|" + str(_settle_gen)
-	var tw := Time.get_ticks_usec()
+	var tw := Time.get_ticks_usec(); var ca0 := _collect_acc
 	if bench_moved or settled: _cables()   # in the order of _route_rank
 	_meter_leads(); _probes()
-	wire_us += Time.get_ticks_usec() - tw
+	wire_us += Time.get_ticks_usec() - tw - (_collect_acc - ca0)
 	_refresh_targets()   # 0.5: the target rings follow the board
 
 var _lead_route_sig := ""   ## what the leads' own signatures read: the bench and the settle count, never a probe's pad
@@ -872,9 +872,13 @@ func _probe_draw(ch: int) -> void:
 	# 0.7: the probe leans towards the player unless a post stands under that lean (5-3: its body lay over the GND post and clip);
 	# then it leans to the first side that is clear
 	var yaw := 0.0
+	if _rim.is_empty() and case_node != null and mode == "job": solids()   # the case's rim (the probe's tail stays inside it)
 	for cand in [0.0, -0.7, 0.7, -1.4, 1.4, PI]:
 		var tail := top + Vector3(0.012, 0, 0.045).rotated(Vector3.UP, cand)
 		var clear := true
+		if not _rim.is_empty():   # 0.7 (W1): the probe's tail, where its cable starts, is over the board and not over the rim
+			var inn: AABB = _rim.inner
+			if tail.x < inn.position.x + 0.008 or tail.x > inn.end.x - 0.008 or tail.z < inn.position.z + 0.008 or tail.z > inn.end.z - 0.008: clear = false
 		for c in board.connectors:
 			var pp := board.pad_world(int(c.pad[0]), int(c.pad[1]))
 			if pp.distance_to(top) < 0.002: continue
@@ -889,9 +893,10 @@ func _probe_draw(ch: int) -> void:
 	var from_dir: Vector3 = rot.call(Vector3(0.012, 0.005, 0.045).normalized())   # the probe body's axis: the cable leaves its tail
 	var to: Vector3 = _call(scope, "bnc_world", [ch]) if scope and scope.has_method("bnc_world") else Vector3(-0.2, 0.03, -0.17)
 	var to_dir: Vector3 = _call(scope, "front_dir") if scope and scope.has_method("front_dir") else Vector3.BACK
-	if cable: cable.queue_free()
-	cable = MeshKit.add(self, _lead_tube(_route("probe%d" % ch, from, from_dir, to, to_dir, 0.0013, 1.08), 0.0013), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.55))
-	cable.set_meta(CableRoute.META_CABLE, true)
+	var cab_line := _route("probe%d" % ch, from, from_dir, to, to_dir, 0.0013, 1.08)
+	if cable == null or not is_instance_valid(cable) or cable.is_queued_for_deletion():   # a moved probe keeps its cable's mesh: the rope redraws it (0.7, W6)
+		cable = MeshKit.add(self, _lead_tube(cab_line, 0.0013), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.55))
+		cable.set_meta(CableRoute.META_CABLE, true)
 	_rope_bind("probe%d" % ch, cable, 0.0013)
 	# the thin ground lead is routed after the cable, so it drapes over it rather than the cable starting inside it
 	var gm_old: MeshInstance3D = node.get_meta("gnd") if node.has_meta("gnd") and is_instance_valid(node.get_meta("gnd")) else null   # the lead's mesh and its clip are kept: a moved probe only moves them
@@ -914,7 +919,7 @@ func _probe_draw(ch: int) -> void:
 				gm.set_meta(CableRoute.META_CABLE, true)
 				var gc0 := MeshKit.add(gm, MeshKit.rounded_box(Vector3(0.007, 0.002, 0.0025), 0.0006), MeshKit.m("black_plastic"), gp)
 				gc0.set_meta(CableRoute.META_NONE, true)
-			else: gm.mesh = _lead_tube(gl, 0.0007, 6); gm.visible = true
+			else: gm.visible = true   # kept: the rope redraws it
 			var gc := gm.get_child(0) as Node3D
 			gc.position = gp; gc.rotation.y = atan2(-tow.z, tow.x)
 			_rope_bind("gnd%d" % ch, gm, 0.0007, 6)
@@ -939,13 +944,15 @@ func _meter_leads() -> void:
 		var top := board.pad_world(int(pad[0]), int(pad[1]))
 		var col := Color(0.62, 0.07, 0.05) if which == "red" else Color(0.04, 0.04, 0.045)
 		var m := MeshKit.mat(col, 0.45, 0.0, {"clearcoat": 0.3})
-		var pen := MeshKit.add(n, MeshKit.tube(PackedVector3Array([top + Vector3(0, 0.002, 0), top + Vector3(0.004, 0.012, 0.03)]), 0.0017, 12), m)
+		var lean := Vector3(0.004, 0.012, 0.03)   # the pen leans towards the player; a pad close to the front wall leans it the other way (its tail is over the board, not the rim)
+		if not _rim.is_empty() and top.z + 0.03 > (_rim.inner as AABB).end.z - 0.008: lean.z = -0.03
+		var pen := MeshKit.add(n, MeshKit.tube(PackedVector3Array([top + Vector3(0, 0.002, 0), top + lean]), 0.0017, 12), m)
 		pen.set_meta(CableRoute.META_NONE, true)   # the probe pen itself: a tool held on the pad, not a wire
 		var k := 0 if which == "red" else 1
 		var jack: Vector3 = _call(dmm, "jack_world", [k]) if dmm.has_method("jack_world") else dmm.global_position + dmm.global_transform.basis * Vector3(-0.02 if which == "red" else 0.02, 0.02, 0.06)
 		var jd: Vector3 = _call(dmm, "jack_dir") if dmm.has_method("jack_dir") else dmm.global_transform.basis.z
-		var tail := top + Vector3(0.004, 0.012, 0.03)
-		var mlead := MeshKit.add(n, _lead_tube(_route(which, tail, Vector3(0.004, 0.010, 0.028), jack, jd, 0.0011, 1.1, 0.004 if which == "red" else -0.004), 0.0011), m)
+		var tail := top + lean
+		var mlead := MeshKit.add(n, _lead_tube(_route(which, tail, Vector3(0.004, 0.010, 0.028 * signf(lean.z)), jack, jd, 0.0011, 1.1, 0.004 if which == "red" else -0.004), 0.0011), m)
 		_rope_bind(which, mlead, 0.0011)
 	for k in ["red", "black"]: if _ropes.has(k) and not (_ropes[k] as Rope).seen: _rope_drop(k)
 
@@ -983,6 +990,7 @@ func solids(skip: Array = [], _except_key := "") -> Array:
 					if is_instance_valid(wires3d[k]):
 						for bb in (wires3d[k] as Wire3D).seg_boxes(): _static.append(CableRoute.world_box(board.global_transform * bb, "wire " + str(k)))
 			_grid = CableRoute.grid_of(_static)
+			_rim_colliders()
 			_mark_dirty()
 			_static_ok = true
 		var dyn: Array = []
@@ -997,8 +1005,21 @@ func solids(skip: Array = [], _except_key := "") -> Array:
 			for sl in dyn: _dirty.append([_gen, sl[0]])
 		_dyn = dyn
 		_grid["x"] = dyn
+		if not _grid_out.is_empty(): _grid_out["x"] = dyn; _grid_in["x"] = dyn   # a probe's body is a solid on both sides of the rim
 		_solids = _static + dyn
 	return _solids if skip.is_empty() else CableRoute.collect(self, [cables_root] + skip)
+
+## 0.7 (W1): the case's rim and the two sets of colliders of a guided lead (RimGuide); {} when the bench has no case with a rim
+var _rim := {}
+var _grid_out := {}
+var _grid_in := {}
+func _rim_colliders() -> void:
+	_rim = {}; _grid_out = {}; _grid_in = {}
+	if case_node == null or not is_instance_valid(case_node) or mode != "job": return
+	_rim = case_node.rim_info()
+	if _rim.is_empty(): return
+	var sp := RimGuide.split(_rim, _static)
+	_grid_out = CableRoute.grid_of(sp[0]); _grid_in = CableRoute.grid_of(sp[1])
 
 var _static: Array = []   ## the still solids (everything but the probe bodies), indexed in _grid
 var _static_ok := false
@@ -1046,8 +1067,6 @@ var _ropes := {}            ## lead key -> Rope
 var _rope_order: Array = [] ## the keys in the fixed lay order (_route_rank)
 var _rope_binds := {}       ## lead key -> [MeshInstance3D or null, radius, sides, Callable or null]
 var wire_us := 0            ## wire work (routing, ropes, lead meshes) in the frame being processed
-var wire_wait_us := 0       ## time the main thread waited for the rope workers (a frame of rendering normally hides it; a headless test has none)
-var wire_wait_max_us := 0
 var wire_max_us := 0        ## the most any frame spent on wire work since the flow reset it
 var rope_rest_frames := -1  ## frames from the last bench lay-out until every rope was at rest (-1: not yet)
 var _rope_since := -1
@@ -1056,6 +1075,16 @@ const ROPE_ITERS := 6       ## rope iterations per call
 const ROPE_WORK := 900      ## point-iterations per frame, all ropes
 func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float, lateral := 0.0, body := Vector3.INF) -> PackedVector3Array:
 	var t0 := Time.get_ticks_usec()
+	if _rope_gid >= 0:
+		# a batch is running on the worker threads: nothing here touches the ropes meanwhile (and nothing waits for them); the call is
+		# replayed, with the latest ends, when the batch is published. Until then the lead keeps the line it was last drawn with.
+		_route_pending[key] = [a, da, b, db, r, slack, lateral, body]
+		var rp0: Rope = _ropes.get(key, null)
+		if rp0 != null: rp0.seen = true
+		route_usec += Time.get_ticks_usec() - t0
+		return _last_line.get(key, PackedVector3Array([a, b]))
+	if _static_ok == false or _solids_at < 0:   # the rim colliders come with the bench's solids (collecting them is counted apart from the wire work)
+		var tcs := Time.get_ticks_usec(); solids(); _collect_acc += Time.get_ticks_usec() - tcs
 	var rank := _route_rank(key)
 	var hp := hash([key, snappedf(r, 1e-5), snappedf(slack, 1e-4), snappedf(lateral, 1e-5)])   # the leads laid before it are the rope's business (it keeps off them)
 	var he := hash([a.snapped(Vector3.ONE * 1e-5), da.snapped(Vector3.ONE * 1e-4), b.snapped(Vector3.ONE * 1e-5), db.snapped(Vector3.ONE * 1e-4)])
@@ -1063,9 +1092,13 @@ func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: fl
 	if rp != null and (rp.hp != hp or not _rope_fresh(rp)): rp = null
 	if rp != null and rp.he != he:
 		# the ends moved (a probe dragged): the rope follows if it was a small move, else it is laid again
-		if rp.born and a.distance_to(rp.a) < 0.06 and b.distance_to(rp.b) < 0.06 and absf(a.distance_to(b) - rp.a.distance_to(rp.b)) < 0.06:
-			rp.retarget(a, da, b, db, _rope_near(a, b, r)); rp.he = he; _rope_wake_after(rp)
-		elif not rp.born: rp.set_ends(a, da, b, db); rp.he = he
+		var gd := _guide_ends(a, b)
+		var ch: Dictionary = RimGuide.choose(_rim, gd[0], gd[1], rp.g_wall) if not gd.is_empty() else {}
+		var same_guide := (rp.g_wall >= 0) == (not gd.is_empty()) and (gd.is_empty() or (int(ch.wall) == rp.g_wall and bool(gd[2]) == rp.a_out))
+		if rp.born and same_guide and a.distance_to(rp.a) < 0.06 and b.distance_to(rp.b) < 0.06 and absf(a.distance_to(b) - rp.a.distance_to(rp.b)) < 0.06:
+			rp.retarget(a, da, b, db, _rope_near(a, b, r, rp)); rp.he = he; _rope_wake_after(rp)
+			if not gd.is_empty(): _guides[key]["s"] = float(ch.s); _guides_pack()
+		elif not rp.born and same_guide: rp.set_ends(a, da, b, db); rp.he = he; rp.ver += 1; if not gd.is_empty(): _guides[key]["s"] = float(ch.s); _guides_pack()
 		else: rp = null
 	if rp == null:
 		rp = Rope.new(key, r, slack, lateral, body)
@@ -1080,12 +1113,45 @@ func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: fl
 			_: rp.stiff = 0.04; rp.min_r = 0.016; rp.reach = true
 		_ropes[key] = rp; _rope_order.clear()
 		_route_ver[key] = int(_route_ver.get(key, 0)) + 1
-		_routed.erase(key)
+		_routed.erase(key); _guides.erase(key); _last_line.erase(key)
+		var gd2 := _guide_ends(a, b)
+		if not gd2.is_empty():
+			var ch2: Dictionary = RimGuide.choose(_rim, gd2[0], gd2[1])
+			var wl: Dictionary = RimGuide.walls(_rim)[int(ch2.wall)]
+			rp.g_wall = int(ch2.wall); rp.g_p0 = wl.a; rp.g_u = wl.u; rp.g_n = wl.n; rp.g_top = float(_rim.top); rp.g_s0 = float(ch2.s); rp.a_out = bool(gd2[2])
+			rp.g_lo = float(ch2.s); rp.g_hi = float(ch2.s)
+			_guides[key] = {"key": key, "wall": rp.g_wall, "s": float(ch2.s), "r": r}
+			_guides_pack()
 		_rope_since = Engine.get_process_frames(); rope_rest_frames = -1
 	rp.seen = true
 	route_usec += Time.get_ticks_usec() - t0
 	_last_ctrl = rp.n
 	return rp.line if rp.born else PackedVector3Array([a, b])
+
+var _collect_acc := 0       ## microseconds spent collecting the bench's solids inside _route (taken off the frame's wire work)
+var _route_pending := {}   ## lead key -> the arguments of a _route call made while a batch was running
+var _last_line := {}       ## lead key -> the line it was last published with
+var _guides := {}          ## lead key -> {key, wall, s (the ideal place on the wall's edge), r}
+
+## [the end outside the case, the end inside it, the first end is the outside one] for a lead that crosses the rim, else []
+func _guide_ends(a: Vector3, b: Vector3) -> Array:
+	if _rim.is_empty(): return []
+	var ao := RimGuide.over(_rim, a); var bo := RimGuide.over(_rim, b)
+	if ao == bo: return []
+	return [b, a, false] if ao else [a, b, true]
+
+## the guides of the leads on a wall are spread along it (RimGuide.pack); a rope that is already laid and whose window moved is set going again
+func _guides_pack() -> void:
+	var gs: Array = []
+	for k in _guides: if _ropes.has(k): gs.append(_guides[k])
+	var res := RimGuide.pack(_rim, gs)
+	for k in res:
+		var rp: Rope = _ropes[k]
+		var w: Array = res[k]
+		var moved := absf(rp.g_lo - float(w[0])) > 0.0005 or absf(rp.g_hi - float(w[1])) > 0.0005
+		rp.g_lo = float(w[0]); rp.g_hi = float(w[1])
+		if not rp.born: rp.g_s0 = float(w[2])
+		elif moved: rp.rest = false; rp.capped = false; rp.iters = 0; rp.calm = 0; rp.hist = []; rp.ver += 1
 
 ## a rope laid before a solid near it changed is laid again (a probe's own cable and ground lead follow their probe instead)
 func _rope_fresh(rp: Rope) -> bool:
@@ -1099,21 +1165,26 @@ func _rope_fresh(rp: Rope) -> bool:
 			if (ch[0] as AABB).intersects(dbx): return false
 	return true
 
-func _rope_near(a: Vector3, b: Vector3, r: float) -> Array:
-	var near := CableRoute.cands_of(_grid, a, r + 0.004)
-	near.append_array(CableRoute.cands_of(_grid, b, r + 0.004))
+func _rope_near(a: Vector3, b: Vector3, r: float, rp: Rope = null) -> Array:
+	var ga := _grid; var gb := _grid
+	if rp != null and rp.g_wall >= 0: ga = _grid_out if rp.a_out else _grid_in; gb = _grid_in if rp.a_out else _grid_out
+	var near := CableRoute.cands_of(ga, a, r + 0.004)
+	near.append_array(CableRoute.cands_of(gb, b, r + 0.004))
 	return near
 
 ## a lead's mesh: redrawn whenever its rope moves. `extra` is called with the line too (the scope's parked cable keeps its own mesh)
 func _rope_bind(key: String, mi: MeshInstance3D, r: float, sides := 8, extra := Callable()) -> void:
-	_rope_binds[key] = [mi, r, sides, extra]
+	var old: Array = _rope_binds.get(key, [])
+	var same: bool = not old.is_empty() and mi != null and old[0] == mi
+	_rope_binds[key] = [mi, r, sides, extra, int(old[4]) if same else -1]   # [4]: the publication of the rope this mesh shows
 	var rp: Rope = _ropes.get(key, null)
 	if mi != null: mi.visible = rp != null and rp.born
-	if rp != null and rp.born: _rope_apply(rp)
+	if rp != null and rp.born and (not same or rp.pubs != int(old[4])): _rope_apply(rp)
 
 func _rope_apply(rp: Rope) -> void:
 	var bd: Array = _rope_binds.get(rp.key, [])
 	if bd.is_empty(): return
+	bd[4] = rp.pubs
 	var mi = bd[0]
 	if mi != null and is_instance_valid(mi):
 		var am := ArrayMesh.new()
@@ -1125,7 +1196,8 @@ func _rope_apply(rp: Rope) -> void:
 	if (bd[3] as Callable).is_valid(): (bd[3] as Callable).call(rp.line, rp.n)
 
 func _rope_drop(key: String) -> void:
-	_ropes.erase(key); _rope_binds.erase(key); _routed.erase(key); _rope_order.clear()
+	_ropes.erase(key); _rope_binds.erase(key); _routed.erase(key); _rope_order.clear(); _route_pending.erase(key); _last_line.erase(key)
+	if _guides.erase(key) and not _rim.is_empty(): _guides_pack()
 
 ## ropes laid after `rp` and near it are set moving again (they are pushed away from what lies before them)
 func _rope_wake_after(rp: Rope) -> void:
@@ -1140,37 +1212,63 @@ func _rope_sorted() -> Array:
 	return _rope_order
 
 func ropes_busy() -> int:
-	_rope_join()
-	var c := 0
+	_rope_collect()
+	var c := 1 if _rope_gid >= 0 or not _route_pending.is_empty() else 0
 	for k in _ropes: if not (_ropes[k] as Rope).born or not (_ropes[k] as Rope).rest or not (_ropes[k] as Rope).polished: c += 1
 	return c
 
 var _rope_gid := -1
 var _rope_jobs: Array = []
 var collect_us := 0         ## the bench's solids collected (once per change of the bench): counted apart from the wire work
-## Wait for the batch the worker threads were given last frame (it has had the whole frame) and publish what it made. Every main-thread
-## access to the ropes comes after this, so the ropes are never read and written at once.
-func _rope_join() -> void:
+
+## 0.7 (B): the frame never waits for the rope threads. A batch is launched when none is running, solved on worker threads from a
+## snapshot of its inputs, and published (meshes, lines) by the first frame that finds it complete. A frame that finds it still running
+## does nothing with the ropes and shows the line of the last completed solve (nothing touches a rope while it is in the air: `_route`
+## queues its calls, the tick launches nothing). `rope_sync` (the flows' audits) solves the same batch on the main thread in the same
+## frame, which gives the same result every run.
+var rope_sync := false
+var rope_blocking_waits := 0   ## how often something waited for a batch that was not complete: only teardown and tests do, so 0 in play
+
+## Publish the batch the workers have finished; do nothing if it is still running.
+func _rope_collect() -> void:
 	if _rope_gid < 0: return
-	var tw0 := Time.get_ticks_usec()
+	if not WorkerThreadPool.is_group_task_completed(_rope_gid): return
+	WorkerThreadPool.wait_for_group_task_completion(_rope_gid)   # complete: this only releases the task, it does not block
+	_rope_gid = -1
+	_rope_publish()
+
+## Wait for the running batch and publish it. Not for the frame path: teardown, and the tests' hooks that need a settled state.
+func _rope_finish() -> void:
+	if _rope_gid < 0: return
+	if not WorkerThreadPool.is_group_task_completed(_rope_gid): rope_blocking_waits += 1
 	WorkerThreadPool.wait_for_group_task_completion(_rope_gid)
 	_rope_gid = -1
-	var tw := Time.get_ticks_usec() - tw0
-	wire_wait_us += tw; wire_wait_max_us = maxi(wire_wait_max_us, tw)
+	_rope_publish()
+
+func _rope_publish() -> void:
 	var t0 := Time.get_ticks_usec()
 	for rp in _rope_jobs:
 		if _ropes.get(rp.key, null) != rp: continue
 		if not rp.born: continue
+		if rp.in_ver != rp.ver: continue   # its inputs changed after the batch took them: the result is dropped
+		_last_line[rp.key] = rp.line
+		rp.pubs += 1
 		_routed[rp.key] = CableRoute.prior_of(rp.line, rp.r)
 		_rope_apply(rp)
 		if rp.motion > 0.0005 or rp.iters == 0: _rope_wake_after(rp)
 	_rope_jobs = []
 	wire_us += Time.get_ticks_usec() - t0
+	if not _route_pending.is_empty():   # what was asked while the batch ran
+		var pend := _route_pending
+		_route_pending = {}
+		for k in pend:
+			var q: Array = pend[k]
+			_route(k, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7])
 
 ## Every frame: the first guess of one unborn rope (the next in the lay order), then every rope that is not at rest is given a few
 ## iterations on the worker threads (fixed order, fixed counts, a snapshot of the leads laid before it).
 func _rope_tick() -> void:
-	if _ropes.is_empty(): return
+	if _ropes.is_empty() or _rope_gid >= 0: return
 	var order := _rope_sorted()
 	var busy := false
 	for k in order:
@@ -1185,6 +1283,7 @@ func _rope_tick() -> void:
 	var births := 0
 	var jobs: Array = []
 	var snap := _grid.duplicate()   # the dynamic solids are replaced, never changed in place, so a shallow copy is a snapshot
+	var snap_out := _grid_out.duplicate(); var snap_in := _grid_in.duplicate()
 	for k in order:
 		var rp: Rope = _ropes[k]
 		if not rp.born:
@@ -1201,6 +1300,8 @@ func _rope_tick() -> void:
 		elif not rp.polished and Engine.get_process_frames() - _probe_move_frame >= POLISH_STILL: rp.in_grid = snap; jobs.append(rp)   # at rest: its drawn line is polished, once the hand is still
 	if not jobs.is_empty():
 		for rp in jobs:
+			rp.in_grid_out = snap_out; rp.in_grid_in = snap_in
+			rp.in_ver = rp.ver
 			if rp.birth_job: continue
 			rp.in_grid = snap; rp.in_segs = _rope_priors(rp)
 			var sg := 0
@@ -1210,7 +1311,11 @@ func _rope_tick() -> void:
 			rp.in_sig = sg
 			rp.sides = int((_rope_binds.get(rp.key, [null, 0.0, 8])[2]))
 		_rope_jobs = jobs
-		_rope_gid = WorkerThreadPool.add_group_task(func(i: int) -> void: (jobs[i] as Rope).work(ROPE_ITERS), jobs.size(), -1, false, "ropes")
+		if rope_sync:
+			for rp in jobs: (rp as Rope).work(ROPE_ITERS)
+			_rope_publish()
+		else:
+			_rope_gid = WorkerThreadPool.add_group_task(func(i: int) -> void: (jobs[i] as Rope).work(ROPE_ITERS), jobs.size(), -1, false, "ropes")
 	wire_us += Time.get_ticks_usec() - t0
 
 ## [p, q, radius] of every segment of the born ropes laid before `rp` that lie near it
@@ -1232,21 +1337,23 @@ var _last_ctrl := 0
 var _clip_meshes: Array = []
 ## a lead's tube (the rope's drawn line); its mesh carries how many points the rope has (tests/look2_wires_flow checks it)
 func _lead_tube(line: PackedVector3Array, r: float, sides := 8) -> Mesh:
-	var m := Rope.tube(line, r, sides)
+	# the mesh a lead is bound with is replaced by the rope's own arrays at once (_rope_bind), so only its two ends are built here (W6: a
+	# bench lay-out re-binds every lead, and a whole tube per lead was most of its cost)
+	var m := Rope.tube(PackedVector3Array([line[0], line[line.size() - 1]]) if line.size() > 2 else line, r, sides)
 	m.set_meta("rope", _last_ctrl)
 	return m
 
 ## Timing hooks for tests/look2_wires_flow: every rope of the bench thrown away and laid again (the busiest state: all leads of the job),
 ## and the frames it takes until every rope lies still.
 func rope_reset_all() -> void:
-	_rope_join()
+	_rope_finish()
 	_solids_at = -1; _static_ok = false
-	_ropes.clear(); _rope_binds.clear(); _routed.clear(); _rope_order.clear(); _dirty.clear()
+	_ropes.clear(); _rope_binds.clear(); _routed.clear(); _rope_order.clear(); _dirty.clear(); _guides.clear(); _route_pending.clear(); _last_line.clear()
 	_probe_sig.clear(); _lead_sig = ""
 	_rope_since = Engine.get_process_frames(); rope_rest_frames = -1
-	var t0 := Time.get_ticks_usec()
+	var t0 := Time.get_ticks_usec(); var ca0 := _collect_acc
 	_cables(); _meter_leads(); _probes()
-	wire_max_us = maxi(wire_max_us, Time.get_ticks_usec() - t0)   # the lay-out is one frame's wire work as well
+	wire_max_us = maxi(wire_max_us, Time.get_ticks_usec() - t0 - (_collect_acc - ca0))   # the lay-out is one frame's wire work as well
 
 ## QA/shot hook (CB_LEADS=1 on a testbed device): the scope probe and both meter leads on pins of parts the engine accepts (an empty hole
 ## is refused, which is why CB_METER on a testbed device placed nothing). Pins far apart first; the first three that are accepted.
@@ -1338,7 +1445,7 @@ func _cables() -> void:
 ## ------------------------------------------------------------------------------------------------ live loop
 
 func _exit_tree() -> void:
-	_rope_join()
+	_rope_finish()
 	if backend != null and is_instance_valid(backend): backend.stop_live_worker()
 
 func _process(dt: float) -> void:
@@ -1349,24 +1456,25 @@ func _process(dt: float) -> void:
 		return
 	if not paused: backend.step(dt)
 	wire_us = 0
-	_rope_join()
+	var tp0 := Time.get_ticks_usec()
+	_rope_collect()
+	var tp1 := Time.get_ticks_usec()
 	sync_board()
+	var tp2 := Time.get_ticks_usec()
 	_rope_tick()
+	var tp3 := Time.get_ticks_usec()
 	wire_max_us = maxi(wire_max_us, wire_us)
+	if OS.get_environment("CB_WIRE_TRACE") != "" and wire_us > 2000: print("WIRETRACE frame %d wire %d us: collect %d sync %d tick %d (solids %d, route %d)" % [Engine.get_process_frames(), wire_us, tp1 - tp0, tp2 - tp1, tp3 - tp2, collect_us, route_usec])
 	if OS.get_environment("CB_FRAMETIME") != "" and _ft_t > 3.0:   # QA hook: what the wires cost on the main thread, per frame, over the measured seconds
-		if _w_prev < 0: _w_prev = wire_wait_us
-		var wd := wire_wait_us - _w_prev; _w_prev = wire_wait_us   # this frame's wait for the rope threads
-		_ft_wire = maxi(_ft_wire, wire_us); _ft_wait = maxi(_ft_wait, wd)
-		if dt > 0.0167 and wire_us + wd >= 2000: _ft_slow_wire += 1   # a slow frame where the wires cost 2 ms or more of it
+		_ft_wire = maxi(_ft_wire, wire_us)
+		if dt > 0.0167 and wire_us >= 2000: _ft_slow_wire += 1   # a slow frame where the wires cost 2 ms or more of it
 		if OS.get_environment("CB_DRAG_PROBE") == "1": _drag_probe(dt)
 	_live(dt)
 
 var _ft_wire := 0
 var _probe_move_frame := -100   ## the last frame a probe or the bench moved: a lead at rest is polished once the hand has been still for POLISH_STILL frames
 const POLISH_STILL := 4
-var _w_prev := -1
 var _ft_slow_wire := 0
-var _ft_wait := 0
 var _drag_t := 0.0
 var _drag_pins: Array = []
 var _drag_i := 0
@@ -1473,7 +1581,7 @@ func _frametime(dt: float) -> void:
 		var s := 0.0
 		for x in _ft: s += x
 		# 0.6: p99 and the worst frame too: the live simulation runs every 1/30 s, so at a high frame rate p95 hid its frames
-		print("FRAMETIME wire work on the main thread: worst frame %.2f ms, worst wait for the rope threads %.2f ms, frames over 16.7 ms %d of %d (%d of them with 2 ms or more of wire work)\nFRAMETIME avg %.2f ms  p95 %.2f ms  p99 %.2f ms  max %.2f ms  live %s  frames %d  size %s x%s  tier %s  method %s  gpu %s" % [float(_ft_wire) / 1000.0, float(_ft_wait) / 1000.0, _ft.filter(func(x): return x > 0.0167).size(), _ft.size(), _ft_slow_wire, 1000.0 * s / _ft.size(), 1000.0 * _ft[int(_ft.size() * 0.95)], 1000.0 * _ft[int(_ft.size() * 0.99)], 1000.0 * _ft[_ft.size() - 1], "worker" if backend.async_live else "main", _ft.size(), str(get_viewport().get_visible_rect().size), str(get_viewport().scaling_3d_scale), quality, RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
+		print("FRAMETIME wire work on the main thread: worst frame %.2f ms, blocking waits for the rope threads %d, frames over 16.7 ms %d of %d (%d of them with 2 ms or more of wire work)\nFRAMETIME avg %.2f ms  p95 %.2f ms  p99 %.2f ms  max %.2f ms  live %s  frames %d  size %s x%s  tier %s  method %s  gpu %s" % [float(_ft_wire) / 1000.0, rope_blocking_waits, _ft.filter(func(x): return x > 0.0167).size(), _ft.size(), _ft_slow_wire, 1000.0 * s / _ft.size(), 1000.0 * _ft[int(_ft.size() * 0.95)], 1000.0 * _ft[int(_ft.size() * 0.99)], 1000.0 * _ft[_ft.size() - 1], "worker" if backend.async_live else "main", _ft.size(), str(get_viewport().get_visible_rect().size), str(get_viewport().scaling_3d_scale), quality, RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
 		get_tree().quit()
 
 ## ------------------------------------------------------------------------------------------------ engine events

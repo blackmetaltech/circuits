@@ -80,7 +80,7 @@ static func _walk(n: Node, skip: Array, out: Array) -> void:
 			var lp: PackedVector3Array = mi.mesh.get_meta("path"); var rr: float = mi.mesh.get_meta("radius")
 			for i in range(0, lp.size() - 1):
 				out.append(seg_box(mi.global_transform * lp[i], mi.global_transform * lp[i + 1], rr, _path_name(n)))
-		elif bb.size.x < BIG and bb.size.z < BIG and bb.size.y < BIG and bb.size.length() > 0.0005: out.append(frame_box(mi.global_transform, mi.get_aabb(), _path_name(n)))
+		elif bb.size.x < BIG and bb.size.z < BIG and bb.size.y < BIG and bb.size.length() > 0.0005: out.append(frame_box(mi.global_transform, mi.get_aabb(), ("rim " + str(mi.get_meta("rim"))) if mi.has_meta("rim") else _path_name(n)))
 	for c in n.get_children(): _walk(c, skip, out)
 
 static func _path_name(n: Node) -> String:
