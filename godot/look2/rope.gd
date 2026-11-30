@@ -320,8 +320,10 @@ func work(count: int) -> void:
 		if g_wall >= 0 and (in_grid_out.is_empty() or in_grid_in.is_empty()): g_wall = -1   # the case is gone: a lead like any other
 		if g_wall >= 0:
 			var g := guide_at(g_s0)
-			var to_out := (g_n * 0.8 + Vector3.UP * 0.6).normalized()   # the first guess meets the guide from outside and above
-			var to_in := (-g_n * 0.5 + Vector3.UP * 0.85).normalized()   # and meets it from inside and above, to turn down over the lip
+			# the first guess meets the guide from the side its span is on, a little above the horizontal: a steeper stub made the router's
+			# half turn (a loop of 13 mm radius) at the lip, which the rope then kept
+			var to_out := (g_n * 0.9 + Vector3.UP * 0.3).normalized()
+			var to_in := (-g_n * 0.9 + Vector3.UP * 0.3).normalized()
 			var gr1 := in_grid_out if a_out else in_grid_in; var gr2 := in_grid_in if a_out else in_grid_out
 			var r1 := CableRoute.route(a, da0, g, to_out if a_out else to_in, [], r, slack if a_out else 1.0, in_prior, lateral if a_out else 0.0, gr1, body if a_out else Vector3.INF)
 			var r2 := CableRoute.route(g, to_in if a_out else to_out, b, db0, [], r, 1.0 if a_out else slack, in_prior, 0.0 if a_out else lateral, gr2, Vector3.INF if a_out else body)

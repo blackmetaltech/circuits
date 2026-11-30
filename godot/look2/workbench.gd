@@ -3,7 +3,7 @@ extends Node3D
 ## LOOK2 vertical slice: the tech wizard's workbench in 3D on top of the unchanged engine (EngineBench drives the sidecar exactly as
 ## the old stall did). Jobs: ticket 5-1 Fan Driver. Free bench: the engine's sandbox mode on the same bench.
 ## Env: CB_L2=title|job|free (start screen; a job needs CB_L2_TICKET=<id>), CB_L2_REF=1 (reference build), CB_LEADS=1 (probe and meter leads on), CB_L2_NODIODE=1 (reference without the flyback diode),
-## CB_POWER=1, CB_METER=rx,ry,bx,by, CB_PIN=0|1|2, CB_VIEW=1..4, CB_SCHEM=1, CB_QUALITY=high|medium|low, CB_FRAMETIME=<seconds> (prints FRAMETIME and quits).
+## CB_POWER=1, CB_METER=rx,ry,bx,by, CB_PIN=0|1|2, CB_VIEW=1..4, CB_SCHEM=1, CB_QUALITY=high|medium|low, CB_FRAMETIME=<seconds> (prints FRAMETIME and quits), CB_DRAG_PROBE=1 (moves the CH1 probe every 0.2 s), CB_WIRE_TRACE=1 (prints each frame with over 2 ms of wire work and where it went).
 
 signal changed
 
