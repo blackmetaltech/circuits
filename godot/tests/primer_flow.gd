@@ -84,6 +84,7 @@ func _run() -> void:
 	await _every_picture()
 	await _demos()
 	await _layout()
+	await _every_card_fits()
 	await _chapter9()
 	_seen_file()
 	ok(trap.count == 0, "no engine or script error was logged (%d: %s)" % [trap.count, str(trap.lines)])
@@ -344,6 +345,38 @@ func _layout() -> void:
 		ok(overlap.is_empty(), "%dx%d: no two buttons overlap (%s)" % [sz.x, sz.y, str(overlap.slice(0, 3))])
 		ok(worst_share <= MAX_SHARE, "%dx%d: the card covers %.0f %% of the window at most (stated limit %.0f %%)" % [sz.x, sz.y, worst_share * 100.0, MAX_SHARE * 100.0])
 		ok(caps.is_empty(), "%dx%d: titles are sentence case (%s)" % [sz.x, sz.y, str(caps)])
+	root.size = Vector2i(1920, 1080); await _frames(3)
+
+## ------------------------------------------------------------------------------------------------ every card of every job fits
+
+## hand play 11-30 (3-2, card 2 of 2): the card was drawn far too tall, blank paper under the buttons, running over the toolbar.
+## For every card of every job, at two window sizes: the bottom edge is above the toolbar's top, and the card is no more than
+## a small margin taller than its own content (the panel's minimum size).
+const FIT_MARGIN := 6.0
+
+func _every_card_fits() -> void:
+	for sz in [Vector2i(1920, 1080), Vector2i(1280, 800)]:
+		root.size = sz; await _frames(4)
+		var n := 0; var low: Array = []; var tall: Array = []
+		for id in JOBS:
+			var cards := wb.primers_for(id)
+			if cards.is_empty(): continue
+			_job(id); await _frames(4)
+			if _open(): wb.primer.skip(); await _frames(2)
+			var rail: Control = null
+			for nd in wb.ui._rail_nodes: if is_instance_valid(nd) and nd is Control and (nd as Control).visible: rail = nd
+			var pc := PrimerCard.open(wb, cards); await _frames(3)
+			for i in pc.flat.size():
+				pc.go(i); await _frames(4); n += 1
+				var pr := _rect(pc.panel)
+				var need := pc.panel.get_combined_minimum_size().y
+				if rail != null and pr.end.y > rail.get_global_rect().position.y + 0.5: low.append("%s #%d bottom %d, toolbar top %d" % [id, i, int(pr.end.y), int(rail.get_global_rect().position.y)])
+				if pr.size.y > need + FIT_MARGIN: tall.append("%s #%d height %d, content %d" % [id, i, int(pr.size.y), int(need)])
+			pc.skip(); await _frames(2)
+		ok(n > 100, "%dx%d: %d cards steps were measured for the fit check" % [sz.x, sz.y, n])
+		ok(low.is_empty(), "%dx%d: every card's bottom is above the toolbar's top (%s)" % [sz.x, sz.y, str(low.slice(0, 4))])
+		ok(tall.is_empty(), "%dx%d: no card is more than %d px taller than its content (%s)" % [sz.x, sz.y, int(FIT_MARGIN), str(tall.slice(0, 4))])
+	PrimerSeen.reset()   # the jobs opened above marked their cards as seen; chapter 9 below needs them fresh
 	root.size = Vector2i(1920, 1080); await _frames(3)
 
 ## ------------------------------------------------------------------------------------------------ chapter 9 through the same card

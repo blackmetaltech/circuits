@@ -110,7 +110,13 @@ func _layout(vs: Vector2) -> void:
 	_place.call_deferred()
 
 func _place() -> void:
+	# wait one frame: an autowrap label that has just become visible (the formula) is measured at width 1 until the container has
+	# laid it out, so the panel's minimum height is several times too tall for that first moment. Docking by that value put 3-2's
+	# card 2 over the toolbar (hand play 11-30).
+	await get_tree().process_frame
+	if not is_inside_tree(): return
 	var vs := get_viewport().get_visible_rect().size
+	panel.reset_size()
 	panel.size = Vector2(panel.size.x, 0)
 	# docked by its bottom edge: Back and Next stay at one place on every card, whatever its height (hand play 11-30)
 	panel.position = Vector2((vs.x - panel.size.x) * 0.5, maxf(12.0, vs.y * 0.86 - panel.size.y))
