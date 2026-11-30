@@ -98,8 +98,8 @@ func hero_pose() -> Array:
 	var c := body.global_position
 	match kind:
 		"crt": return [c + Vector3(0.0, 0.11, 0.0), deg_to_rad(4.0), deg_to_rad(-18.0), 0.78]
-		"cd": return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(-6.0), deg_to_rad(-34.0), 0.36]
-	return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(-8.0), deg_to_rad(-34.0), 0.34]
+		"cd": return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(16.0), deg_to_rad(-34.0), 0.36]
+	return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(14.0), deg_to_rad(-34.0), 0.34]
 
 ## ------------------------------------------------------------------------------------------------ shared pieces
 
@@ -162,10 +162,10 @@ func _mat_path(a: Vector3, b: Vector3, lift_end := 0.0) -> PackedVector3Array:
 ## The paper work-order tag on the mat at the gadget's front-left, tied on with string.
 func _ticket_tag(ticket_id: String, title: String, customer: String) -> void:
 	tag = Node3D.new(); add_child(tag)
-	var front := body.position + Vector3(-0.105, 0.0, 0.035).rotated(Vector3.UP, body.rotation.y)
+	var front := body.position + Vector3(-0.10, 0.0, -0.035).rotated(Vector3.UP, body.rotation.y)
 	if kind == "crt": front = body.position + Vector3(-0.08, 0.0, 0.17).rotated(Vector3.UP, body.rotation.y)
 	tag.position = Vector3(front.x, Y_MAT + 0.0003, front.z); tag.rotation.y = deg_to_rad(-8.0)
-	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0006, 0.040), 0.001), MeshKit.mat(Color(0.46, 0.40, 0.27), 0.98, 0.0, {"normal": 0.5}))
+	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0006, 0.040), 0.001), MeshKit.mat(Color(0.36, 0.31, 0.21), 0.98, 0.0, {"normal": 0.5}))
 	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0007, 0.008), 0.0005), MeshKit.mat(Color(0.62, 0.16, 0.10), 0.9), Vector3(0, 0.0001, -0.016))
 	MeshKit.label(tag, "REPAIR  %s" % ticket_id, 0.00007, Vector3(-0.004, 0.0006, -0.016), Color(0.95, 0.92, 0.85), true)
 	MeshKit.label(tag, title, 0.00013, Vector3(0.0, 0.0006, -0.001), Color(0.04, 0.04, 0.04), true)
@@ -183,14 +183,18 @@ func _tray() -> void:
 	MeshKit.add(self, MeshKit.rounded_box(Vector3(w * 0.8, 0.009, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
 	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else "SERVICE TRAY   ESD SAFE"
 	MeshKit.label(self, warn, 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
-	# the cover: smoked acrylic with two finger tabs (the board stays inside until the job starts)
+	# the cover: a smoked acrylic hood over the board (top and four skirts down to the tray's rim), two finger tabs; it hides the
+	# board until the job starts and goes behind the board, to the right, when the job is opened
 	lid = Node3D.new(); add_child(lid)
-	var smoke := MeshKit.mat(Color(0.05, 0.055, 0.06), 0.12, 0.0, {"alpha": 0.93, "clearcoat": 1.0, "normal": 0.0, "rough_tex": false})
-	MeshKit.add(lid, MeshKit.rounded_box(Vector3(w + 0.004, 0.003, d + 0.004), 0.0012), smoke)
+	var smoke := MeshKit.mat(Color(0.045, 0.05, 0.055), 0.14, 0.0, {"clearcoat": 1.0, "normal": 0.0, "rough_tex": false})   # dark smoked acrylic: it hides the board
+	var hh := 0.040   # the hood's height above the tray's rim: clear of the tallest part
+	MeshKit.add(lid, MeshKit.rounded_box(Vector3(w + 0.006, 0.003, d + 0.006), 0.0012), smoke)
+	for sx in [-1, 1]: MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.003, hh, d + 0.006), 0.001), smoke, Vector3(sx * (w * 0.5 + 0.0015), -hh * 0.5, 0))
+	for sz in [-1, 1]: MeshKit.add(lid, MeshKit.rounded_box(Vector3(w + 0.006, hh, 0.003), 0.001), smoke, Vector3(0, -hh * 0.5, sz * (d * 0.5 + 0.0015)))
 	for sx in [-1, 1]: MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.020, 0.004, 0.006), 0.0015), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.5), Vector3(sx * w * 0.3, 0.0005, d * 0.5 - 0.004))
-	MeshKit.label(lid, "BOARD FROM THE " + ("SET" if crt else "PLAYER"), 0.00007, Vector3(0, 0.0016, 0.0), Color(0.75, 0.75, 0.72), false)
-	_lid_closed = Transform3D(Basis(), Vector3(0, Y_MAT + size.y + 0.002, 0))
-	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(4.0)), Vector3(0.012, Y_MAT + 0.002, d + 0.014))
+	MeshKit.label(lid, "BOARD FROM THE " + ("SET" if crt else "PLAYER"), 0.000045, Vector3(0, 0.0016, 0.0), Color(0.75, 0.75, 0.72), false)
+	_lid_closed = Transform3D(Basis(), Vector3(0, Y_MAT + size.y + hh, 0))
+	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(12.0)), Vector3(-w * 0.5 - (0.30 if crt else 0.26), Y_MAT + hh + 0.002, d * 0.5 + 0.06))   # set aside far left, under the paper ticket: clear of the supply and the scope
 
 ## ------------------------------------------------------------------------------------------------ R-1 cassette player
 
@@ -254,7 +258,8 @@ func _tone(n: Node, k: float) -> void:
 			var src := mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if src == null: continue
 			var d := src.duplicate() as StandardMaterial3D
-			d.albedo_color = Color(src.albedo_color.r * k, src.albedo_color.g * k, src.albedo_color.b * k, src.albedo_color.a)
+			var a := src.albedo_color.a * (0.45 if src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 1.0)   # the window: see the cassette through it
+			d.albedo_color = Color(src.albedo_color.r * k, src.albedo_color.g * k, src.albedo_color.b * k, a)
 			mi.set_surface_override_material(i, d)
 
 ## headphones plugged in: a plug in the jack on the player's top edge, the lead across the mat, the band and two foam pads beside it
@@ -269,7 +274,7 @@ func _phones(m: Node3D) -> void:
 	lm.set_meta(CableRoute.META_NONE, true)
 	var ph := Node3D.new(); add_child(ph); ph.position = Vector3(hp.x, Y_MAT, hp.z); ph.rotation.y = body.rotation.y + deg_to_rad(-30.0)
 	ph.set_meta(CableRoute.META_GROUP, true)
-	var foam := MeshKit.mat(Color(0.50, 0.20, 0.05), 1.0, 0.0, {"normal": 0.9, "rough_tex": false})   # the orange foam pads
+	var foam := MeshKit.mat(Color(0.30, 0.11, 0.03), 1.0, 0.0, {"normal": 0.9, "rough_tex": false})   # the orange foam pads
 	var band := MeshKit.mat(Color(0.70, 0.71, 0.73), 0.3, 1.0)
 	for s in [-1, 1]:
 		var cup := Vector3(s * 0.034, 0.012, 0.0)
@@ -417,11 +422,11 @@ func _crt() -> void:
 ## of the screen. It stands on the mat right of the set, angled to the bench camera; its glass shows the picture flipped.
 func _mirror() -> void:
 	mirror = Node3D.new(); add_child(mirror)
-	mirror.position = body.position + Vector3(0.165, Y_MAT, 0.060)
+	mirror.position = body.position + Vector3(0.140, Y_MAT, 0.085)
 	mirror.rotation.y = deg_to_rad(-22.0)
 	mirror.set_meta(CableRoute.META_GROUP, true)
 	var frame := MeshKit.mat(Color(0.10, 0.10, 0.11), 0.5, 0.3)
-	var W := 0.130; var H := 0.098; var y0 := 0.014
+	var W := 0.120; var H := 0.090; var y0 := 0.010
 	for s in [-1, 1]: MeshKit.add(mirror, MeshKit.rounded_box(Vector3(0.008, H + 0.016, 0.010), 0.002), frame, Vector3(s * (W * 0.5 + 0.004), y0 + H * 0.5, 0))
 	for s in [-1, 1]: MeshKit.add(mirror, MeshKit.rounded_box(Vector3(W + 0.016, 0.008, 0.010), 0.002), frame, Vector3(0, y0 + H * 0.5 + s * (H * 0.5 + 0.004), 0))
 	MeshKit.add(mirror, MeshKit.rounded_box(Vector3(W, H, 0.004), 0.001), MeshKit.mat(Color(0.02, 0.02, 0.025), 0.4), Vector3(0, y0 + H * 0.5, -0.004))
@@ -539,7 +544,7 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 			else:
 				var amount := float(g.get("amount", 0.0)); var ripple := float(g.get("extra", 0.0))
 				var shrink := 1.0 if works else lerpf(0.55, 0.92, clampf(amount, 0.0, 1.0))
-				var bars := 0.0 if works else clampf(ripple / 55.0, 0.0, 0.85)   # 26 V of ripple: dark bars plain to see; in spec: none
+				var bars := 0.0 if works else clampf(ripple / 35.0, 0.0, 0.85)   # 26 V of ripple: dark bars plain to see; in spec: none
 				var flick := 1.0 if works else (0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.013)))
 				_screen(flick * (1.0 if works else 0.8), shrink, bars)
 	shown["works"] = works

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://tob65ucouscp"
-path="res://.godot/imported/portable_cassette_player_diff_2k.jpg-daf0c763b58be0ebcfd8f3d0af30fc8c.ctex"
+path.s3tc="res://.godot/imported/portable_cassette_player_diff_2k.jpg-daf0c763b58be0ebcfd8f3d0af30fc8c.s3tc.ctex"
+path.etc2="res://.godot/imported/portable_cassette_player_diff_2k.jpg-daf0c763b58be0ebcfd8f3d0af30fc8c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://look2/assets/models/portable_cassette_player/textures/portable_cassette_player_diff_2k.jpg"
-dest_files=["res://.godot/imported/portable_cassette_player_diff_2k.jpg-daf0c763b58be0ebcfd8f3d0af30fc8c.ctex"]
+dest_files=["res://.godot/imported/portable_cassette_player_diff_2k.jpg-daf0c763b58be0ebcfd8f3d0af30fc8c.s3tc.ctex", "res://.godot/imported/portable_cassette_player_diff_2k.jpg-daf0c763b58be0ebcfd8f3d0af30fc8c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

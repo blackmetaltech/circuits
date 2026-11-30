@@ -117,6 +117,76 @@ func _open(id: String) -> void:
 	for u in wb.parts3d: if (wb.parts3d[u] as Part3D).generic: generic.append(u)
 	ok(generic.is_empty(), "%s: every part on the board has a model of its own %s" % [id, str(generic)])
 
+## ------------------------------------------------------------------------------------------------ second pass (11-30): object, views, cards
+
+## The gadget at its own size: a pocket player is pocket-sized, the board is on the service tray beside it.
+func _size(id: String, lo: Vector3, hi: Vector3) -> void:
+	var gd: RepairGadget = wb.case_node
+	var bb := CableRoute.merged(gd.body, [], true)   # in the gadget's own frame (x across, y up, z front to back)
+	var ok_size := bb.size.x >= lo.x and bb.size.x <= hi.x and bb.size.y >= lo.y and bb.size.y <= hi.y and bb.size.z >= lo.z and bb.size.z <= hi.z
+	ok(ok_size, "%s: the gadget is its own size, %.0f x %.0f x %.0f mm (between %s and %s)" % [id, bb.size.x * 1000, bb.size.y * 1000, bb.size.z * 1000, str(lo * 1000), str(hi * 1000)])
+	# the board's tray and the gadget do not overlap: no corner of either footprint inside the other
+	var tray := AABB(Vector3(-gd.size.x * 0.5, -1.0, -gd.size.z * 0.5), Vector3(gd.size.x, 2.0, gd.size.z))
+	var inside := 0
+	for cx in [0, 1]: for cz in [0, 1]:
+		var lc := bb.position + Vector3(bb.size.x * cx, 0.0, bb.size.z * cz)
+		var wc: Vector3 = gd.to_local(gd.body.to_global(lc))
+		if tray.has_point(Vector3(wc.x, 0.0, wc.z)): inside += 1
+		var tc: Vector3 = gd.body.to_local(gd.to_global(Vector3(tray.position.x + tray.size.x * cx, 0.0, tray.position.z + tray.size.z * cz)))
+		if bb.grow(-0.001).has_point(Vector3(tc.x, bb.get_center().y, tc.z)): inside += 1
+	ok(inside == 0, "%s: the board is out on its tray (%.0f x %.0f mm), the gadget beside it" % [id, gd.size.x * 1000, gd.size.z * 1000])
+
+func _on_screen(p: Vector3) -> Vector2:
+	var cam := wb.cam
+	var off := Vector3(0, 0, wb.g_dist).rotated(Vector3.RIGHT, wb.g_pitch).rotated(Vector3.UP, wb.g_yaw)
+	var c := Camera3D.new(); c.fov = cam.fov; wb.add_child(c); c.position = wb.g_tgt + off; c.look_at(wb.g_tgt)
+	var sp := c.unproject_position(p); var behind := c.is_position_behind(p)
+	c.queue_free()
+	return Vector2(-1, -1) if behind else sp
+
+## Closed (or handed back): the camera's goal is the gadget, close; open: the gadget and the board both in the clear middle.
+func _views(id: String, open: bool) -> void:
+	var gd: RepairGadget = wb.case_node
+	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
+	wb.set_view(2); await _frames(2)
+	var g := _on_screen(gd.body.global_position + Vector3(0, 0.02, 0))
+	var b := _on_screen(wb.board_centre())
+	var mid := Rect2(vs.x * 0.22, vs.y * 0.05, vs.x * 0.56, vs.y * 0.9)
+	if not open:
+		ok(wb.g_tgt.distance_to(gd.body.global_position) < 0.16 and wb.g_dist < (0.9 if gd.kind == "crt" else 0.45) and mid.has_point(g), "%s closed: the gadget is the hero, in the middle of the frame (%s, camera %.2f m)" % [id, str(g.round()), wb.g_dist])
+	else:
+		ok(mid.has_point(g) and mid.grow(vs.x * 0.06).has_point(b), "%s open: the gadget %s and the board %s are both in the frame, clear of the ticket" % [id, str(g.round()), str(b.round())])
+
+## The idea cards: open on arrival before anything else, one picture per step, words before the formula, Next through, Skip, replay.
+func _concept(id: String, pics: Array) -> void:
+	var dk: RepairDesk = wb.repair_desk
+	await _frames(3)
+	ok(dk.concept != null and is_instance_valid(dk.concept) and dk.concept.panel.is_visible_in_tree(), "%s: the idea cards open as the job arrives" % id)
+	if dk.concept == null or not is_instance_valid(dk.concept): return
+	var st: Array = dk.concept.steps()
+	var got: Array = st.map(func(x): return str(x.get("pic", "")))
+	ok(got == pics, "%s: the cards are %s (%s)" % [id, str(pics), str(got)])
+	var bad: Array = []; var nonum: Array = []
+	for i in st.size():
+		var x: Dictionary = st[i]
+		var t := str(x.get("text", ""))
+		if t == "" or not _plain(t) or t[0] != t[0].to_upper(): bad.append(i)
+		if x.get("plot", null) is Dictionary:
+			for v in (x.plot.get("x", []) as Array) + (x.plot.get("y", []) as Array): if not is_finite(float(v)): nonum.append(i)
+	ok(bad.is_empty() and nonum.is_empty(), "%s: every card has plain words in sentence case and finite numbers (bad %s, not finite %s)" % [id, str(bad), str(nonum)])
+	ok(str(st[st.size() - 1].get("formula", "")) != "" and str(st[0].get("formula", "")) == "" or st.size() == 1, "%s: the formula comes last, words first" % id)
+	var sizes: Array = []
+	for c in dk.concept.panel.find_children("*", "", true, false):
+		if c is Label and (c as Label).text != "" and (c as Label).get_theme_font_size("font_size") < 16: sizes.append((c as Label).text.left(20))
+	ok(sizes.is_empty(), "%s: every text on the cards is 16 px or more %s" % [id, str(sizes)])
+	for i in st.size(): dk.concept.go(i + 1); await _frames(2)
+	await _frames(2)
+	ok(dk.concept == null or not is_instance_valid(dk.concept), "%s: Next through the last card closes them" % id)
+	dk.show_concept(0); await _frames(3)
+	ok(dk.concept != null and is_instance_valid(dk.concept) and dk.concept.step == 0, "%s: How it works opens the cards again" % id)
+	dk.concept.close_card(); await _frames(2)
+	ok(not is_instance_valid(dk.concept), "%s: Skip closes them" % id)
+
 func _run() -> void:
 	wb = Workbench.new(); root.add_child(wb)
 	await _frames(20)
@@ -138,15 +208,36 @@ func _run() -> void:
 func _r1() -> void:
 	await _arrive("R-1", "tape")
 	var gd: RepairGadget = wb.case_node
+	await _concept("R-1", ["capstan", "motor_speed", "follower"])
+	await _size("R-1", Vector3(0.08, 0.025, 0.10), Vector3(0.12, 0.06, 0.16))
+	await _views("R-1", false)
+	ok(gd.ribbon != null and gd.counter != null, "R-1: the flat cable from the player to the tray and the tape counter are there")
 	await _card("R-1", "as it came")
 	await _power(true)
 	ok(not _g().is_empty() and not bool(_g().works) and absf(float(_g().value) - 1922.0) < 15.0, "R-1 closed and playing: the engine says it plays slow (%s rpm)" % str(_g().get("value", "")))
 	ok(gd.shown.get("reel_rps", 0.0) > 0.0 and gd.shown.reel_rps < 1.1 * 0.9, "R-1: the reels turn, visibly slow (%.2f rev/s against 1.10 at speed)" % float(gd.shown.get("reel_rps", 0.0)))
 	await _card("R-1", "playing slow")
 	await _open("R-1")
+	await _frames(40)
+	ok(gd.door != null and gd.door.transform.basis.get_euler().length() > 1.0, "R-1 open: the cassette door stands open")
+	await _views("R-1", true)
+	var c0 := str(gd.counter.text); await wb.get_tree().create_timer(2.0).timeout
+	ok(str(gd.counter.text) != c0, "R-1: the tape counter moves while it plays (%s -> %s)" % [c0, gd.counter.text])
 	ok(gd.reels.size() == 2 and gd.flywheel != null and gd.capstan != null and gd.belt != null, "R-1: the cassette's two reels, the capstan, the flywheel and the belt are there")
 	var m: Part3D = wb.parts3d.get("f1", null)
 	ok(m != null and m.anim.has("spin"), "R-1: the capstan motor has a pulley that turns")
+	# BUGS R7: a fix before any reading is refused at TEST, and a reading after the fix does not count; undo, measure, then fix
+	await _power(false)
+	wb.backend.set_value(_uid_at("res-cf", 8, 3), 680.0)
+	await _power(true); await _step(1.0)
+	await _meter([8, 3], [8, 3]); _leads_off()
+	wb.run_test(); await _frames(5)
+	var said := "%s %s %s" % [wb.note, str(wb.last_failure), str(wb.backend.last_note)]
+	ok(not wb.backend.passed and said.contains("Measure the fault first"), "R-1 (BUGS R7): fixed before measuring, then leads on one node: TEST refuses (%s)" % said.left(160))
+	await _power(false)
+	wb.undo(); await _frames(3)
+	ok(absf(float(_g().get("value", 0.0)) - 2400.0) > 200.0 or _g().is_empty(), "R-1: undo puts the board back as it came")
+	await _power(true)
 	var vb: float = await _meter([15, 8], [2, 14])
 	ok(absf(vb - 3.369) < 0.02, "R-1: the meter on Q1's base reads %.3f V (oracle 3.369 V; healthy 3.77 V)" % vb)
 	var vm: float = await _meter([22, 6], [2, 14])
@@ -178,6 +269,10 @@ func _r1() -> void:
 	await _frames(10)
 	ok(wb.ticket_id == "R-2", "Next job after R-1 opens R-2 (%s)" % wb.ticket_id)
 
+func _card_button(text: String) -> Vector2:
+	for c in wb.repair_desk.panel.find_children("*", "Button", true, false): if (c as Button).text == text: return (c as Button).global_position
+	return Vector2(-1, -1)
+
 func _find_button(prefix: String) -> Button:
 	for b in wb.find_children("*", "Button", true, false): if (b as Button).text.begins_with(prefix) and (b as Button).is_visible_in_tree(): return b
 	return null
@@ -187,10 +282,16 @@ func _find_button(prefix: String) -> Button:
 func _r2() -> void:
 	await _arrive("R-2", "cd")
 	var gd: RepairGadget = wb.case_node
+	await _concept("R-2", ["laser_iv", "sink"])
+	await _size("R-2", Vector3(0.125, 0.02, 0.125), Vector3(0.15, 0.04, 0.15))
+	await _views("R-2", false)
 	await _power(true)
 	ok(not bool(_g().works) and float(_g().value) < 1.0, "R-2: the laser gets %s mA: dark" % str(_g().get("value", "")))
 	ok(str(gd.shown.get("lcd", "")) in ["no disc", ""] and gd.shown.get("disc_rps", 1.0) == 0.0, "R-2: the LCD says no disc and the disc stands still")
 	await _open("R-2")
+	await _frames(40)
+	ok(gd.door.transform.basis.get_euler().length() > 1.2, "R-2 open: the lid stands up on its hinge")
+	await _views("R-2", true)
 	ok(gd.disc != null and wb.parts3d.has("f1") and (wb.parts3d.f1 as Part3D).anim.has("glow"), "R-2: the disc on its spindle and the laser pickup are there")
 	var vleg: float = await _meter([20, 15], [2, 14])
 	ok(absf(vleg - 1.417) < 0.03, "R-2: the meter on Re's ground leg reads %.3f V (oracle 1.417 V; it should be 0 V)" % vleg)
@@ -236,6 +337,11 @@ func _r3() -> void:
 	await _arrive("R-3", "crt")
 	var gd: RepairGadget = wb.case_node
 	var dk: RepairDesk = wb.repair_desk
+	await _frames(3)
+	ok(dk.concept != null and is_instance_valid(dk.concept) and wb.backend.safety_pending() and dk.concept.layer > dk.layer.layer, "R-3: the idea cards come before the safety card (over it, the card still to read)")
+	await _concept("R-3", ["rectifier", "ripple", "stored_charge"])
+	await _size("R-3", Vector3(0.22, 0.20, 0.18), Vector3(0.28, 0.28, 0.25))
+	await _views("R-3", false)
 	await _frames(5)
 	ok(wb.backend.safety_pending(), "R-3: the card has to be read first")
 	var lines := 0; var sim := false
@@ -249,19 +355,44 @@ func _r3() -> void:
 	_refused("before anything", "Unplug" if wb.backend.powered else "Stop")
 	dk.read_card(); await _frames(3)
 	ok(not wb.backend.safety_pending(), "R-3: the card is read")
+	# BUGS R7: the fault is measured on the board as it came in, plugged in (the stored-charge check later does not count)
+	await _power(true); await _step(1.0)
+	var vrail: float = await _meter([16, 4], [16, 6])
+	ok(vrail > 200.0 and not bool(_g().works), "R-3: plugged in as it came, the meter reads %.0f V on the rail and the picture fails" % vrail)
+	_leads_off(); await _power(false); dk._unplugged(0.0)
 	await _open("R-3")
 	ok(gd.tv != null and gd.screen_mat != null and gd.hv_lead != null, "R-3: the set, its screen and the EHT lead from the anode cap are there")
+	await _frames(80)
+	await _views("R-3", true)
+	var neck := _on_screen(gd.tv.to_global(Vector3(0, 0.259, -0.105)))
+	var vs3: Vector2 = wb.get_viewport().get_visible_rect().size
+	var away := absf(wrapf(gd.body.rotation.y - gd._yaw_front, -PI, PI))
+	ok(away > deg_to_rad(100.0) and not gd.door.visible and Rect2(Vector2(vs3.x * 0.22, 0), Vector2(vs3.x * 0.56, vs3.y)).has_point(neck), "R-3 open: the hood is off and the set turned round (%.0f deg): the tube's neck is in the frame at %s" % [rad_to_deg(away), str(neck.round())])
+	ok(gd.mirror != null and gd.mirror.visible, "R-3 open: the bench mirror stands in front of the screen")
+	# BUGS R5: the tray names each 220 uF bin's voltage rating
+	wb._refresh_tray()
+	await _frames(3)
+	var tabs: Array = []
+	for l in wb.sort_box._labels: tabs.append((l as Label3D).text.replace("\n", " "))
+	var rated := 0
+	for v in ["250 V", "400 V", "450 V"]: for t in tabs: if str(t).contains("220") and str(t).contains(v): rated += 1
+	ok(rated == 3, "R-3: the parts tray names each 220 uF bin's rating: %s" % str(tabs))
 	dk.pick("hv")
 	ok(dk.picked == "" and wb.note.begins_with("One hand"), "R-3: no tool goes on before one hand is put away: %s" % wb.note)
 	dk.set_one_hand(true)
 	dk.pick("lead"); var rl: Dictionary = dk.clip_at(Vector2i(14, 7))
 	ok(not bool(rl.get("ok", true)), "R-3: the 500 V discharge lead is refused on the 25 kV anode: %s" % wb.note)
+	dk._refresh(true); await _frames(3)
+	var hv0 := _card_button("HV probe")
 	dk.pick("hv"); var rh: Dictionary = dk.clip_at(Vector2i(14, 7))
 	ok(bool(rh.get("ok", false)), "R-3: the HV probe goes under the anode cap (%s)" % wb.note)
 	await _frames(2); dk._unplugged(0.0)
 	ok(dk.tool_node != null, "R-3: the HV probe is drawn on the board")
 	await _drain("f7", 3)
 	ok(_part_v("f7") < 50.0, "R-3: the tube falls under 50 V (%.2f V; tau 2 ms)" % _part_v("f7"))
+	dk._refresh(true); await _frames(3)
+	var hv1 := _card_button("HV probe")
+	ok(hv0.x >= 0.0 and hv0.distance_to(hv1) < 1.0, "R-3 (BUGS R6): the card's buttons stay put as a step ticks (%s -> %s)" % [str(hv0), str(hv1)])
 	dk.unclip()
 	_refused("tube done, capacitor charged", "Stop")
 	dk.pick("lead"); ok(bool(dk.clip_at(Vector2i(16, 4)).get("ok", false)), "R-3: the discharge lead goes on the capacitor's +")
@@ -282,7 +413,8 @@ func _r3() -> void:
 	ok(_swap(cap, _item("cap-el-hv", 47e-6, "400V", "CE"), 16, 4, 1) and _uid_at("cap-el-hv", 16, 4) != cap, "R-3: once safe and checked, the old capacitor comes out and a 47 uF 400 V part goes in (%s)" % wb.backend.last_note)
 	await _power(true); await _step(1.0)
 	ok(not bool(_g().works) and str(_g().note).contains("ripple"), "R-3 wrong fix: hum bars, and the true reason: %s" % str(_g().note))
-	ok(float(gd.shown.picture.bars) > 0.1, "R-3 wrong fix: the picture shows hum bars (%.2f)" % float(gd.shown.picture.bars))
+	ok(float(gd.shown.picture.bars) > 0.3, "R-3 wrong fix: the picture shows hum bars, plain to see (%.2f)" % float(gd.shown.picture.bars))
+	ok(gd.mirror_mat != null and float(gd.mirror_mat.get_shader_parameter("bars")) > 0.3, "R-3 wrong fix: the mirror shows the same hum bars")
 	await _power(false); dk._unplugged(0.0)
 	_refused("after a run", "Stop")
 	ok(_part_v(_uid_at("cap-el-hv", 16, 4)) > 200.0, "R-3: the run charged it again (%.0f V)" % _part_v(_uid_at("cap-el-hv", 16, 4)))
@@ -291,6 +423,14 @@ func _r3() -> void:
 	dk.pick("lead"); dk.clip_at(Vector2i(16, 4)); await _drain("", 6); dk.unclip()
 	await _meter([16, 4], [16, 6]); _leads_off(); dk._unplugged(0.0)
 	ok(bool(dk.charge.get("touch", false)), "R-3: discharged and checked again")
+	# hand play 11-30: a right-click on the capacitor took a wire beside it. The pointer on the can's upper side picks the can.
+	var cm: Part3D = wb.parts3d.get(_uid_at("cap-el-hv", 16, 4), null)
+	if cm:
+		wb.set_view(2, true); await _frames(30)
+		var cbb := CableRoute.merged(cm)
+		var sp := wb.cam.unproject_position(cbb.get_center() + Vector3(0, cbb.size.y * 0.35, 0))
+		var it := wb._pick_item(sp)
+		ok(str(it.get("kind", "")) == "part" and str(it.get("id", "")) == _uid_at("cap-el-hv", 16, 4), "R-3: the pointer on the capacitor's can picks the capacitor, not a wire (%s)" % str(it))
 	ok(_swap(_uid_at("cap-el-hv", 16, 4), _item("cap-el-hv", 220e-6, "400V", "CE"), 16, 4, 1), "R-3: a new 220 uF 400 V part goes in")
 	await _power(true); await _step(1.5)
 	ok(bool(_g().works) and float(_g().value) > 300.0, "R-3 right fix: B+ never under %s V; the engine says the picture is steady" % str(_g().get("value", "")))

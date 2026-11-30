@@ -39,7 +39,8 @@ void fragment() {
 	vec2 s = (uv - 0.5) / max(shrink, 0.05) + 0.5;
 	vec3 pic = vec3(0.0);
 	if (s.x >= 0.0 && s.x <= 1.0 && s.y >= 0.0 && s.y <= 1.0) pic = card(s);
-	float hum = 1.0 - bars * (0.5 + 0.5 * sin((uv.y + roll) * 6.2831 * 2.0));
+	float band = 0.5 + 0.5 * sin((uv.y + roll) * 6.2831 * 2.0);
+	float hum = 1.0 - bars * smoothstep(0.35, 0.95, band);   // two dark bars rolling up the picture
 	float scan = 0.88 + 0.12 * sin(uv.y * 900.0);
 	vec2 q = uv - 0.5;
 	float vig = 1.0 - 1.4 * dot(q, q);

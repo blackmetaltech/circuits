@@ -35,6 +35,23 @@ func setup(w: Workbench, g: RepairGadget) -> void:
 	panel.name = "RepairCard"
 	_shot_hooks()
 	_refresh(true)
+	# the idea cards come first, once per repair in a session (R-3: before the safety card); "How it works" opens them again.
+	# Shots skip them unless CB_CONCEPT=<step> asks for one.
+	var cc := OS.get_environment("CB_CONCEPT")
+	var tid := str(wb.backend.ticket.get("id", ""))
+	if cc != "" and cc != "0": show_concept(int(cc) - 1)
+	elif cc == "" and not OS.has_environment("CB_SHOT") and not SEEN.has(tid): show_concept(0)
+
+static var SEEN := {}
+var concept: ConceptCard
+
+## Open the idea cards for this repair at step `at` (the engine's primer query; nothing opens when it has none).
+func show_concept(at := 0) -> void:
+	var d = wb.backend._q("primer", [str(wb.backend.ticket.get("id", ""))])
+	if not (d is Dictionary) or (d as Dictionary).get("steps", []).is_empty(): return
+	if concept and is_instance_valid(concept): concept.queue_free()
+	SEEN[str(wb.backend.ticket.get("id", ""))] = true
+	concept = ConceptCard.open(wb, d, at)
 
 ## QA/shot hooks (run before the bench's CB_L2_REF / CB_POWER): CB_REPAIR_SAFE=1 makes R-3 safe the expert's way (the engine's
 ## dischargeActions: card, HV probe on the anode, lead on the capacitor, meter check); CB_REPAIR_TOOL=id,x,y clips a tool on a pad;
@@ -240,7 +257,10 @@ func _refresh(force := false) -> void:
 	for c in box.get_children(): c.queue_free()
 	var ui = wb.ui
 	var ink := Color(0.10, 0.10, 0.11); var dim := Color(0.32, 0.30, 0.28); var red := Color(0.62, 0.14, 0.08); var green := Color(0.12, 0.42, 0.18)
-	ui._lab(box, str(wb.backend.ticket.get("title", "Repair")), 22, ink, ui.f_semi)
+	var head := HBoxContainer.new(); box.add_child(head)
+	var tl: Label = ui._lab(head, str(wb.backend.ticket.get("title", "Repair")), 22, ink, ui.f_semi)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui._key(head, "How it works", func(): show_concept(0))
 	if is_crt() and wb.backend.safety_pending():
 		var cc: Dictionary = wb.backend.card.get("crt", {}) if wb.backend.card.get("crt", null) is Dictionary else {}
 		ui._lab(box, str(cc.get("title", "Before you open a television: read this")), 18, red, ui.f_semi, true)
@@ -267,7 +287,7 @@ func _status() -> Array:
 	match str(g.get("kind", "")):
 		"tape": nums = "Motor %d rpm (%d %% of speed); it should turn %d to %d rpm." % [roundi(float(g.value)), roundi(float(g.ratio) * 100.0), roundi(float(g.lo)), roundi(float(g.hi))]
 		"cd": nums = "Laser %.1f mA; it reads the disc from %d to %d mA." % [float(g.value), roundi(float(g.lo)), roundi(float(g.hi))]
-		"crt": nums = "B+ lowest %d V, ripple %d V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), roundi(float(g.get("extra", 0.0))), roundi(float(g.hi))]
+		"crt": nums = "DC rail lowest %d V, ripple %d V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), roundi(float(g.get("extra", 0.0))), roundi(float(g.hi))]
 	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"]}
 	var hk: Array = head.get(gadget.kind, ["Works", "Does not work"])
 	return [str(hk[0] if works else hk[1]), "%s %s" % [str(g.get("note", "")), nums], works]
