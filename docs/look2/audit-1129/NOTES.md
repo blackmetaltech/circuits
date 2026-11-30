@@ -302,3 +302,37 @@ Left, in order:
 4. Leads arc over closed covers (R3): wire routing, not repairs.
 5. Wiki page and assets/jobs/R-*.jpg stills; site still says "six chapters" (site changes not in this brief).
 6. Hand play of R-1 and R-2 by mouse this pass; pad and touch; other resolutions. Kenney and Quaternius not searched.
+
+## Wires close-out (11-30, Kofi)
+
+Commits 346676e (lip), 2ed95b9 (iterations), c716888 (ground arcs, wake, 16 iterations), 3211128 (look-ahead). Full look2_wires_flow: 781 checks, 164
+failed (188 at the start, 189 after pass 3). Not green, flow-min not raised. By first fault: bend radius 54 (58), kink 38 (52), ground lead into a
+part 26 (23), mat zigzag 20 (4), probe cable into the board 11 (11), lead through lead 9 (14), ground lead into the board 2 (4), floats 2, sawtooth 1,
+case wall 1 (1), rest frames 0 (14), frame budgets 0 (1), never calms 0. Other flows: camera_flow 12, look2_testbed_flow 43, look2_repairs_flow 165, all pass.
+
+Done:
+- Lip. The first idea, an explicit arc tangent to both spans, did not work: the spans' tangent lines at 14 to 38 mm from the guide are skew and meet low, so an
+  arc of 11 mm radius dipped into the wall (tried three ways, dropped). What worked: the legs of the lead over the wall stood 9 mm from its centre (4 mm wall
+  face 2 + block 3.2 + wire 1.1 + margin 3), so the bend over the top could not be gentler than about 8 mm. RimGuide.LIP_D is 7 mm now (legs 13 mm out;
+  5 gave 44 failed on the quick set, 7 gave 40, 10 gave 42). At rest Rope._lip_arc resamples the curve within 16 to 34 mm of the guide every 2.5 mm and fairs it
+  (smoothing spline, end samples pinned, within 2.2 mm of the rope's own, clear of the wall top, face and band). It gave only a few checks on its own; the wider
+  legs did most of it.
+- Ground leads: two higher arcs (0.55 and 0.7 of the length) before the rope fallback. Small gain (ground lead into a part 5 -> 4 on the quick set).
+- Lead through lead: a rope first published polished wakes the ropes after it. 14 -> 9.
+- Rest: 16 iterations a batch on the worker threads, the rest tests per iteration (REST_MOVE and the 36-iteration tremor window scale with the call), and the
+  collider look-ahead scales with the call (0.8 x 2.5 mm x iterations). The last one was a regression found by the flow: 12 and 16 iterations let a lead through
+  the 3 mm wall of a repair gadget until the look-ahead followed. 19 to 32 frames on the quick set, none frozen.
+
+Not done, with numbers:
+- Mat zigzag rose from 4 to 20 (jobs 1-3 to 6-x, lead 0 and lead 4 from the supply, same place on the mat). The lead leaves a back-facing terminal, curves, then
+  turns the other way to meet the guide: two changes of bend, an S. Fix to try: a turn cost in RimGuide.choose (prefer the wall whose normal lines up with
+  terminal -> guide), or lengthen the stub. Not tried.
+- Probe ground leads: 26 into a part, kinks and bends at 22 to 26 mm height, mostly in the "drawing a wire" state, where the jumpers on the board close every arc.
+  1-3 f1 and 4-1 f2 are the lead's own plug-in part (a coil of 100 boxes; the router's own zone is 12 mm, the flow's 6 mm).
+- Probe cable into the board 11 (0.2 to 0.8 mm at 18.7 to 18.9 mm height, 12 samples, "drawing a wire" and "probe moved"). Not tried: minimum height of the
+  inside span.
+- Item 6 and 7 of the list (testbed torch lead 0 into the case wall 0.6 mm, the V at the clip, the testbed meter lead loops, MCU leads) not touched.
+- Shots wires/close-3-2.jpg and close-testbed-torch.jpg: no lead through a case or the board; 3-2 has a small loop at the red lead near the rim and the probe
+  cable winds round the button; the torch shot still has loops on the board (red meter lead, lower left) and the probe cable runs down the front of the case.
+  Not a yes.
+
