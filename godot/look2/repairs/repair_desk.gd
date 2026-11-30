@@ -192,7 +192,7 @@ func _refresh(force := false) -> void:
 	var w := floorf(vs.x * W_FRAC)
 	panel.custom_minimum_size = Vector2(w, 0); panel.size = Vector2(w, 0)
 	var ph := panel.get_combined_minimum_size().y
-	panel.position = Vector2(vs.x - w - 16, clampf(minf(floorf(vs.y * 0.38), vs.y - ph - 110.0), 16.0, vs.y))   # below the bench supply's displays when it fits
+	panel.position = Vector2(vs.x - w - 16, maxf(16.0, vs.y - ph - 110.0))   # docked low on the right, over the rail: clear of the supply's and the meter's displays
 	var s := _state_sig()
 	if not force and s == _sig: return
 	_sig = s

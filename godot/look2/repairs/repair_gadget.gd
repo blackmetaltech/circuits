@@ -108,7 +108,7 @@ func _tape() -> void:
 	var cas := Node3D.new(); add_child(cas); cas.position = Vector3(-0.012, Y_MAT + 0.0172, zb)
 	var shellm := MeshKit.mat(Color(0.10, 0.10, 0.11), 0.35, 0.0, {"alpha": 0.82, "clearcoat": 0.5})
 	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.100, 0.0120, 0.063), 0.0020), shellm)
-	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.088, 0.0005, 0.030), 0.0004), MeshKit.mat(Color(0.58, 0.54, 0.45), 0.9), Vector3(0, 0.0062, -0.016))   # the paper label (matte, under the lamp)
+	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.088, 0.0005, 0.030), 0.0004), MeshKit.mat(Color(0.36, 0.33, 0.27), 0.95), Vector3(0, 0.0062, -0.016))   # the paper label (matte, under the lamp)
 	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.088, 0.0006, 0.004), 0.0002), MeshKit.mat(Color(0.75, 0.20, 0.12), 0.8), Vector3(0, 0.0064, -0.026))
 	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.058, 0.0006, 0.016), 0.0030), MeshKit.mat(Color(0.75, 0.8, 0.85), 0.05, 0.0, {"alpha": 0.35, "normal": 0.0, "rough_tex": false}), Vector3(0, 0.0064, 0.006))   # the window
 	for i in 2:
@@ -143,9 +143,15 @@ func _tape() -> void:
 	# the cassette door: hinged on the bay's back edge, a big smoked window over the cassette
 	door = Node3D.new(); add_child(door); door.position = Vector3(0, Y_MAT + size.y + 0.002, -d * 0.5 + zc)
 	var dd := bay + 0.001
-	MeshKit.add(door, MeshKit.rounded_box(Vector3(w + 0.002, 0.0040, dd), 0.0018), top, Vector3(0, 0, dd * 0.5))
+	# a frame round the window (not a plate under it: the reels must show through)
+	var wx0 := -0.012 - 0.054; var wx1 := -0.012 + 0.054; var wz0 := dd * 0.5 - 0.030; var wz1 := dd * 0.5 + 0.030
+	var ww := w + 0.002
+	MeshKit.add(door, MeshKit.rounded_box(Vector3(ww, 0.0040, wz0), 0.0012), top, Vector3(0, 0, wz0 * 0.5))
+	MeshKit.add(door, MeshKit.rounded_box(Vector3(ww, 0.0040, dd - wz1), 0.0012), top, Vector3(0, 0, (wz1 + dd) * 0.5))
+	MeshKit.add(door, MeshKit.rounded_box(Vector3(wx0 + ww * 0.5, 0.0040, wz1 - wz0), 0.0012), top, Vector3((-ww * 0.5 + wx0) * 0.5, 0, dd * 0.5))
+	MeshKit.add(door, MeshKit.rounded_box(Vector3(ww * 0.5 - wx1, 0.0040, wz1 - wz0), 0.0012), top, Vector3((ww * 0.5 + wx1) * 0.5, 0, dd * 0.5))
 	MeshKit.add(door, MeshKit.rounded_box(Vector3(0.104, 0.0010, 0.056), 0.0035), MeshKit.mat(Color(0.30, 0.34, 0.38), 0.04, 0.0, {"alpha": 0.22, "clearcoat": 1.0, "normal": 0.0, "rough_tex": false}), Vector3(-0.012, 0.0022, dd * 0.5))
-	MeshKit.add(door, MeshKit.rounded_box(Vector3(0.108, 0.0006, 0.060), 0.0038), MeshKit.mat(Color(0.08, 0.08, 0.09), 0.5), Vector3(-0.012, 0.0019, dd * 0.5))
+
 	_door_open_deg = 35.0   # low: open wider, it hid the scope's CH1 input
 	var keys := [["STOP", Color(0.16, 0.16, 0.17)], ["PLAY", Color(0.75, 0.30, 0.10)], ["FF", Color(0.16, 0.16, 0.17)], ["REW", Color(0.16, 0.16, 0.17)]]
 	for i in keys.size(): _key(lid, Vector3(-0.040 + i * 0.015, 0.0035, d * 0.5 - 0.012), keys[i][1], keys[i][0])
