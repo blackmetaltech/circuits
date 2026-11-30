@@ -288,6 +288,10 @@ func _fit_paper(p, sc, v) -> void:
 	if cap > 0.0: room = minf(room, cap)
 	var bt := bin_top_under(p.position.x, p.position.x + p.custom_minimum_size.x)
 	if bt > p.position.y + 220.0: room = minf(room, bt - p.position.y - 14.0)   # Q9: a long ticket stops above the parts bin and scrolls
+	# hand play 12-01 (R-3): the television's working card docks left under the ticket at a fixed top (Q8, R6); the ticket ran under it
+	var rd = bench.repair_desk if "repair_desk" in bench else null
+	if rd != null and is_instance_valid(rd) and rd.panel != null and rd.is_crt() and not rd.safety_modal():
+		room = minf(room, rd.card_rect(get_viewport().get_visible_rect().size).position.y - p.position.y - 14.0)
 	var frame := 10.0 + 14.0 + 18.0   # the red edge and the margins
 	var h: float = minf(v.get_combined_minimum_size().y, maxf(room - frame, 80.0))
 	if absf(sc.custom_minimum_size.y - h) > 0.5:
@@ -985,6 +989,22 @@ class SchematicView extends Control:
 				draw_arc(mid, 22, 0, TAU, 40, col, 2.5, true)
 				draw_string(font, mid + Vector2(-8, 8), "M", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
 			_:
+				if pins.size() > 2:
+					# hand play 12-01 (6-2): an op-amp or any chip was a line from its first pin to its last with a small box on it (it read as
+					# a fuse, and the TL072 looked missing). A chip is a box over all its pins, each pin named where the wires meet it.
+					var bb := Rect2(P.call(pins[0]), Vector2.ZERO)
+					for q in pins: bb = bb.expand(P.call(q))
+					bb = bb.grow_individual(10.0, maxf(10.0, (0.6 * s - bb.size.y) * 0.5), 10.0, maxf(10.0, (0.6 * s - bb.size.y) * 0.5))
+					draw_rect(bb, Color(0.07, 0.08, 0.09), true); draw_rect(bb, col, false, 2.5)
+					var names: Array = p.get("pin_labels", [])
+					for i in mini(names.size(), pins.size()):
+						var pp: Vector2 = P.call(pins[i])
+						draw_circle(pp, 3.5, col)
+						var tw := font.get_string_size(str(names[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+						var dx := 5.0 if pp.x < bb.get_center().x else -5.0 - tw   # inside the box on either side
+						draw_string(font, pp + Vector2(dx, 15 if pp.y < bb.get_center().y else -6), str(names[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.72, 0.78, 0.84))
+					draw_string(font, Vector2(bb.position.x, bb.end.y + 22), str(p.get("label", "")) if str(p.get("label", "")) != "" else str(p.get("partId", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))
+					return
 				draw_line(a, c, col, 2.0)
 				draw_rect(Rect2(mid - Vector2(16, 10), Vector2(32, 20)), col, false, 2.0)
 		draw_string(font, mid + nrm * 26 + Vector2(-20, 6), str(p.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))

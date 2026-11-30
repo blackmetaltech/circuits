@@ -367,7 +367,7 @@ func _safety_rows(ui, ink: Color, dim: Color, red: Color, green: Color) -> void:
 		if str(p.uid) == "f7": tube = p
 		else: cap = p
 	var hand := HBoxContainer.new(); hand.add_theme_constant_override("separation", 6); box.add_child(hand)
-	ui._key(hand, "One hand" if not one_hand else "Both hands", func(): set_one_hand(not one_hand), "", false, one_hand)
+	ui._key(hand, "Hand in pocket" if not one_hand else "Take hand out", func(): set_one_hand(not one_hand), "", false, one_hand)   # hand play 12-01: "One hand" / "Both hands" read as the state, not the action
 	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 6); row.add_theme_constant_override("v_separation", 6); box.add_child(row)
 	var t = ch.get("tool", null)
 	for id in ["hv", "lead", "wire"]:
