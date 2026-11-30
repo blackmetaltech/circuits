@@ -1849,6 +1849,9 @@ func set_tool(t: String) -> void:
 	if t in ["wire", "red", "black", "probe", "probe2"] and tool != t and view in [1, 2] and not _cam_moved() and mode in ["job", "free"] and board != null and not case_closed():
 		set_view(5)
 	tool = t
+	# BUGS R13: the hover highlight is only kept up in select mode; a part lit before a tool was picked stayed "lit" under it, and the
+	# next Esc then blocked that stale part, so the part's readout and Shift+wheel were dead until a second Esc
+	if t != "select" and not _pick_hl.is_empty(): _set_pick_hl({})
 	if t != "place": _clear_ghost()
 	wire_from = Vector2i(-1, -1); _wire_click = false; _clear_wire_preview()   # any tool change (W again, Esc) drops a half-drawn wire
 	_refresh_targets()

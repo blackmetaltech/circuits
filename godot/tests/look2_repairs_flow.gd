@@ -458,6 +458,32 @@ func _r3() -> void:
 		var sp := wb.cam.unproject_position(cbb.get_center() + Vector3(0, cbb.size.y * 0.35, 0))
 		var it := wb._pick_item(sp)
 		ok(str(it.get("kind", "")) == "part" and str(it.get("id", "")) == _uid_at("cap-el-hv", 16, 4), "R-3: the pointer on the capacitor's can picks the capacitor, not a wire (%s)" % str(it))
+	# BUGS R13: the capacitor lit under the pointer, a discharge tool picked, one Esc: the hover and Shift+wheel were dead until a second Esc
+	# (Esc blocked the stale lit part, not one the pointer was on). After one Esc the readout comes back and Shift+wheel steps the value.
+	var cap_uid := _uid_at("cap-el-hv", 16, 4)
+	var cnode: Part3D = wb.parts3d.get(cap_uid, null)
+	if cnode:
+		var cb2 := CableRoute.merged(cnode)
+		var csp := wb.cam.unproject_position(cb2.get_center() + Vector3(0, cb2.size.y * 0.35, 0))
+		var csp_win: Vector2 = wb.get_viewport().get_final_transform() * csp
+		var aside: Vector2 = wb.get_viewport().get_final_transform() * (csp + Vector2(0, -260))
+		wb.set_tool("select"); wb._esc_block = ""
+		var mv := InputEventMouseMotion.new(); mv.position = csp_win; Input.parse_input_event(mv); await _frames(2)
+		ok(str(wb._pick_hl.get("id", "")) == cap_uid, "R-3 (R13): the pointer on the capacitor lights it")
+		dk.one_hand = true; dk.pick("lead")
+		ok(wb.tool == "discharge", "R-3 (R13): the discharge lead is in hand")
+		var mv0 := InputEventMouseMotion.new(); mv0.position = aside; Input.parse_input_event(mv0); await _frames(2)   # the pointer goes to the card for the tool
+		wb.esc(); await _frames(2)
+		ok(wb.tool == "select", "R-3 (R13): one Esc puts the tool down")
+		var mv1 := InputEventMouseMotion.new(); mv1.position = csp_win; Input.parse_input_event(mv1); await _frames(2)
+		ok(str(wb._pick_hl.get("id", "")) == cap_uid and wb.hover_tip.contains("Shift+wheel"), "R-3 (R13): after one Esc the capacitor's readout is back (%s)" % wb.hover_tip.left(60))
+		await create_timer(0.4).timeout
+		var val0 := float(wb.backend.parts.filter(func(q): return str(q.uid) == cap_uid)[0].value)
+		var wh := InputEventMouseButton.new(); wh.button_index = MOUSE_BUTTON_WHEEL_UP; wh.pressed = true; wh.shift_pressed = true; wh.position = csp_win
+		Input.parse_input_event(wh); await _frames(2)
+		var val1 := float(wb.backend.parts.filter(func(q): return str(q.uid) == cap_uid)[0].value)
+		ok(val1 != val0, "R-3 (R13): after one Esc Shift+wheel on the capacitor steps its value (%.0f -> %.0f uF)" % [val0 * 1e6, val1 * 1e6])
+		dk.one_hand = false
 	ok(_swap(_uid_at("cap-el-hv", 16, 4), _item("cap-el-hv", 220e-6, "400V", "CE"), 16, 4, 1), "R-3: a new 220 uF 400 V part goes in")
 	await _power(true); await _step(1.5)
 	ok(bool(_g().works) and float(_g().value) > 300.0, "R-3 right fix: B+ never under %s V; the engine says the picture is steady" % str(_g().get("value", "")))

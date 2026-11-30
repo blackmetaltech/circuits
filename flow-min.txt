@@ -1,5 +1,6 @@
 # minimum check count per flow (core/qa/run-flow.sh fails a flow that prints fewer). Raise only: RAISE=1 scripts/flows.sh after a green run.
 boot_flow 13
+camera_flow 12
 ch1_engine_flow 164
 ch2_engine_flow 97
 ch3_engine_flow 62
@@ -14,6 +15,7 @@ look2_ch45_flow 248
 look2_ch6_flow 190
 look2_frame_flow 72
 look2_pad_flow 18
+look2_repairs_flow 179
 look2_save_flow 4
 look2_swap_flow 18
 look2_testbed_flow 43
@@ -23,5 +25,3 @@ n5_flow 96
 save_migrate_flow 13
 sfx_flow 42
 stall_flow 54
-camera_flow 12
-look2_repairs_flow 165
