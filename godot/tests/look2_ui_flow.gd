@@ -69,6 +69,8 @@ func _ticket(id: String, st: String, result: bool) -> void:
 	ok(cd.scale == Vector2.ONE, "%s %s: the card is never scaled (%s)" % [id, st, str(cd.scale)])
 	ok(r.position.x >= 0.0 and r.position.y >= 0.0 and r.end.x <= vs.x and r.end.y <= vs.y - rail + 0.5, "%s %s: the card is in the window and above the rail (%s of %s, rail %d)" % [id, st, str(r), str(vs), int(rail)])
 	ok(r.size.x <= vs.x * 0.30 + 0.5, "%s %s: the card is %d %% of the width" % [id, st, int(100.0 * r.size.x / vs.x)])
+	var bt: float = wb.ui.bin_top_under(r.position.x, r.end.x)
+	ok(r.end.y <= bt + 1.0 or bt <= r.position.y + 220.0, "%s %s: the card ends above the parts bin (card bottom %d, bin top %s) (Q9)" % [id, st, int(r.end.y), str(int(bt)) if bt < INF else "not under it"])
 	var small: Array = []
 	for c in cd.find_children("*", "", true, false):
 		if c is Label or c is Button:
@@ -79,7 +81,7 @@ func _ticket(id: String, st: String, result: bool) -> void:
 	for nm: Label in cd.find_children("SpecName", "Label", true, false):
 		var val: Label = nm.get_parent().find_child("SpecValue", false, false)
 		if nm.size.x < cd.size.x * 0.5 or nm.get_line_count() > 4: narrow.append("%s w%d lines%d" % [nm.text.left(14), int(nm.size.x), nm.get_line_count()])
-		if val == null or val.position.y < nm.position.y + nm.size.y - 1.0: below = false
+		if val == null or (val.visible and val.position.y < nm.position.y + nm.size.y - 1.0): below = false   # a value is hidden until there is one
 	ok(narrow.is_empty(), "%s %s: the description keeps the width, never a column of single words %s" % [id, st, str(narrow)])
 	ok(below, "%s %s: each measured value is on its own line under the condition" % [id, st])
 	if result:

@@ -246,12 +246,26 @@ func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	_fit_paper.call_deferred(p, sc, v)
 	return v
 
+## Q9: the top (canvas px) of the parts bin where it lies under the canvas columns x0..x1 in the current view's pose, or INF.
+func bin_top_under(x0: float, x1: float) -> float:
+	var sb: Node3D = bench.sort_box if "sort_box" in bench else null
+	if sb == null or not sb.visible or bench.mode != "job": return INF
+	var bb := CableRoute.merged(sb, [], true)
+	if bb.size == Vector3.ZERO: return INF
+	var pts: Array = []
+	for i in 8: pts.append(sb.global_transform * (bb.position + bb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
+	var r: Rect2 = bench._pose_rect(bench.g_tgt, bench.g_yaw, bench.g_pitch, bench.g_dist, get_viewport().get_visible_rect().size.aspect(), pts)
+	if r.size.x <= 0.0 or r.end.x < x0 or r.position.x > x1: return INF
+	return r.position.y
+
 ## The card is as tall as its content, never taller than the room above the tool rail (or `_card_cap`): the rest scrolls.
 func _fit_paper(p, sc, v) -> void:
 	if not is_instance_valid(p) or not is_instance_valid(sc) or not is_instance_valid(v): return
 	var room: float = _canvas_h() - p.position.y - _rail_h - 72.0
 	var cap: float = float(p.get_meta("cap", 0.0))
 	if cap > 0.0: room = minf(room, cap)
+	var bt := bin_top_under(p.position.x, p.position.x + p.custom_minimum_size.x)
+	if bt > p.position.y + 220.0: room = minf(room, bt - p.position.y - 14.0)   # Q9: a long ticket stops above the parts bin and scrolls
 	var frame := 10.0 + 14.0 + 18.0   # the red edge and the margins
 	var h: float = minf(v.get_combined_minimum_size().y, maxf(room - frame, 80.0))
 	if absf(sc.custom_minimum_size.y - h) > 0.5:
@@ -457,7 +471,8 @@ func _job_card() -> void:
 		var mark := _ink(row, "[ ]", 18, INK, f_type, false); mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(col)
 		var nm := _ink(col, _short(str(s.get("id", "")), str(s.get("name", ""))), 18, INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.name = "SpecName"
-		var val := _ink(col, "—", 19, INK, f_type, true); val.size_flags_horizontal = Control.SIZE_EXPAND_FILL; val.name = "SpecValue"
+		var val := _ink(col, "", 19, INK, f_type, true); val.size_flags_horizontal = Control.SIZE_EXPAND_FILL; val.name = "SpecValue"
+		val.visible = false   # shown once there is a value (a "—" placeholder read as a stray dash and cost a line per check: Q9)
 		_spec_vals[str(s.id)] = [mark, val]
 	_failure(v, short)
 	if str(t.get("on_board", "")) != "" and not done: _ink(v, str(t.on_board), 18, INK, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
@@ -846,7 +861,7 @@ func _refresh_live() -> void:
 			# R10 (11-30): the engine reports the worst condition's value; say which test it is from, so it is not read against the live card
 			var m_in: Dictionary = res.get("measuredIn", {})
 			if m_in.has(id): txt += ", %s test" % str(m_in[id])
-		val.text = txt if txt != "" else "—"
+		val.text = txt; val.visible = txt != ""
 		if specs.has(id):
 			var ok: bool = bool(specs[id].get("pass", false))
 			# 0.7 (Mina, 1-3): a row whose words include "rating" also stands for the unnamed ratings check; it showed a green tick on a test that failed on a part's power
