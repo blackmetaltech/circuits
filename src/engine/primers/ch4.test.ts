@@ -56,7 +56,8 @@ describe('chapter 4 cards: c4.ripple', () => {
 describe('chapter 4 cards: c4.zener', () => {
   it('zener_iv: the 1N4733A reads 4.76 V at 5 mA and 5.18 V at 60 mA; a lot more current changes the voltage only a little', () => {
     const z = v('c4.zener', 'zener_iv'); near(z.vzAt5ma!, 4.76, 0.02); near(z.vzAt60ma!, 5.18, 0.02); expect(z.vzAt60ma! - z.vzAt5ma!).toBeLessThan(0.5); expect(z.vzAt5ma! - z.vzAt01ma!).toBeGreaterThan(0.05);
-    const p = step('c4.zener', 'zener_iv').plot!; for (let i = 1; i < p.x.length; i++) expect(p.x[i]!).toBeGreaterThan(p.x[i - 1]!);
+    const p = step('c4.zener', 'zener_iv').plot!; for (let i = 1; i < p.x.length; i++) expect(p.x[i]!).toBeGreaterThanOrEqual(p.x[i - 1]!);   // dense (audit P1): 40+ samples, so two neighbours can round to one value
+    expect(p.x[p.x.length - 1]! - p.x[0]!).toBeGreaterThan(0.4);
   });
   it('zener_feed: 14.4 V in with no load puts about 26 mA and 0.13 W in the Zener (hand: 26 mA, 0.13 W); 10.8 V with 16 mA of load leaves it about 1 mA and OUT 4.69 V, under the 4.76 V it reads at 5 mA', () => {
     const idle = at('c4.zener', 'zener_feed', 'vin', 14.4), a = step('c4.zener', 'zener_feed').demo!.settings.find((s) => s.at.vin === 14.4 && s.at.load === 0)!.values;

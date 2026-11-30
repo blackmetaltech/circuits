@@ -1,7 +1,7 @@
 // Chapter 4 "Mains & Rectifiers" concept cards (docs/PRIMERS.md section 3, chapter 4). Every number is the solver's, a catalogue model's closed form, or the bench's thermal law.
 import { LEVEL_DEFS } from '../../data/levels';
 import { sine } from '../../sim/mna/waveforms';
-import { axis, ckt, demo, getDef, mark, op, r3, r4, step, tran, type ElSpec, type PartSpec } from './lib';
+import { axis, ckt, dense, demo, getDef, mark, op, r3, r4, sample, step, tran, type ElSpec, type PartSpec, series } from './lib';
 import type { CardSpec, PrimerPlot } from './types';
 
 /** The demo values of chapter 4 (none equals a job's own value: asserted in primers.test.ts). */
@@ -64,10 +64,11 @@ function ac() {
 // ---------------------------------------------------------------- c4.diode
 function diode() {
   const ma = DEMO4.diodeMa, vs = ma.map((i) => r4(op(ckt([['d1', '1n4007', null, 'DO41', { A: 'a', K: '0' }]], [['I', 'i1', '0', 'a', { i: i / 1000 }]])).v('a')));
-  const plot: PrimerPlot = { xLabel: axis('diodeV'), yLabel: axis('amps'), x: vs, y: ma.map((i) => i / 1000), logY: true, xQuantity: 'voltage', yQuantity: 'current' };
+  const cD = sample((i) => [op(ckt([['d1', '1n4007', null, 'DO41', { A: 'a', K: '0' }]], [['I', 'i1', '0', 'a', { i: i / 1000 }]])).v('a'), i / 1000], Math.min(...ma), Math.max(...ma), { log: true, stops: ma });
+  const plot: PrimerPlot = { xLabel: axis('diodeV'), yLabel: axis('amps'), x: cD.x, y: cD.y, logY: true, xQuantity: 'voltage', yQuantity: 'current' };
   const m = mains(), b = bridge(DEMO4.bridge.vrms, m.f, null, null, 6, DEMO4.bridge.rLoad), n = stride(b.t.length, 100);
   const inPeak = DEMO4.bridge.vrms * Math.SQRT2, outPeak = b.max;
-  const plotB: PrimerPlot = { xLabel: axis('c4ms'), yLabel: axis('c4volts'), x: ms(b.t, n), y: thin(b.inp, n), more: [{ label: mark('c4output'), quantity: 'voltage', y: thin(b.out, n) }], xQuantity: 'time', yQuantity: 'voltage' };
+  const plotB: PrimerPlot = { xLabel: axis('c4ms'), yLabel: axis('c4volts'), x: ms(b.t, n), y: thin(b.inp, n), label: series('c4input'), more: [{ label: mark('c4output'), quantity: 'voltage', y: thin(b.out, n) }], xQuantity: 'time', yQuantity: 'voltage' };
   return [
     step('diode_iv', { v1: vs[1]!, i1: ma[1]!, v2: vs[4]!, i2: ma[4]! / 1000 }, { values: { v10ma: vs[1]!, v1a: vs[4]!, v1ma: vs[0]! }, plot, quantities: ['voltage', 'current'] }),
     step('diode_bridge', { drops: r3(inPeak - outPeak) }, { values: { inputPeak: r3(inPeak), outputPeak: r3(outPeak), dropsTotal: r3(inPeak - outPeak) }, params: { rOhm: DEMO4.bridge.rLoad }, plot: plotB, quantities: ['voltage', 'current'] }),
@@ -104,7 +105,8 @@ const zenerCkt = (vin: number | null, ma: number | null, loadMa: number): Return
 };
 function zener() {
   const z = DEMO4.zener, sweep = z.sweepMa.map((i) => r4(op(zenerCkt(null, i, 0)).v('o')));
-  const plot: PrimerPlot = { xLabel: axis('revV'), yLabel: axis('revMa'), x: sweep, y: [...z.sweepMa], xQuantity: 'voltage', yQuantity: 'current' };
+  const cZ = sample((i) => [op(zenerCkt(null, i, 0)).v('o'), i], Math.min(...z.sweepMa), Math.max(...z.sweepMa), { log: true, stops: z.sweepMa });
+  const plot: PrimerPlot = { xLabel: axis('revV'), yLabel: axis('revMa'), x: cZ.x, y: cZ.y, xQuantity: 'voltage', yQuantity: 'current' };
   const feed = (vin: number, loadMa: number): { out: number; iR: number; iZ: number; pZ: number; pR: number } => {
     const o = op(zenerCkt(vin, null, loadMa)), out = o.v('o'), iR = ((vin - out) / z.rs) * 1000, iZ = -o.i('z1') * 1000;
     return { out, iR, iZ, pZ: (out * iZ) / 1000, pR: (iR / 1000) * (iR / 1000) * z.rs };
@@ -125,8 +127,8 @@ function zener() {
 // ---------------------------------------------------------------- c4.regheat
 function regheat() {
   const { airC, paths, power } = DEMO4.theta, tOf = (p: number, th: number): number => steadyT(airC, p, th);
-  const grid: number[] = []; for (let p = power.min; p <= power.max + 1e-9; p += 0.5) grid.push(Number(p.toFixed(1)));
-  const plot: PrimerPlot = { xLabel: axis('watts'), yLabel: axis('chipC'), x: grid, y: grid.map((p) => r3(tOf(p, paths[0]!))), more: paths.slice(1).map((th) => ({ label: mark('c4path', { th }), quantity: 'temperature' as const, y: grid.map((p) => r3(tOf(p, th))) })), xQuantity: 'power', yQuantity: 'temperature' };
+  const grid: number[] = []; for (let p = power.min; p <= power.max + 1e-9; p += power.step) grid.push(Number(p.toFixed(2)));   // the demo's own grid: every setting a player can pick is a point
+  const plot: PrimerPlot = { xLabel: axis('watts'), yLabel: axis('chipC'), x: grid, y: grid.map((p) => r3(tOf(p, paths[0]!))), label: mark('c4path', { th: paths[0]! }), more: paths.slice(1).map((th) => ({ label: mark('c4path', { th }), quantity: 'temperature' as const, y: grid.map((p) => r3(tOf(p, th))) })), xQuantity: 'power', yQuantity: 'temperature' };
   const d = demo('theta', [{ id: 'watts', unit: 'W', quantity: 'power', ...power }, { id: 'theta', unit: '°C/W', quantity: 'resistance', options: [...paths], initial: paths[0] }],
     [{ id: 'chipC', unit: '°C', quantity: 'temperature' }], (a) => ({ values: { chipC: r3(tOf(a.watts!, a.theta!)) } }), { plot });
   const p = 2.4, th = getDef('lm317')!.variants[0]!.thermal;
@@ -142,7 +144,8 @@ function adj() {
   const { vin, r1, r2 } = DEMO4.adj, m = getDef('lm317')!.model;
   const out = (rb: number): number => op(ckt([['u1', 'lm317', null, 'TO220', { IN: 'in', OUT: 'o', ADJ: 'a' }]], [['V', 'vs', 'in', '0', { v: vin }], ['R', 'r1', 'o', 'a', { r: r1 }], ['R', 'r2', 'a', '0', { r: rb }]])).v('o');
   const vs = r2.map(out);
-  const plot: PrimerPlot = { xLabel: axis('c4r2'), yLabel: axis('c4outV'), x: [...r2], y: vs.map(r3), xQuantity: 'resistance', yQuantity: 'voltage' };
+  const cA = dense(out, Math.min(...r2) * 0.6, Math.max(...r2) * 1.4, { log: true, stops: r2 });
+  const plot: PrimerPlot = { xLabel: axis('c4r2'), yLabel: axis('c4outV'), x: cA.x, y: cA.y, xQuantity: 'resistance', yQuantity: 'voltage' };
   const d = demo('adj_set', [{ id: 'r2', unit: 'Ω', quantity: 'resistance', options: [...r2], initial: r2[0] }], [{ id: 'out', unit: 'V', quantity: 'voltage' }], (a) => ({ values: { out: r3(out(a.r2!)) } }), { plot });
   return [
     step('adj_reg', { vref: m.Vref! }, { values: { vref: m.Vref! }, params: { vref: m.Vref! }, quantities: ['voltage', 'current'] }),

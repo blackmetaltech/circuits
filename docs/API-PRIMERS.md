@@ -34,10 +34,19 @@ PrimerStep = {
 Quantity = 'voltage' | 'current' | 'resistance' | 'power' | 'temperature' | 'charge' | 'field' | 'gain' | 'time'
 PrimerPlot = { xLabel, yLabel,  // labels end with the unit in brackets
   x: number[], y: number[], marks?: {x, y, label}[],
+  label?: string,               // name of the main (y) curve; set on every plot that has `more`
   xQuantity?, yQuantity?,       // y series takes its quantity's colour; x axes are paper
-  more?: {label, quantity, y: number[]}[],   // more series on the same x
+  more?: {label, quantity, y: number[], ownScale?: boolean}[],   // more series on the same x
   logX?: boolean, logY?: boolean }
 ```
+
+**Dense curves (11-30, audit P1).** Every plot is drawn from at least `MIN_SAMPLES` = 32 engine samples (the card draws them as one smooth line, never as straight segments between a few demo stops).
+`sample()` / `dense()` in `lib.ts` build them: a uniform (or log-spaced) grid over the control's range, merged with the demo's own control values, so the curve passes exactly through every setting a
+player can pick. The x values rise (the hysteresis loop is the one exception: it goes up and back). Same input, same samples. `primers.test.ts` holds all of it: the sample count of every step,
+demo and per-setting plot; the curve against the solver at each stop (ohm_volts, ohm_law, led_curve, rating, sag, adj_set, gm); and that a plot with more than one curve names every curve.
+Two curves of one quantity (input and output, both volts): the card draws the second dashed and darker, and each is labelled at its end. `ownScale: true` (the 5-4 input, millivolts beside a volt output)
+draws that series on its own vertical scale, with its numbers on the right edge. The pictures that make up a curve of their own (debounce, reservoir, slew, chatter, hysteresis, gm) carry a tag, "sketch: the shape,
+not the numbers", and have no numbers on their axes; the engine's curve for the same step is the plot beside them.
 
 ## Colour key (one colour per quantity, on every card and plot)
 

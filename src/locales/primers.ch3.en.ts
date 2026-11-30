@@ -77,6 +77,8 @@ export const primersCh3En: Record<string, string> = {
   'primers.out.rl_rise.power': 'Power from the supply',
   'primers.out.rl_rise.rAdd': 'Resistor added',
   'primers.ctl.share_charge.r': 'Switch resistance',
+  'primers.series.c3first': 'first capacitor',
+  'primers.series.c3second': 'second capacitor',
   'primers.out.share_charge.vShared': 'Shared voltage',
   'primers.out.share_charge.before': 'Energy before',
   'primers.out.share_charge.after': 'Energy after',

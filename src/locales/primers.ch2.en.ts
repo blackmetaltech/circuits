@@ -62,6 +62,8 @@ export const primersCh2En: Record<string, string> = {
   'primers.out.copy.box': 'Box',
   'primers.out.copy.copy': 'Copy',
   'primers.ctl.pot_balance.l': 'Jockey position from end A',
+  'primers.series.c2open': 'cell alone',
+  'primers.series.c2loaded': 'resistor across the cell',
   'primers.out.pot_balance.open': 'Needle, cell alone',
   'primers.out.pot_balance.loaded': 'Needle, resistor across the cell',
   'primers.out.pot_balance.gradient': 'Gradient',

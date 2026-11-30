@@ -1,7 +1,7 @@
 // Chapter 3 "Charge" concept cards (docs/PRIMERS.md section 3, chapter 3). Capacitor fill, RC charging, the probe's load, logic thresholds and bounce, the RC filter,
 // the coil's current, capacitor banks and stored energy. Every number is the solver's: transients (`tran`) of catalogue and ideal parts, or operating points.
 import { INSTRUMENTS } from '../../data/parts';
-import { ckt, demo, op, r3, r4, step, axis, mark, tran, type ElSpec } from './lib';
+import { ckt, dense, demo, op, r3, r4, step, axis, mark, tran, type ElSpec, series } from './lib';
 import { log } from '@core/numerics/dmath';
 import { pwl } from '../../sim/mna/waveforms';
 import type { CardSpec, PrimerPlot } from './types';
@@ -30,7 +30,7 @@ function cap() {
   const run = (c: number) => { const r = tran(ckt([['c1', 'cap-ideal', c * 1e-6, 'ideal', { '1': 'a', '2': '0' }]], [['I', 'i1', '0', 'a', { i: ma / 1000 }]]), { h: 0.005, tStop: tEnd, probes: ['v(a)'] }); return r; };
   const runs = cs.map(run), end = runs.map((r) => r.series['v(a)']![r.t.length - 1]!);
   const d = demo('fill', [{ id: 'c', unit: 'µF', quantity: 'charge', options: [...cs], initial: cs[0] }], [{ id: 'vEnd', unit: 'V', quantity: 'voltage' }],
-    (a) => { const k = cs.indexOf(a.c as never), r = runs[k]!; return { values: { vEnd: r3(end[k]!) }, plot: { xLabel: axis('c3s'), yLabel: axis('c3volts'), x: thin(r.t, 5).map(r4), y: thin(r.series['v(a)']!, 5).map(r4), xQuantity: 'time', yQuantity: 'voltage' } }; });
+    (a) => { const k = cs.indexOf(a.c as never), r = runs[k]!; return { values: { vEnd: r3(end[k]!) }, plot: { xLabel: axis('c3s'), yLabel: axis('c3volts'), x: thin(r.t, 2).map(r4), y: thin(r.series['v(a)']!, 2).map(r4), xQuantity: 'time', yQuantity: 'voltage' } }; });
   return [
     step('plates', {}, { params: { packV: 4.8 }, quantities: ['charge', 'current', 'voltage'] }),
     step('fill', { t: tEnd, c1: cs[0], v1: r3(end[0]!), c3: cs[2], v3: r3(end[2]!) }, { values: { v1: r3(end[0]!), v3: r3(end[2]!), seconds: tEnd }, params: { ma }, demo: d, quantities: ['charge', 'voltage', 'time'] }),
@@ -138,7 +138,8 @@ function storedMj(cUf: number, v: number): number {
 function energy() {
   const { c, volts, share } = DEMO3.energy, es = volts.map((v) => storedMj(c, v));
   const at = (v: number): number => es[volts.indexOf(v as never)]!;
-  const plot: PrimerPlot = { xLabel: axis('c3volts'), yLabel: axis('c3mJ'), x: [...volts], y: es.map(r3), xQuantity: 'voltage', yQuantity: 'power' };
+  const cE = dense((v) => storedMj(c, v), 0, Math.max(...volts), { n: 33, stops: volts });
+  const plot: PrimerPlot = { xLabel: axis('c3volts'), yLabel: axis('c3mJ'), x: cE.x, y: cE.y, xQuantity: 'voltage', yQuantity: 'power' };
   const run = (rs: number) => {
     const c1 = share.c1 * 1e-6, c2 = share.c2 * 1e-6, tau = rs * ((c1 * c2) / (c1 + c2)), tStop = 12 * tau;
     const circ = ckt([['c1', 'cap-ideal', c1, 'ideal', { '1': 'a', '2': '0' }], ['c2', 'cap-ideal', c2, 'ideal', { '1': 'b', '2': '0' }]], [['SWT', 'sw', 'a', 'b', { ron: rs, roff: 1e9 }, pwl([[0, 1], [1, 1]])]]);
@@ -150,7 +151,7 @@ function energy() {
   const runs = share.rs.map(run);
   const d = demo('share_charge', [{ id: 'r', unit: 'Ω', quantity: 'resistance', options: [...share.rs], initial: share.rs[0] }],
     [{ id: 'vShared', unit: 'V', quantity: 'voltage' }, { id: 'before', unit: 'mJ', quantity: 'power' }, { id: 'after', unit: 'mJ', quantity: 'power' }, { id: 'heat', unit: 'mJ', quantity: 'power' }],
-    (a) => { const q = runs[share.rs.indexOf(a.r as never)]!, n = Math.ceil(q.t.length / 200); return { values: { vShared: r3(q.vEnd), before: r3(q.eb), after: r3(q.ea), heat: r3(q.heat) }, plot: { xLabel: axis('c3us'), yLabel: axis('c3volts'), x: thin(q.t, n).map((x) => r4(x * 1e6)), y: thin(q.va, n).map(r4), more: [{ label: axis('c3volts'), quantity: 'voltage', y: thin(q.vb, n).map(r4) }], xQuantity: 'time', yQuantity: 'voltage' } }; });
+    (a) => { const q = runs[share.rs.indexOf(a.r as never)]!, n = Math.ceil(q.t.length / 200); return { values: { vShared: r3(q.vEnd), before: r3(q.eb), after: r3(q.ea), heat: r3(q.heat) }, plot: { xLabel: axis('c3us'), yLabel: axis('c3volts'), x: thin(q.t, n).map((x) => r4(x * 1e6)), y: thin(q.va, n).map(r4), label: series('c3first'), more: [{ label: series('c3second'), quantity: 'voltage', y: thin(q.vb, n).map(r4) }], xQuantity: 'time', yQuantity: 'voltage' } }; });
   const q = runs[0]!;
   return [
     step('half_cv2', { c, e1: r3(at(18)), v1: 18, e2: r3(at(36)), v2: 36 }, { values: { uf: c, e1: r3(at(18)), e2: r3(at(36)) }, params: { cUf: c }, plot, quantities: ['power', 'voltage', 'charge'] }),

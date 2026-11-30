@@ -282,6 +282,7 @@ func p_gm(r: Rect2) -> void:
 	var p := Vector2(lerpf(x0, x1, up), yb - (yb - yt) * f.call(up)); dot(p, 8.0, INK)
 	var slope: float = 5.0 * f.call(up) * (yb - yt) / (x1 - x0) * 1.0
 	var d := Vector2(1.0, -slope).normalized() * 90.0; line(p - d, p + d, QCOL.gain, 3.5)
+	sketch(Vector2(x1, yt - 12))
 	txt(Vector2(x0 + 6, yt - 12), "collector current", DIM, 16, -1); txt(Vector2((x0 + x1) * 0.5, yb + 30), "base-emitter voltage", DIM, 16, 0)
 	tag(p + Vector2(-20, -40), "gm %s mA/V" % num(gmv) if gmv < 1000.0 else "gm %s" % num(gmv), QCOL.gain.darkened(0.15), 17, 1)
 	var cx := r.position.x + r.size.x * 0.24; var cy := r.get_center().y

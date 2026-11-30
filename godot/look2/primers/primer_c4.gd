@@ -114,6 +114,7 @@ func p_reservoir(r: Rect2) -> void:
 	txt(Vector2(x1 - 6, lerpf(yb, yt, pk) - 22), "ripple %s V" % num(rip), QCOL.voltage.darkened(0.3), 17, 1, true)
 	txt(Vector2(x0 + 8, lerpf(yb, yt, mean / vmax) + 22), "mean %s V" % num(mean), QCOL.voltage.darkened(0.3), 16, -1, true)
 	cap(Vector2(x0 + 30, yb + 24), Vector2(x0 + 100, yb + 24), QCOL.charge); txt(Vector2(x0 + 112, yb + 24), "the capacitor: %s" % ("none" if uf_v <= 0.0 else uf(uf_v)), QCOL.charge.darkened(0.1), 17, -1, true)
+	sketch(Vector2(x1, yt - 24))
 	txt(Vector2((x0 + x1) * 0.5, yb + 56), "time: a hump every %s ms" % num(1000.0 / maxf(vf("mainsHz", 50.0) * 2.0, 1.0)), DIM, 16, 0)
 
 func p_rating_margin(r: Rect2) -> void:

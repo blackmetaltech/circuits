@@ -16,7 +16,7 @@ describe('chapter 5 cards: c5.bjt and c5.flyback', () => {
     expect(at('c5.bjt', 'saturation', 'rb', 91000).flags).toBeUndefined();
     near(half.ic! / half.ib!, 222, 30);   // not saturated: about the gain
     expect(half.vce!).toBeGreaterThan(5);
-    const p = step('c5.bjt', 'saturation').plot!; expect(p.x.length).toBe(9); for (let i = 1; i < p.y.length; i++) expect(p.y[i]!).toBeLessThanOrEqual(p.y[i - 1]! + 0.01);
+    const p = step('c5.bjt', 'saturation').plot!; expect(p.x.length).toBeGreaterThanOrEqual(32); for (let i = 1; i < p.y.length; i++) expect(p.y[i]!).toBeLessThanOrEqual(p.y[i - 1]! + 0.01);
     expect(step('c5.bjt', 'base_resistor').formula).toBe('Ib ≈ Ic / 10     Rb = (Vpin − 0.65 V) / Ib');
     expect(step('c5.bjt', 'base_resistor').text).toContain('microcontroller'); expect(step('c5.bjt', 'base_resistor').text).toContain('forced gain of ten');
   });

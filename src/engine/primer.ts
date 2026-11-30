@@ -15,6 +15,7 @@ import { sig } from '../sim/explain';
 import { getDef } from './board';
 import { TAPE_CMS, motorRpm } from './gadget';
 import { say } from './text';
+import { dense, sample } from './primers/lib';
 import { exp, log } from '@core/numerics/dmath';
 
 /** Every text key the cards use, spelled out (the locale test looks for each key in the source). */
@@ -61,10 +62,11 @@ function op(ckt: Circuit): (n: string) => number {
 }
 
 // ---------------------------------------------------------------- R-1
-function motorCurve(): { v: number[]; rpm: number[]; cms: number[]; vStall: number; nom: number } {
+function motorCurve(): { v: number[]; rpm: number[]; cms: number[]; vStall: number; nom: number; curve: { x: number[]; y: number[] } } {
   const m = getDef('motor-capstan')!.model, v = [...PRIMER_DEMO.motorVolts];
   const rpm = v.map((x) => r4(motorRpm(m, x)));
-  return { v, rpm, cms: rpm.map((x) => sig((TAPE_CMS * x) / (m.rpm ?? 1), 3)), vStall: (m.i ?? 0) * (m.Ra ?? 0), nom: m.rpm ?? 0 };
+  // the curve is drawn from dense samples of the same motor law (audit P1), through every demo voltage
+  return { v, rpm, cms: rpm.map((x) => sig((TAPE_CMS * x) / (m.rpm ?? 1), 3)), vStall: (m.i ?? 0) * (m.Ra ?? 0), nom: m.rpm ?? 0, curve: dense((x) => motorRpm(m, x), 0, Math.max(...v) * 1.1, { stops: v }) };
 }
 /** The 2N2222A as an emitter follower on a demo supply: emitter voltage for each base voltage and emitter load, from the solver. */
 function followerTable(): { vb: number; rl: number; ve: number; drop: number }[] {
@@ -82,10 +84,12 @@ function followerTable(): { vb: number; rl: number; ve: number; drop: number }[]
 
 // ---------------------------------------------------------------- R-2
 /** The laser diode's voltage at each demo current (a current source into the diode, solved). */
-function laserCurve(): { ma: number[]; v: number[]; ith: number; imax: number } {
+function laserCurve(): { ma: number[]; v: number[]; ith: number; imax: number; curve: { x: number[]; y: number[] } } {
   const d = getDef('laser-cd')!, ma = [...PRIMER_DEMO.laserMa];
   const v = ma.map((i) => r4(op(circuit([['d1', 'laser-cd', null, '780nm', { A: 'a', K: '0' }]], (n) => n.add({ id: 'i1', kind: 'I', owner: '', nodes: [0, n.node('a')], p: { i: i / 1000 } })))('a')));
-  return { ma, v, ith: (d.model.Ith ?? 0) * 1000, imax: (d.variants[0]!.ratings.IFAV ?? 0) * 1000 };
+  const volts = (i: number): number => op(circuit([['d1', 'laser-cd', null, '780nm', { A: 'a', K: '0' }]], (n) => n.add({ id: 'i1', kind: 'I', owner: '', nodes: [0, n.node('a')], p: { i: i / 1000 } })))('a');
+  const curve = sample((i) => [volts(i), i], Math.min(...ma), Math.max(...ma), { n: 33, stops: ma });
+  return { ma, v, ith: (d.model.Ith ?? 0) * 1000, imax: (d.variants[0]!.ratings.IFAV ?? 0) * 1000, curve };
 }
 /** A 2N3904 with an emitter resistor: the collector current for several collector voltages (stand-ins for loads that drop different voltages). */
 function sinkTable(): { vc: number; ma: number; ve: number }[] {
@@ -104,7 +108,7 @@ function sinkTable(): { vc: number; ma: number; ve: number }[] {
 // ---------------------------------------------------------------- R-3
 /** The job's mains (vrms, f) through a 1N4007 bridge and a demo surge resistor into a reservoir C (or none) and a constant-current load (the job's load model
  *  at a demo current). Floating mains with 100 Mohm to ground, as the bench's isolation transformer. Returns the rail over the last two cycles. */
-function rectifier(def: LevelDef, c: number | null): { t: number[]; v: number[]; min: number; max: number; mean: number; peakIn: number } {
+function rectifier(def: LevelDef, c: number | null, fast = false): { t: number[]; v: number[]; min: number; max: number; mean: number; peakIn: number } {
   const mains = def.supplies.find((s) => s.kind === 'mains') as { vrms: number; f: number }, amp = mains.vrms * Math.SQRT2, T = 1 / mains.f;
   const { rs, iLoad } = PRIMER_DEMO.rect;
   const parts: [string, string, number | null, string, Record<string, string>][] = [
@@ -118,7 +122,7 @@ function rectifier(def: LevelDef, c: number | null): { t: number[]; v: number[];
     n.add({ id: 'rs', kind: 'R', owner: '', nodes: [n.node('s'), n.node('l')], p: { r: rs } });
     n.add({ id: 'riso', kind: 'R', owner: '', nodes: [n.node('n'), 0], p: { r: 1e8 } });
   });
-  const tStop = 15 * T, r = runTran(ckt, { h: 1e-4, tStop, ic: 'zero', probes: ['v(p)'] });
+  const tStop = 15 * T, r = runTran(ckt, { h: fast ? 2e-4 : 1e-4, tStop, ic: 'zero', probes: ['v(p)'] });   // `fast`: the 32 points of the ripple curve
   if (!r.ok) throw new Error('primer: rectifier transient failed');
   const from = tStop - 2 * T, t: number[] = [], v: number[] = [];
   r.t.forEach((x, i) => { if (x >= from - 1e-12) { t.push(x); v.push(r.series['v(p)']![i]!); } });
@@ -137,7 +141,7 @@ function cardR1(): PrimerStep[] {
   return [
     step('capstan', { cms: TAPE_CMS }, { values: { tapeCms: TAPE_CMS } }),
     step('motor_speed', { v1: mc.v[0]!, r1: mc.rpm[0]!, v2: mc.v[mc.v.length - 1]!, r2: mc.rpm[mc.rpm.length - 1]!, c1: mc.cms[0]!, c2: mc.cms[mc.cms.length - 1]!, stall: r4(mc.vStall) }, {
-      plot: { xLabel: say('primer.axis.motorVolts'), yLabel: say('primer.axis.rpm'), x: mc.v, y: mc.rpm, marks: [{ x: r4(mc.vStall), y: 0, label: say('primer.mark.stall') }] },
+      plot: { xLabel: say('primer.axis.motorVolts'), yLabel: say('primer.axis.rpm'), ...mc.curve, marks: [{ x: r4(mc.vStall), y: 0, label: say('primer.mark.stall') }] },
       values: Object.fromEntries([...mc.v.map((v, i) => [`rpmAt${v}V`, mc.rpm[i]!]), ...mc.v.map((v, i) => [`cmsAt${v}V`, mc.cms[i]!]), ['stallV', r4(mc.vStall)]]),
     }),
     step('follower', { vb1: a.vb, rl1: a.rl, ve1: a.ve, vb2: b.vb, rl2: b.rl, ve2: b.ve, dlo: Math.min(...drops), dhi: Math.max(...drops), vcc: PRIMER_DEMO.follower.vcc }, {
@@ -151,7 +155,7 @@ function cardR2(): PrimerStep[] {
   const dv = r4(at(lc.imax) - at(lc.ith));
   return [
     step('laser_iv', { ith: lc.ith, imax: lc.imax, vth: at(lc.ith), vmax: at(lc.imax), dv }, {
-      plot: { xLabel: say('primer.axis.laserVolts'), yLabel: say('primer.axis.laserMa'), x: lc.v, y: lc.ma, marks: [{ x: at(lc.ith), y: lc.ith, label: say('primer.mark.threshold') }, { x: at(lc.imax), y: lc.imax, label: say('primer.mark.max') }] },
+      plot: { xLabel: say('primer.axis.laserVolts'), yLabel: say('primer.axis.laserMa'), ...lc.curve, marks: [{ x: at(lc.ith), y: lc.ith, label: say('primer.mark.threshold') }, { x: at(lc.imax), y: lc.imax, label: say('primer.mark.max') }] },
       values: { thresholdMa: lc.ith, maxMa: lc.imax, voltsAtThreshold: at(lc.ith), voltsAtMax: at(lc.imax), voltsBetween: dv },
     }),
     step('sink', { vb, re, ma1: st[0]!.ma, ma2: st[st.length - 1]!.ma, vc1: st[0]!.vc, vc2: st[st.length - 1]!.vc }, {
@@ -164,6 +168,7 @@ function cardR3(def: LevelDef): PrimerStep[] {
   const mains = def.supplies.find((s) => s.kind === 'mains') as { vrms: number; f: number };
   const bare = rectifier(def, null), caps = PRIMER_DEMO.rect.caps.map((c) => ({ c, r: rectifier(def, c) })), iL = PRIMER_DEMO.rect.iLoad;
   const mid = caps[1]!, ms = (x: number): number => sig((x - bare.t[0]!) * 1000, 4);
+  const rippleCurve = sample((c) => { const q = rectifier(def, c * 1e-6, true); return [c, q.max - q.min]; }, Math.min(...PRIMER_DEMO.rect.caps) * 1e6, Math.max(...PRIMER_DEMO.rect.caps) * 1e6, { n: 32, log: true, stops: PRIMER_DEMO.rect.caps.map((c) => c * 1e6) });
   const ripple = caps.map((x) => r4(x.r.max - x.r.min)), est = caps.map((x) => r4(iL / (2 * mains.f * x.c)));
   const big = caps[caps.length - 1]!, v0 = r4(big.r.mean), cap = getDef('cap-el-hv')!, rLeak = cap.model.rbleed ?? 0;
   const e = r4(0.5 * big.c * v0 * v0), tauLeak = rLeak * big.c, tauBleed = PRIMER_DEMO.store.bleeder * big.c, safe = def.charge?.safeV ?? 50;
@@ -177,12 +182,12 @@ function cardR3(def: LevelDef): PrimerStep[] {
     }),
     step('ripple', { ma: iL * 1000, c1: uF(caps[0]!.c), r1: ripple[0]!, c3: uF(big.c), r3: ripple[2]!, f: mains.f }, {
       formula: formula('ripple'),
-      plot: { xLabel: say('primer.axis.uf'), yLabel: say('primer.axis.ripple'), x: caps.map((x) => uF(x.c)), y: ripple },
+      plot: { xLabel: say('primer.axis.uf'), yLabel: say('primer.axis.ripple'), ...rippleCurve },
       values: Object.fromEntries([['loadMa', iL * 1000], ['mainsHz', mains.f], ...caps.flatMap((x, i) => [[`uf${i + 1}`, uF(x.c)], [`ripple${i + 1}`, ripple[i]!], [`estimate${i + 1}`, est[i]!]])]),
     }),
     step('stored_charge', { c: uF(big.c), v: v0, e, hours: hLeak, safe, bleeder: PRIMER_DEMO.store.bleeder / 1000, seconds: sBleed, kv: tube / 1000 }, {
       formula: formula('stored_charge'),
-      plot: { xLabel: say('primer.axis.hours'), yLabel: say('primer.axis.volts'), x: hours, y: vt, marks: [{ x: hLeak, y: safe, label: say('primer.mark.safe', { safe }) }] },
+      plot: { xLabel: say('primer.axis.hours'), yLabel: say('primer.axis.volts'), ...dense((h) => v0 * exp((-h * 3600) / tauLeak), 0, Math.max(...hours), { stops: [...hours, hLeak] }), marks: [{ x: hLeak, y: safe, label: say('primer.mark.safe', { safe }) }] },
       values: { uf: uF(big.c), volts: v0, joules: e, leakMohm: rLeak / 1e6, hoursToSafe: hLeak, bleederKohm: PRIMER_DEMO.store.bleeder / 1000, secondsToSafe: sBleed, safeV: safe, tubeKv: tube / 1000 },
     }),
   ];

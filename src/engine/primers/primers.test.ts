@@ -8,6 +8,7 @@ import { LEVEL_DEFS } from '../../data/levels';
 import { en } from '../../locales/en';
 import { sig } from '../../sim/explain';
 import { JOB_CARDS, PRIMER_KEYS, cardIds, cardOf, primersOf, type Primer, type PrimerStep } from './index';
+import { MIN_SAMPLES } from './lib';
 import { TERMS } from './terms';
 
 const JOBS = Object.keys(JOB_CARDS);
@@ -192,5 +193,67 @@ describe('primers: text keys', () => {
   it('every card is deterministic, and a caller cannot change the cached one', () => {
     for (const id of cardIds()) expect(JSON.stringify(cardOf(id))).toBe(JSON.stringify(cardOf(id)));
     const id = cardIds()[0]!, a = cardOf(id)!; a.steps[0]!.title = 'x'; expect(cardOf(id)!.steps[0]!.title).not.toBe('x');
+  });
+});
+
+// ------------------------------------------------------------------ P1 (audit 11-30): every curve is drawn from engine samples, not from a few demo stops
+describe('primers: plots are dense, engine-computed curves', () => {
+  type Pl = NonNullable<PrimerStep['plot']>;
+  const plotsOf = (): { where: string; plot: Pl }[] => {
+    const out: { where: string; plot: Pl }[] = [];
+    for (const c of cardIds()) for (const s of cardOf(c)!.steps) {
+      if (s.plot) out.push({ where: `${s.pic} step`, plot: s.plot });
+      if (s.demo?.plot) out.push({ where: `${s.pic} demo`, plot: s.demo.plot });
+      s.demo?.settings.forEach((st, i) => { if (st.plot) out.push({ where: `${s.pic} setting ${i}`, plot: st.plot }); });
+    }
+    return out;
+  };
+  it('no plot is drawn from fewer than 32 samples, and every series has one value per x', () => {
+    const bad = plotsOf().filter(({ plot: p }) => p.x.length < MIN_SAMPLES || p.y.length !== p.x.length || (p.more ?? []).some((m) => m.y.length !== p.x.length)).map((q) => `${q.where}: ${q.plot.x.length}`);
+    expect(bad).toEqual([]);
+    expect(plotsOf().length).toBeGreaterThan(60);
+  });
+  it('the x values rise (a curve to draw smooth is a function of x)', () => {
+    const bad = plotsOf().filter(({ where, plot: p }) => !where.startsWith('hysteresis ') && p.x.some((x, i) => i > 0 && x < p.x[i - 1]! - 1e-12)).map((q) => q.where);   // the hysteresis loop goes up and back down
+    expect(bad).toEqual([]);
+  });
+  it('a plot with more than one curve names every curve (the main one too), and no two share a name', () => {
+    const bad: string[] = [];
+    for (const { where, plot: p } of plotsOf()) {
+      if (!p.more?.length) continue;
+      const names = [p.label ?? '', ...p.more.map((m) => m.label)];
+      if (names.some((n) => !n.trim()) || new Set(names).size !== names.length) bad.push(`${where}: ${names.join(' | ')}`);
+    }
+    expect(bad).toEqual([]);
+  });
+  it('the 5-4 input (millivolts) is drawn on its own scale beside the output (volts)', () => {
+    const p = cardOf('c5.gain')!.steps.find((s) => s.pic === 're_gain')!.demo!.settings[0]!.plot!;
+    expect(p.more!.some((m) => m.ownScale === true)).toBe(true);
+    expect(Math.max(...p.y.map(Math.abs))).toBeGreaterThan(20 * Math.max(...p.more![0]!.y.map(Math.abs)));
+  });
+  // where a picture's demo plot is a curve of a quantity the demo also reports: the curve passes through the solver's value at every setting a player can pick
+  const AT: Record<string, { x: (s: { at: Record<string, number>; values: Record<string, number> }) => number; y: (s: { at: Record<string, number>; values: Record<string, number> }) => number }> = {
+    ohm_volts: { x: (s) => s.values.volts!, y: (s) => s.values.ma! },
+    ohm_law: { x: (s) => s.at.r!, y: (s) => s.values.ma! },
+    led_curve: { x: (s) => s.at.volts!, y: (s) => s.values.ma! },
+    rating: { x: (s) => s.values.watts!, y: (s) => s.values.degC! },
+    sag: { x: (s) => s.values.amps!, y: (s) => s.values.terminalV! },
+    adj_set: { x: (s) => s.at.r2!, y: (s) => s.values.out! },
+    gm: { x: (s) => s.at.ic!, y: (s) => s.values.gm! },
+  };
+  it('the dense curve matches the solver at every demo stop', () => {
+    const miss: string[] = []; let n = 0;
+    for (const c of cardIds()) for (const s of cardOf(c)!.steps) {
+      const f = AT[s.pic]; if (!f || !s.demo?.plot) continue;
+      const p = s.demo.plot, span = Math.max(...p.y) - Math.min(...p.y);
+      for (const st of s.demo.settings) {
+        const x = f.x(st), want = f.y(st); n++;
+        let k = 1; while (k < p.x.length - 1 && p.x[k]! < x) k++;
+        const t = (x - p.x[k - 1]!) / (p.x[k]! - p.x[k - 1]!), got = p.y[k - 1]! + t * (p.y[k]! - p.y[k - 1]!);
+        if (Math.abs(got - want) > 0.01 * span + 1e-9) miss.push(`${s.pic} at ${x}: curve ${got.toFixed(4)}, solver ${want}`);
+      }
+    }
+    expect(miss).toEqual([]);
+    expect(n).toBeGreaterThan(20);
   });
 });

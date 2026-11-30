@@ -155,6 +155,7 @@ func p_slew(r: Rect2) -> void:
 		var tgt := sin(TAU * 1.5 * i / 120.0) * amp
 		yv += clampf(tgt - yv, -amp * lim * 1.0, amp * lim * 1.0); out.append(Vector2(lerpf(x0, x1, i / 120.0), yc - yv))
 	poly(out, QCOL.voltage, 4.0)
+	sketch(Vector2(x1, r.end.y - 20))
 	txt(Vector2(x0 + 12, r.position.y + 20), "dashed: the sine asked for", DIM, 16, -1); txt(Vector2(x0 + 12, r.position.y + 46), "solid: what the output manages (straight ramps)", QCOL.voltage.darkened(0.3), 16, -1, true)
 
 func p_slew_demo(r: Rect2) -> void:
@@ -212,6 +213,7 @@ func p_chatter(r: Rect2) -> void:
 		var v := base * 0.6 + wob * noise / nmax * 0.30
 		pts.append(Vector2(lerpf(x0, x1, f), ymid - v * (yb - yt) * 1.6))
 	poly(pts, QCOL.voltage, 3.0)
+	sketch(Vector2(x1, yb + 54))
 	txt(Vector2((x0 + x1) * 0.5, yb + 26), "a slow input with %s mV of noise" % num(noise), DIM, 16, 0)
 	tag(Vector2((x0 + x1) * 0.5, r.position.y + 24), "the output switches %s times" % num(sw_n), RED_C if sw_n > 2.0 else OKC, 20)
 
@@ -225,6 +227,7 @@ func p_hysteresis(r: Rect2) -> void:
 	line(Vector2(x1, yt + 10), Vector2(xl, yt + 10), Color(QCOL.voltage, 0.55), 4.0); line(Vector2(xl, yt + 10), Vector2(xl, yb - 10), Color(QCOL.voltage, 0.55), 4.0); line(Vector2(xl, yb - 10), Vector2(x0, yb - 10), Color(QCOL.voltage, 0.55), 4.0)
 	arrow(Vector2(xu - 60, yb - 10), Vector2(xu - 20, yb - 10), QCOL.voltage, 3.0, 9.0); arrow(Vector2(xu, yb - 60), Vector2(xu, yb - 100), QCOL.voltage, 3.0, 9.0); arrow(Vector2(xl + 60, yt + 10), Vector2(xl + 20, yt + 10), QCOL.voltage, 3.0, 9.0)
 	txt(Vector2(xu + 10, (yt + yb) * 0.5), "rising: switches at %s V" % num(up), QCOL.voltage.darkened(0.3), 16, -1, true); txt(Vector2(xl - 10, (yt + yb) * 0.5 + 34), "falling: at %s V" % num(lo), QCOL.voltage.darkened(0.3), 16, 1, true)
+	sketch(Vector2(r.end.x - 4, r.position.y + 20))
 	txt(Vector2((xl + xu) * 0.5, yb + 28), "gap %s V" % num(vf("gap", 0.25)), QCOL.voltage.darkened(0.3), 16, 0, true); txt(Vector2((x0 + x1) * 0.5, yb + 54), "input", DIM, 16, 0)
 
 func p_integrator(r: Rect2) -> void:

@@ -48,7 +48,7 @@ describe('primer: the concept cards of chapter 9', () => {
     for (const s of p.steps) {
       expect(s.title.length, s.pic).toBeGreaterThan(5); expect(s.text.length, s.pic).toBeGreaterThan(40);
       expect(s.text, s.pic).not.toMatch(/\{\w+\}/); expect(s.title).not.toMatch(/\{\w+\}/);   // every variable filled
-      if (s.plot) { expect(s.plot.x.length, s.pic).toBe(s.plot.y.length); expect(s.plot.x.length).toBeGreaterThanOrEqual(3); expect(s.plot.xLabel).toMatch(/\(.+\)$/); expect(s.plot.yLabel).toMatch(/\(.+\)$/); }
+      if (s.plot) { expect(s.plot.x.length, s.pic).toBe(s.plot.y.length); expect(s.plot.x.length).toBeGreaterThanOrEqual(32); /* dense (audit P1) */ expect(s.plot.xLabel).toMatch(/\(.+\)$/); expect(s.plot.yLabel).toMatch(/\(.+\)$/); }
     }
     for (const n of allNumbers(p)) expect(Number.isFinite(n)).toBe(true);
   });

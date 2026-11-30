@@ -58,7 +58,7 @@ function inverting(rfK: number): InvRun {
   let sxy = 0, sxx = 0, pk = 0;
   for (let i = from; i < r.t.length; i++) { sxy += vout[i]! * vin[i]!; sxx += vin[i]! * vin[i]!; pk = Math.max(pk, Math.abs(vout[i]!)); }
   const ms = thin(r.t.map((t) => r4(t * 1000))), idx = thin(r.t.map((_, i) => i));
-  const plot: PrimerPlot = { xLabel: axis('c6ms'), yLabel: axis('c6sig'), x: ms, y: idx.map((i) => r4(vin[i]!)), more: [{ label: say('primers.series.c6out'), quantity: 'voltage', y: idx.map((i) => r4(vout[i]!)) }], xQuantity: 'time', yQuantity: 'voltage' };
+  const plot: PrimerPlot = { xLabel: axis('c6ms'), yLabel: axis('c6sig'), x: ms, y: idx.map((i) => r4(vin[i]!)), label: say('primers.series.c6in'), more: [{ label: say('primers.series.c6out'), quantity: 'voltage', y: idx.map((i) => r4(vout[i]!)) }], xQuantity: 'time', yQuantity: 'voltage' };
   return { gain: sxy / sxx, peak: pk, plot };
 }
 function feedback() {
@@ -117,7 +117,7 @@ function db() {
 function gbw() {
   const { rIn, rfK } = DEMO6.gbw, cs = rfK.map((r) => sweep('lm358', rIn, r * 1e3)), g = rfK.map((r) => (r * 1e3) / rIn);
   const mk = (i: number): PlotSeries => ({ label: say('primers.series.c6gbw', { rf: rfK[i]! }), quantity: 'gain', y: cs[i]!.db.map(r3) });
-  const plot: PrimerPlot = { xLabel: axis('c6hz'), yLabel: axis('c6db'), x: cs[0]!.f.map(r4), y: cs[0]!.db.map(r3), more: [mk(1), mk(2)], logX: true, xQuantity: 'time', yQuantity: 'gain' };
+  const plot: PrimerPlot = { xLabel: axis('c6hz'), yLabel: axis('c6db'), x: cs[0]!.f.map(r4), y: cs[0]!.db.map(r3), label: say('primers.series.c6gbw', { rf: rfK[0]! }), more: [mk(1), mk(2)], logX: true, xQuantity: 'time', yQuantity: 'gain' };
   const d = demo('gbw', [{ id: 'rf', unit: 'kΩ', quantity: 'resistance', options: [...rfK], initial: rfK[0] }], [{ id: 'gain', unit: '×', quantity: 'gain' }, { id: 'corner', unit: 'kHz', quantity: 'time' }],
     (at) => { const i = rfK.indexOf(at.rf! as never); return { values: { gain: r3(g[i]!), corner: r3(cs[i]!.corner / 1000) } }; }, { plot });
   const ng = 1 + g[2]!, gbwHz = getDef('lm358')!.model.GBW!;
@@ -140,7 +140,7 @@ function slew() {
     for (let i = 1; i < r.t.length; i++) { if (r.t[i]! > T) slope = Math.max(slope, Math.abs(y[i]! - y[i - 1]!) / (r.t[i]! - r.t[i - 1]!) / 1e6); }
     for (let i = 0; i < r.t.length; i++) if (r.t[i]! > T) peak = Math.max(peak, Math.abs(y[i]!));
     const idx = thin(r.t.map((_, i) => i));
-    const plot: PrimerPlot = { xLabel: axis('c6us'), yLabel: axis('c6outv'), x: idx.map((i) => r4(r.t[i]! * 1e6)), y: idx.map((i) => r4(y[i]!)), more: [{ label: say('primers.series.c6wanted'), quantity: 'voltage', y: idx.map((i) => r4(gain * vPk * sin(PI2 * f * r.t[i]!))) }], xQuantity: 'time', yQuantity: 'voltage' };
+    const plot: PrimerPlot = { xLabel: axis('c6us'), yLabel: axis('c6outv'), x: idx.map((i) => r4(r.t[i]! * 1e6)), y: idx.map((i) => r4(y[i]!)), label: say('primers.series.c6out'), more: [{ label: say('primers.series.c6wanted'), quantity: 'voltage', y: idx.map((i) => r4(gain * vPk * sin(PI2 * f * r.t[i]!))) }], xQuantity: 'time', yQuantity: 'voltage' };
     return { asked: (PI2 * f * vp) / 1e6, slope, peak, plot };
   };
   const runs = fK.map(run);
@@ -155,7 +155,7 @@ function slew() {
 // ---------------------------------------------------------------- c6.ntc
 function ntc() {
   const m = getDef('ntc-10k')!.model, R = (t: number): number => ntcResistance(m.R25!, m.B!, t, m.T0!);
-  const temps: number[] = []; for (let t = 0; t <= 100; t += 5) temps.push(t);
+  const temps: number[] = []; for (let t = 0; t <= 100; t += 2.5) temps.push(t);
   const [t0, t1, t2] = DEMO6.ntc.tempsC, k = (t: number): number => r3(R(t) / 1000);
   const plot: PrimerPlot = { xLabel: axis('c6degC'), yLabel: axis('c6kohm'), x: temps, y: temps.map(k), marks: [t0, t1, t2].map((t) => ({ x: t, y: k(t), label: say('primers.mark.c6at', { t }) })), xQuantity: 'temperature', yQuantity: 'resistance' };
   const { rail, rFixed } = DEMO6.ntc.divider;
@@ -177,7 +177,7 @@ function comparator() {
     const c = ckt([['u1', 'lm393', null, 'DIP8', { 'IN1+': 'ref', 'IN1-': 'sig', OUT1: 'o', VCC: 'vcc', GND: '0' }]],
       [['V', 'vcc', 'vcc', '0', { v: rail }], ['V', 'vref', 'ref', '0', { v: ref }], ['V', 'vs', 'sig', '0', { v: 0 }, wave], ['R', 'rp', 'vcc', 'o', { r: rPullK * 1e3 }]]);
     const r = tran(c, { h: 2e-5, tStop: ramp.s, probes: ['v(sig)', 'v(o)'], ic: 'op' }), y = r.series['v(o)']!, idx = thin(r.t.map((_, i) => i), 150);
-    const plot: PrimerPlot = { xLabel: axis('c6ms'), yLabel: axis('c6sig'), x: idx.map((i) => r4(r.t[i]! * 1000)), y: idx.map((i) => r4(r.series['v(sig)']![i]!)), more: [{ label: say('primers.series.c6ref'), quantity: 'voltage', y: idx.map(() => ref) }, { label: say('primers.series.c6outc'), quantity: 'voltage', y: idx.map((i) => r4(y[i]!)) }], xQuantity: 'time', yQuantity: 'voltage' };
+    const plot: PrimerPlot = { xLabel: axis('c6ms'), yLabel: axis('c6sig'), x: idx.map((i) => r4(r.t[i]! * 1000)), y: idx.map((i) => r4(r.series['v(sig)']![i]!)), label: say('primers.series.c6signal'), more: [{ label: say('primers.series.c6ref'), quantity: 'voltage', y: idx.map(() => ref) }, { label: say('primers.series.c6outc'), quantity: 'voltage', y: idx.map((i) => r4(y[i]!)) }], xQuantity: 'time', yQuantity: 'voltage' };
     return { n: flips(y, ref), plot };
   };
   const runs = noiseMv.map(run);
@@ -215,7 +215,7 @@ function integrator() {
   const info = runs.map((r) => ({ drift: (at(r, 13 * T) - at(r, 3 * T)) / (10 * T), end: r.series['v(out)']![r.t.length - 1]!, extreme: Math.max(...r.series['v(out)']!.map(Math.abs)) }));
   // step 1: the zero-offset run over its first three cycles, input and triangle
   const r0 = runs[0]!, n = r0.t.findIndex((t) => t >= 3 * T), idx1 = thin(r0.t.slice(0, n + 1).map((_, i) => i), 150);
-  const plot1: PrimerPlot = { xLabel: axis('c6ms'), yLabel: axis('c6sig'), x: idx1.map((i) => r4(r0.t[i]! * 1000)), y: idx1.map((i) => r4(r0.series['v(src)']![i]!)), more: [{ label: say('primers.series.c6out'), quantity: 'voltage', y: idx1.map((i) => r4(r0.series['v(out)']![i]!)) }], xQuantity: 'time', yQuantity: 'voltage' };
+  const plot1: PrimerPlot = { xLabel: axis('c6ms'), yLabel: axis('c6sig'), x: idx1.map((i) => r4(r0.t[i]! * 1000)), y: idx1.map((i) => r4(r0.series['v(src)']![i]!)), label: say('primers.series.c6in'), more: [{ label: say('primers.series.c6out'), quantity: 'voltage', y: idx1.map((i) => r4(r0.series['v(out)']![i]!)) }], xQuantity: 'time', yQuantity: 'voltage' };
   const peak0 = Math.max(...r0.series['v(out)']!.slice(0, n + 1)), trough0 = Math.min(...r0.series['v(out)']!.slice(0, n + 1));
   const plotOf = (r: ReturnType<typeof integ>): PrimerPlot => { const ix = thin(r.t.map((_, i) => i), 200); return { xLabel: axis('c6ms'), yLabel: axis('c6outv'), x: ix.map((i) => r4(r.t[i]! * 1000)), y: ix.map((i) => r4(r.series['v(out)']![i]!)), xQuantity: 'time', yQuantity: 'voltage' }; };
   const d = demo('drift', [{ id: 'offset', unit: 'mV', quantity: 'voltage', options: [...offsetsMv], initial: offsetsMv[0] }], [{ id: 'rate', unit: 'V/s', quantity: 'voltage' }, { id: 'endV', unit: 'V', quantity: 'voltage' }],

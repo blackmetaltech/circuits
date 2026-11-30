@@ -184,6 +184,7 @@ func p_debounce(r: Rect2) -> void:
 	line(Vector2(tx0, lerpf(yb, yt, 0.5)), Vector2(tx1, lerpf(yb, yt, 0.5)), INK, 1.5)
 	txt(Vector2(tx1, lerpf(yb, yt, 0.5) - 14), "threshold", DIM, 16, 1)
 	txt(Vector2((tx0 + tx1) * 0.5, yb + 26), "time: the faint line is the raw bounce, the bold line is what the chip sees", DIM, 16, 0)
+	sketch(Vector2(tx1, yt - 22))
 
 func p_two_paths(r: Rect2) -> void:
 	for k in 2:

@@ -5,9 +5,11 @@
 export type Quantity = 'voltage' | 'current' | 'resistance' | 'power' | 'temperature' | 'charge' | 'field' | 'gain' | 'time';
 
 export interface PlotMark { x: number; y: number; label: string }
-export interface PlotSeries { label: string; quantity: Quantity; y: number[] }
+export interface PlotSeries { label: string; quantity: Quantity; y: number[]; /** Draw on its own vertical scale (numbers on the right edge): a millivolt input beside a volt output. */ ownScale?: boolean }
 export interface PrimerPlot {
   xLabel: string; yLabel: string; x: number[]; y: number[]; marks?: PlotMark[];
+  /** Name of the main (y) series, drawn at its end like the labels of `more`; set whenever there is more than one curve. */
+  label?: string;
   /** Quantities of the axes (colour of the y series; the x axis is drawn in paper). */
   xQuantity?: Quantity; yQuantity?: Quantity;
   /** More series on the same x values (input and output against time). */

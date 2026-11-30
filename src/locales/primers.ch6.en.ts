@@ -108,6 +108,8 @@ export const primersCh6En: Record<string, string> = {
   'primers.mark.c6lower': 'falling input switches here',
   'primers.mark.c6upper': 'rising input switches here',
   'primers.series.c6out': 'output',
+  'primers.series.c6in': 'input',
+  'primers.series.c6signal': 'signal',
   'primers.series.c6wanted': 'wanted',
   'primers.series.c6ref': 'reference',
   'primers.series.c6outc': 'comparator output',

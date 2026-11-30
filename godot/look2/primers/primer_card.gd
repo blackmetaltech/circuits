@@ -302,7 +302,7 @@ func _draw_pic() -> void:
 	var s := cur_step()
 	if s.is_empty() or painter == null: return
 	var r := Rect2(Vector2.ZERO, pic.size)
-	painter.t = _t
+	painter.t = _t; painter.plot_n = 0; painter.sketched = false
 	painter.p = s.get("params", {}); painter.v = s.get("values", {}); painter.ctl = ctl
 	var st := setting(); var d := demo()
 	painter.rd = st.get("values", {}) if not st.is_empty() else {}

@@ -1,6 +1,6 @@
 // Chapter 2 "Divide & Measure" concept cards (docs/PRIMERS.md section 3, chapter 2). Divider, loading, wire length, the metre bridge, the equivalent source and the
 // potential gradient. Every number is the solver's (operating points of plain resistors and sources) or a closed form of the same model.
-import { ckt, demo, op, r3, r4, step, axis } from './lib';
+import { ckt, demo, op, r3, r4, step, axis, series } from './lib';
 import type { CardSpec, PrimerPlot } from './types';
 
 /** The demo values of chapter 2 (none equals a job's own value: asserted in primers.test.ts). */
@@ -120,7 +120,7 @@ function gradient() {
   const k = (run(50, false).i('rh') * p.wireOhm) / p.wireCm;     // volts per cm
   const d = demo('pot_balance', [{ id: 'l', unit: 'cm', quantity: 'time', ...p.jockey }], [{ id: 'open', unit: 'µA', quantity: 'current' }, { id: 'loaded', unit: 'µA', quantity: 'current' }, { id: 'gradient', unit: 'V/cm', quantity: 'voltage' }],
     (a) => ({ values: { open: r3(needle(a.l!, false) * 1e6), loaded: r3(needle(a.l!, true) * 1e6), gradient: r3(k) } }));
-  const plot: PrimerPlot = { xLabel: axis('cm'), yLabel: axis('microamps'), x: d.settings.map((s) => s.at.l!), y: d.settings.map((s) => s.values.open!), more: [{ label: axis('microamps'), quantity: 'current', y: d.settings.map((s) => s.values.loaded!) }], xQuantity: 'time', yQuantity: 'current' };
+  const plot: PrimerPlot = { xLabel: axis('cm'), yLabel: axis('microamps'), x: d.settings.map((s) => s.at.l!), y: d.settings.map((s) => s.values.open!), label: series('c2open'), more: [{ label: series('c2loaded'), quantity: 'current', y: d.settings.map((s) => s.values.loaded!) }], xQuantity: 'time', yQuantity: 'current' };
   return [
     step('gradient', {}, { values: { gradient: r4(k) }, params: { driverV: p.driverV, rheostat: p.rheostat, wireOhm: p.wireOhm }, quantities: ['voltage', 'resistance'] }),
     step('pot_balance', { l1: r3(l1), l2: r3(l2) }, { values: { gradient: r4(k), l1: r3(l1), l2: r3(l2) }, params: { driverV: p.driverV, rheostat: p.rheostat, wireOhm: p.wireOhm, cellV: p.cellV, cellR: p.cellR, across: p.across }, plot, demo: d, quantities: ['voltage', 'current', 'time'] }),

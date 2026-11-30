@@ -18,7 +18,10 @@ describe('chapter 1 cards: c1.loop and c1.ohm', () => {
     const d = step('c1.ohm', 'ohm_volts').demo!;
     expect(d.settings.map((s) => s.values.ma)).toEqual([1.6, 3.2, 4.8, 6.4]);
     expect(d.settings.map((s) => s.values.volts)).toEqual([1.2, 2.4, 3.6, 4.8]);
-    expect(step('c1.ohm', 'ohm_volts').plot!.y).toEqual([1.6, 3.2, 4.8, 6.4]);
+    const p = step('c1.ohm', 'ohm_volts').plot!;   // dense (audit P1): the curve passes through the four settings and is one straight line through zero
+    expect([1.2, 2.4, 3.6, 4.8].map((x) => p.y[p.x.indexOf(x)])).toEqual([1.6, 3.2, 4.8, 6.4]);
+    expect(p.x[0]).toBe(0); expect(p.y[0]).toBe(0);
+    for (let i = 1; i < p.x.length; i++) expect(p.y[i]! / p.x[i]!).toBeCloseTo(1.3333, 2);
   });
   it('ohm_law: 13.3, 6.4 and 3.2 mA for 360, 750 and 1500 ohm, and twice the resistance gives half the current', () => {
     const s = [360, 750, 1500].map((r) => at('c1.ohm', 'ohm_law', 'r', r).values.ma);

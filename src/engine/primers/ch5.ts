@@ -5,7 +5,7 @@ import { compileNetlist } from '../../sim/mna/compile';
 import type { Circuit } from '../../sim/mna/types';
 import { pwl, sine } from '../../sim/mna/waveforms';
 import { measure, sliceWindow } from '../../sim/bench/measure';
-import { axis, ckt, demo, getDef, mark, op, r3, r4, step, tran, type ElSpec, type PartSpec } from './lib';
+import { axis, ckt, dense, demo, getDef, mark, op, r3, r4, sample, step, tran, type ElSpec, type PartSpec, series } from './lib';
 import type { CardSpec, PrimerPlot } from './types';
 
 /** The demo values of chapter 5 (none equals a job's own value: asserted in primers.test.ts). */
@@ -43,7 +43,8 @@ function bjt() {
     const ic = mA(o.i('rl')), vce = o.v('c'); return { ib: mA(o.i('rb')), ic, vce, p: (vce * ic) / 1000 };
   };
   const pts = rbPlot.map(at);
-  const plot: PrimerPlot = { xLabel: axis('baseMa'), yLabel: axis('vce'), x: pts.map((p) => r4(p.ib)), y: pts.map((p) => r3(p.vce)), xQuantity: 'current', yQuantity: 'voltage' };
+  const cB = sample((rb) => { const q = at(rb); return [q.ib, q.vce]; }, Math.min(...rbPlot), Math.max(...rbPlot), { n: 36, log: true, stops: rbPlot });
+  const plot: PrimerPlot = { xLabel: axis('baseMa'), yLabel: axis('vce'), x: cB.x, y: cB.y, xQuantity: 'current', yQuantity: 'voltage' };
   const d = demo('saturation', [{ id: 'rb', unit: 'Ω', quantity: 'resistance', options: [...rbPicks], initial: rbPicks[0] }],
     [{ id: 'ib', unit: 'mA', quantity: 'current' }, { id: 'ic', unit: 'mA', quantity: 'current' }, { id: 'vce', unit: 'V', quantity: 'voltage' }, { id: 'watts', unit: 'W', quantity: 'power' }],
     (a) => { const x = at(a.rb!); return { values: { ib: r4(x.ib), ic: r3(x.ic), vce: r3(x.vce), watts: r3(x.p) }, flags: x.p > ptot ? ['over_rating'] : x.vce < 0.3 ? ['saturated'] : [] }; }, { plot });
@@ -159,7 +160,7 @@ function gain() {
     (a) => {
       const r = runs[g.picks.indexOf(a.re! as 0)]!, n = stride(r.t.length, 120);
       return { values: { gain: r3(r.gain), thd: r3(r.thd) }, flags: r.clipped ? ['clipped'] : [],
-        plot: { xLabel: axis('c5ms'), yLabel: axis('c5outV'), x: r.t.filter((_, i) => i % n === 0).map((x) => r4(x * 1000)), y: r.out.filter((_, i) => i % n === 0).map(r4), more: [{ label: mark('c5input'), quantity: 'voltage', y: r.inp.filter((_, i) => i % n === 0).map((x) => r4(x)) }], xQuantity: 'time', yQuantity: 'voltage' } };
+        plot: { xLabel: axis('c5ms'), yLabel: axis('c5outV'), x: r.t.filter((_, i) => i % n === 0).map((x) => r4(x * 1000)), y: r.out.filter((_, i) => i % n === 0).map(r4), label: series('c5output'), more: [{ label: mark('c5input'), quantity: 'voltage', ownScale: true, y: r.inp.filter((_, i) => i % n === 0).map((x) => r4(x)) }], xQuantity: 'time', yQuantity: 'voltage' } };
     });
   return [
     step('ce_stage', {}, { quantities: ['voltage', 'current', 'gain'] }),
@@ -178,7 +179,8 @@ function gm() {
     return { vb, gm: (icAt(vb + 0.001) - icAt(vb)) / 0.001 };
   };
   const rs = ic.map((i) => ({ i, ...rest(i) }));
-  const plot: PrimerPlot = { xLabel: axis('restMa'), yLabel: axis('gmMa'), x: [...ic], y: rs.map((r) => r3(r.gm)), xQuantity: 'current', yQuantity: 'gain' };
+  const cG = dense((i) => rest(i).gm, Math.min(...ic) * 0.5, Math.max(...ic) * 1.5, { n: 33, log: true, stops: ic });
+  const plot: PrimerPlot = { xLabel: axis('restMa'), yLabel: axis('gmMa'), x: cG.x, y: cG.y, xQuantity: 'current', yQuantity: 'gain' };
   const d = demo('gm', [{ id: 'ic', unit: 'mA', quantity: 'current', options: [...ic], initial: ic[0] }], [{ id: 'gm', unit: 'mA/V', quantity: 'gain' }, { id: 'vbe', unit: 'V', quantity: 'voltage' }],
     (a) => { const r = rs[ic.indexOf(a.ic! as 0.4)]!; return { values: { gm: r3(r.gm), vbe: r3(r.vb) } }; }, { plot });
   return [

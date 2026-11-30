@@ -1,6 +1,6 @@
 // Chapter 1 "First Light" concept cards (docs/PRIMERS.md section 3, chapter 1). Every number is the solver's, the LED's catalogue model, or the resistor's thermal
 // data. The demo source is a pack of 1.2 V rechargeable cells (an ideal source), as on every chapter 1 card.
-import { ckt, demo, getDef, op, r3, r4, step, axis, mark } from './lib';
+import { ckt, dense, demo, getDef, op, r3, r4, step, axis, mark } from './lib';
 import type { CardSpec, PrimerPlot } from './types';
 
 /** The demo values of chapter 1 (none equals a job's own value: asserted in primers.test.ts). */
@@ -45,11 +45,13 @@ function loop() {
 function ohm() {
   const { packV: v, rPair: [ra, rb], cells, cellV, rLoop } = DEMO1, i1 = loopMa(v, ra), i3 = loopMa(v, rb);
   const ic = cells.map((n) => loopMa(n * cellV, rLoop));
-  const plotV: PrimerPlot = { xLabel: axis('packV'), yLabel: axis('mA'), x: cells.map((n) => r3(n * cellV)), y: ic.map(r3), xQuantity: 'voltage', yQuantity: 'current' };
+  const cV = dense((x) => loopMa(x, rLoop), 0, Math.max(...cells) * cellV, { stops: cells.map((n) => n * cellV) });
+  const plotV: PrimerPlot = { xLabel: axis('packV'), yLabel: axis('mA'), x: cV.x, y: cV.y, xQuantity: 'voltage', yQuantity: 'current' };
   const dV = demo('ohm_volts', [{ id: 'cells', unit: 'cells', quantity: 'voltage', options: [...cells], initial: 1 }], [{ id: 'volts', unit: 'V', quantity: 'voltage' }, { id: 'ma', unit: 'mA', quantity: 'current' }],
     (at) => { const volts = r3(at.cells! * cellV); return { values: { volts, ma: r3(loopMa(volts, rLoop)) } }; }, { plot: plotV });
   const rs = DEMO1.rPick, ir = rs.map((r) => loopMa(v, r));
-  const plotR: PrimerPlot = { xLabel: axis('ohms'), yLabel: axis('mA'), x: [...rs], y: ir.map(r3), xQuantity: 'resistance', yQuantity: 'current' };
+  const cR = dense((r) => loopMa(v, r), Math.min(...rs) * 0.5, Math.max(...rs) * 1.2, { log: true, stops: rs });
+  const plotR: PrimerPlot = { xLabel: axis('ohms'), yLabel: axis('mA'), x: cR.x, y: cR.y, xQuantity: 'resistance', yQuantity: 'current' };
   const dR = demo('ohm_law', [{ id: 'r', unit: 'Ω', quantity: 'resistance', options: [...rs], initial: rs[0] }], [{ id: 'volts', unit: 'V', quantity: 'voltage' }, { id: 'ma', unit: 'mA', quantity: 'current' }],
     (at) => ({ values: { volts: v, ma: r3(loopMa(v, at.r!)) } }), { plot: plotR });
   return [
@@ -62,7 +64,8 @@ function ohm() {
 // ---------------------------------------------------------------- c1.led
 function led() {
   const { ledCurrentMa: ma, ledV, packV: v } = DEMO1, vs = ma.map((i) => r4(ledVoltsAt(i))), imax = getDef('led-red-5mm')!.variants[0]!.ratings.IF! * 1000;
-  const plot: PrimerPlot = { xLabel: axis('ledV'), yLabel: axis('ledMa'), x: vs, y: [...ma], marks: [{ x: vs[0]!, y: ma[0]!, label: mark('low') }, { x: vs[vs.length - 1]!, y: ma[ma.length - 1]!, label: mark('high') }], xQuantity: 'voltage', yQuantity: 'current' };
+  const cL = dense((x) => ledAt(x), ledV.min, ledV.max, { n: 61, stops: vs });
+  const plot: PrimerPlot = { xLabel: axis('ledV'), yLabel: axis('ledMa'), x: cL.x, y: cL.y, marks: [{ x: vs[0]!, y: ma[0]!, label: mark('low') }, { x: vs[vs.length - 1]!, y: ma[ma.length - 1]!, label: mark('high') }], xQuantity: 'voltage', yQuantity: 'current' };
   const dCurve = demo('led_curve', [{ id: 'volts', unit: 'V', quantity: 'voltage', ...ledV, initial: 1.8 }], [{ id: 'ma', unit: 'mA', quantity: 'current' }],
     (at) => { const i = ledAt(at.volts!); return { values: { ma: r3(i) }, flags: i > imax ? ['over_rating'] : [] }; }, { plot });
   const picks = DEMO1.ledPick, lp = picks.map((r) => ledLoop(v, r));
@@ -123,8 +126,8 @@ function power() {
   const tOf = (p: number, variant = '0.25W'): number => heat.airC + p * thermalOf(variant).thetaJA;
   const p0 = pOf(heat.r), i0 = mA(v / heat.r);
   const ps = heat.picks.map(pOf), ts = ps.map((p) => r3(tOf(p)));
-  const grid = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4];
-  const plot: PrimerPlot = { xLabel: axis('watts'), yLabel: axis('degC'), x: grid, y: grid.map((p) => r3(tOf(p))), marks: [{ x: base.ratedW, y: r3(tOf(base.ratedW)), label: mark('rating') }], xQuantity: 'power', yQuantity: 'temperature' };
+  const cT = dense((p) => tOf(p), 0, 0.4, { n: 41 });
+  const plot: PrimerPlot = { xLabel: axis('watts'), yLabel: axis('degC'), x: cT.x, y: cT.y, marks: [{ x: base.ratedW, y: r3(tOf(base.ratedW)), label: mark('rating') }], xQuantity: 'power', yQuantity: 'temperature' };
   const d = demo('rating', [{ id: 'r', unit: 'Ω', quantity: 'resistance', options: [...heat.picks], initial: heat.picks[0] }], [{ id: 'watts', unit: 'W', quantity: 'power' }, { id: 'degC', unit: '°C', quantity: 'temperature' }],
     (at) => { const p = pOf(at.r!); return { values: { watts: r3(p), degC: r3(tOf(p)) }, flags: p > base.ratedW ? ['over_rating'] : [] }; }, { plot });
   const pHot = ps[2]!, bodies = heat.bodies.map((b) => ({ b, w: thermalOf(b).ratedW, t: r3(tOf(pHot, b)) }));
@@ -144,13 +147,16 @@ function inside() {
     const i = o.i('rl'), v = o.v('t'); return { v, i, lost: emf - v, p: v * i };
   };
   const pts = loads.map(at), sorted = [...pts].sort((a, b) => a.i - b.i);
-  const plot: PrimerPlot = { xLabel: axis('amps'), yLabel: axis('terminalV'), x: [0, ...sorted.map((p) => r3(p.i))], y: [emf, ...sorted.map((p) => r3(p.v))], xQuantity: 'current', yQuantity: 'voltage' };
+  const sagV = (i: number): number => op(ckt([], [['V', 'e1', 'e', '0', { v: emf }], ['R', 'ri', 'e', 't', { r }], ['I', 'il', 't', '0', { i }]])).v('t');
+  const cS = dense(sagV, 0, Math.max(...sorted.map((p) => p.i)), { stops: sorted.map((p) => p.i) });
+  const plot: PrimerPlot = { xLabel: axis('amps'), yLabel: axis('terminalV'), x: cS.x, y: cS.y, xQuantity: 'current', yQuantity: 'voltage' };
   const d = demo('sag', [{ id: 'load', unit: 'Ω', quantity: 'resistance', options: [...loads], initial: loads[0] }],
     [{ id: 'amps', unit: 'A', quantity: 'current' }, { id: 'terminalV', unit: 'V', quantity: 'voltage' }, { id: 'lostV', unit: 'V', quantity: 'voltage' }],
     (a) => { const p = at(a.load!); return { values: { amps: r3(p.i), terminalV: r3(p.v), lostV: r3(p.lost) } }; }, { plot });
   const a = pts[0]!, b = pts[pts.length - 1]!, rIn = r3(b.lost / b.i);
   const ps = plotLoads.map((rl) => at(rl).p), pmax = Math.max(...ps);
-  const plotP: PrimerPlot = { xLabel: axis('ohms'), yLabel: axis('watts'), x: [...plotLoads], y: ps.map(r4), marks: [{ x: plotLoads[ps.indexOf(pmax)]!, y: r4(pmax), label: mark('match') }], xQuantity: 'resistance', yQuantity: 'power' };
+  const cP = dense((rl) => at(rl).p, Math.min(...plotLoads) * 0.6, Math.max(...plotLoads) * 1.2, { log: true, stops: plotLoads });
+  const plotP: PrimerPlot = { xLabel: axis('ohms'), yLabel: axis('watts'), x: cP.x, y: cP.y, marks: [{ x: plotLoads[ps.indexOf(pmax)]!, y: r4(pmax), label: mark('match') }], xQuantity: 'resistance', yQuantity: 'power' };
   return [
     step('emf', { emf }, { values: { emf }, params: { emf, rInside: r }, quantities: ['voltage'] }),
     step('sag', { v1: r3(a.v), i1: r3(a.i), v2: r3(b.v), i2: r3(b.i), r: rIn }, { values: { v1: r3(a.v), i1: r3(a.i), v2: r3(b.v), i2: r3(b.i), rInside: rIn }, params: { emf, rInside: r }, plot, demo: d, quantities: ['voltage', 'current', 'resistance'] }),

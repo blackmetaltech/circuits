@@ -8,11 +8,29 @@ import { runTran } from '../../sim/mna/tran';
 import type { Circuit } from '../../sim/mna/types';
 import type { Wave } from '../../sim/mna/waveforms';
 import { sig } from '../../sim/explain';
+import { exp, log } from '@core/numerics/dmath';
 import { getDef } from '../board';
 import { say, type Vars } from '../text';
 import type { DemoControl, DemoReadout, DemoSetting, PrimerDemo, PrimerPlot, PrimerStep, Quantity } from './types';
 
 export { sig, getDef };
+
+/** The fewest samples any curve on a card is drawn from (primers.test.ts holds every plot to it; the Godot card draws them as a smooth line). */
+export const MIN_SAMPLES = 32;
+/**
+ * Engine samples of a curve: `f(t)` gives the point (x, y) for the control value t. t runs over [lo, hi] on `n` grid points (log-spaced when `log`),
+ * merged with `stops` (the demo's own control values, so the curve passes exactly through every setting the player can pick). Same input, same samples.
+ */
+export function sample(f: (t: number) => [number, number], lo: number, hi: number, o: { n?: number; log?: boolean; stops?: readonly number[] } = {}): { x: number[]; y: number[] } {
+  const n = Math.max(o.n ?? 48, MIN_SAMPLES), ts: number[] = [];
+  for (let k = 0; k < n; k++) { const u = k / (n - 1); ts.push(o.log ? lo * exp(u * log(hi / lo)) : lo + (hi - lo) * u); }
+  for (const t of o.stops ?? []) if (t >= lo - 1e-12 && t <= hi + 1e-12 && !ts.some((u) => Math.abs(u - t) <= 1e-9 * Math.max(1, Math.abs(t)))) ts.push(t);
+  ts.sort((a, b) => a - b);
+  const pts = ts.map(f).sort((a, b) => a[0] - b[0]);   // a curve to draw is a function of x
+  return { x: pts.map((p) => r4(p[0])), y: pts.map((p) => r4(p[1])) };
+}
+/** `sample` for a plain y = f(x). */
+export const dense = (f: (x: number) => number, lo: number, hi: number, o: { n?: number; log?: boolean; stops?: readonly number[] } = {}): { x: number[]; y: number[] } => sample((t) => [t, f(t)], lo, hi, o);
 export const r3 = (x: number): number => sig(x, 3);
 export const r4 = (x: number): number => sig(x, 4);
 
@@ -87,6 +105,8 @@ export function demo(pic: string, ctls: CtlSpec[], outs: OutSpec[], f: (at: Reco
 /** Plot axes labels by key: `primers.axis.<id>` (every label ends with its unit in brackets). */
 export const axis = (id: string): string => say(`primers.axis.${id}`);
 export const mark = (id: string, vars: Vars = {}): string => say(`primers.mark.${id}`, vars);
+/** A curve's name on a plot with more than one: `primers.series.<id>`. */
+export const series = (id: string, vars: Vars = {}): string => say(`primers.series.${id}`, vars);
 
 // ---------------------------------------------------------------- shared closed forms
 export const VT = 0.02585;   // thermal voltage the catalogue uses, V (2N3904 / 2N2222A notes: 25.85 mV)

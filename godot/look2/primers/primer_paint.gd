@@ -31,6 +31,8 @@ var plotd := {}        ## the plot of this step (or of the current setting)
 var pm := Callable()   ## the last plot's mapping (x, y) -> point; pa its area
 var pa := Rect2()
 var chosen_label := ""
+var plot_n := 0         ## samples of the main series in the last plot drawn (primer_flow: never under 32)
+var sketched := false   ## the picture drew a shape the engine did not compute, and said so (primer_flow checks the six that do)
 var demo := {}         ## the step's demo (controls, readouts, settings), {} when none
 
 
@@ -94,6 +96,24 @@ func line(a: Vector2, b: Vector2, col := INK, w := 3.0) -> void: c.draw_line(a, 
 
 func poly(pts: PackedVector2Array, col := INK, w := 3.0) -> void:
 	if pts.size() > 1: c.draw_polyline(pts, col, w, true)
+
+## the same line as dashes (the second curve of one quantity: input and output, 0.7 audit P1)
+func dashed(pts: PackedVector2Array, col := INK, w := 3.0, on := 16.0, off := 10.0) -> void:
+	var run := 0.0; var drawing := true
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]; var b := pts[i]; var L := a.distance_to(b)
+		if L < 0.001: continue
+		var pos := 0.0
+		while pos < L:
+			var seg := minf(L - pos, (on if drawing else off) - run)
+			if drawing: c.draw_line(a.lerp(b, pos / L), a.lerp(b, (pos + seg) / L), col, w, true)
+			pos += seg; run += seg
+			if run >= (on if drawing else off) - 0.001: run = 0.0; drawing = not drawing
+
+## a curve this picture made up (a few humps, a ramp): not the engine's samples, so no numbers on its axes and a tag that says so
+func sketch(pt: Vector2) -> void:
+	sketched = true
+	tag(pt, "sketch: the shape, not the numbers", DIM, 16, 1)
 
 func arrow(a: Vector2, b: Vector2, col: Color, w := 4.0, head := 11.0) -> void:
 	var d := (b - a)
@@ -347,7 +367,11 @@ func plot(r: Rect2, d: Dictionary, marker := {}) -> void:
 	for q in xs: allx.append(float(q))
 	for q in ys: ally.append(float(q))
 	var more: Array = d.get("more", [])
-	for m in more: for q in m.get("y", []): ally.append(float(q))
+	var own := false
+	for m in more:
+		if bool(m.get("ownScale", false)): own = true
+		else: for q in m.get("y", []): ally.append(float(q))   # a series on its own scale does not stretch the main one
+	if own: a.size.x -= z * 3.0
 	for m in d.get("marks", []): ally.append(float(m.get("y", 0.0)))
 	var x0 := float(allx.min()); var x1 := float(allx.max()); var y0 := float(ally.min()); var y1 := float(ally.max())
 	if d.has("yMax"): y1 = maxf(y1, float(d.yMax))
@@ -371,14 +395,36 @@ func plot(r: Rect2, d: Dictionary, marker := {}) -> void:
 	line(Vector2(a.position.x, a.end.y), a.end, DIM, 2.0); line(Vector2(a.position.x, a.end.y), a.position, DIM, 2.0)
 	if y0 < 0.0 and y1 > 0.0 and not ly: var zy: Vector2 = f.call(x0, 0.0); line(zy, Vector2(a.end.x, zy.y), DIM, 2.0)
 	var col: Color = QCOL.get(str(d.get("yQuantity", "")), INK)
+	plot_n = xs.size()
 	var pts := PackedVector2Array()
 	for i in xs.size(): pts.append(f.call(float(xs[i]), float(ys[i])))
 	poly(pts, col, 4.0)
+	var ends: Array = []   # [end point, label, colour] of every labelled series
+	if str(d.get("label", "")) != "" and pts.size() > 0: ends.append([pts[pts.size() - 1], str(d.label), col.darkened(0.1)])
+	var seen_q := {str(d.get("yQuantity", "")): 1}
 	for m in more:
 		var pts2 := PackedVector2Array(); var my: Array = m.get("y", [])
-		for i in mini(xs.size(), my.size()): pts2.append(f.call(float(xs[i]), float(my[i])))
-		var c2: Color = QCOL.get(str(m.get("quantity", "")), INK); poly(pts2, c2, 4.0)
-		if pts2.size() > 0: txt(pts2[pts2.size() - 1] + Vector2(-4, -fsz(16) * 0.9), str(m.get("label", "")), c2.darkened(0.1), 16, 1)
+		var q := str(m.get("quantity", ""))
+		var c2: Color = QCOL.get(q, INK)
+		var fm: Callable = f
+		if bool(m.get("ownScale", false)):   # its own vertical scale, numbers on the right edge in its own colour (the 5-4 input is millivolts, the output volts)
+			var o0 := INF; var o1 := -INF
+			for q2 in my: o0 = minf(o0, float(q2)); o1 = maxf(o1, float(q2))
+			if o1 <= o0: o1 = o0 + 1.0
+			var aa := a
+			fm = func(xv: float, yv: float) -> Vector2:
+				return Vector2(aa.position.x + (xv - x0) / (x1 - x0) * aa.size.x, aa.end.y - (yv - o0) / (o1 - o0) * aa.size.y * 0.9 - aa.size.y * 0.05)
+			line(Vector2(a.end.x, a.end.y), Vector2(a.end.x, a.position.y), c2, 2.0)
+			txt(Vector2(a.end.x + 6.0, a.position.y + 2.0), num(o1), c2.darkened(0.2), 16, -1); txt(Vector2(a.end.x + 6.0, a.end.y - 2.0), num(o0), c2.darkened(0.2), 16, -1)
+		for i in mini(xs.size(), my.size()): pts2.append(fm.call(float(xs[i]), float(my[i])))
+		if seen_q.has(q) and not bool(m.get("ownScale", false)): dashed(pts2, c2.darkened(0.3), 4.0)   # a second curve of one quantity: dashed and darker, not the same line twice
+		else: poly(pts2, c2, 4.0)
+		seen_q[q] = 1
+		if pts2.size() > 0: ends.append([pts2[pts2.size() - 1], str(m.get("label", "")), c2.darkened(0.1)])
+	ends.sort_custom(func(e1, e2): return e1[0].y < e2[0].y)
+	for i in ends.size():   # the highest end label sits above its line, the others below, so two curves that finish together stay readable
+		var e: Array = ends[i]
+		txt(e[0] + Vector2(-4, (-0.9 if i == 0 else 0.9 * i) * fsz(16)), str(e[1]), e[2], 16, 1)
 	for mk in d.get("marks", []):
 		var q: Vector2 = f.call(float(mk.get("x", 0.0)), float(mk.get("y", 0.0)))
 		dot(q, 6.0, INK); dot(q, 3.5, PAPER)

@@ -15,6 +15,15 @@ const JOBS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3
 	"5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3"]
 const R9_PICS := ["capstan", "motor_speed", "follower", "laser_iv", "sink", "rectifier", "ripple", "stored_charge"]
 const MAX_SHARE := 0.60
+## pictures whose curve shape the picture draws itself (not engine samples): each says "sketch" (audit P1)
+const SKETCHES := ["debounce", "reservoir", "slew", "chatter", "hysteresis", "gm"]
+
+func _judge_drawn(pc: PrimerCard, _n: int, thin: Array, unsketched: Array, seen: Dictionary) -> void:
+	var pic := str(pc.cur_step().get("pic", ""))
+	if pc.painter.plot_n > 0 and pc.painter.plot_n < 32: thin.append("%s %d" % [pic, pc.painter.plot_n])
+	if pic in SKETCHES:
+		if pc.painter.sketched: seen[pic] = true
+		elif not unsketched.has(pic): unsketched.append(pic)
 
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
@@ -190,20 +199,25 @@ func _every_picture() -> void:
 	fc.skip(); await _frames(2)
 	trap.count = 0; trap.lines.clear()   # the error above was the point of that check
 	# every step of every card draws, at every demo stop's first and last setting, with no error
-	var n_draw := 0
+	var n_draw := 0; var n_plots := 0; var thin: Array = []; var unsketched: Array = []; var sketched_seen := {}
 	for id in JOBS:
 		var cards := wb.primers_for(id)
 		if cards.is_empty(): continue
 		var pc := PrimerCard.open(wb, cards); await _frames(2)
 		for i in pc.flat.size():
 			pc.go(i); await _frames(2); n_draw += 1
+			_judge_drawn(pc, n_plots, thin, unsketched, sketched_seen); n_plots += 1 if pc.painter.plot_n > 0 else 0
 			var dm := pc.demo()
 			if not dm.is_empty():
 				for cn in dm.controls:
 					var opts: Array = cn.options if str(cn.kind) == "pick" else [cn.min, cn.max]
 					pc.set_control(str(cn.id), float(opts[opts.size() - 1])); await _frames(2); n_draw += 1
+					_judge_drawn(pc, n_plots, thin, unsketched, sketched_seen); n_plots += 1 if pc.painter.plot_n > 0 else 0
 		pc.skip(); await _frames(2)
 	ok(trap.count == 0, "all %d steps and demo stops draw with no error (%s)" % [n_draw, str(trap.lines)])
+	# audit P1 (0.7): a curve is drawn from the engine's dense samples, and a picture that makes up a curve says it is a sketch
+	ok(n_plots > 60 and thin.is_empty(), "no plot is drawn from fewer than 32 samples (%d plots drawn; thin: %s)" % [n_plots, str(thin)])
+	ok(unsketched.is_empty() and sketched_seen.size() == SKETCHES.size(), "the %d pictures with a curve of their own making wear a sketch tag (missing: %s; seen: %s)" % [SKETCHES.size(), str(unsketched), str(sketched_seen.keys())])
 	trap.count = 0
 
 ## ------------------------------------------------------------------------------------------------ numbers are the engine's

@@ -80,5 +80,6 @@ export const primersCh4En: Record<string, string> = {
   'primers.axis.chipC': 'chip temperature (°C)',
   'primers.axis.c4r2': 'R2 (Ω)',
   'primers.mark.c4output': 'output',
+  'primers.series.c4input': 'input',
   'primers.mark.c4path': '{th} °C/W path',
 };
