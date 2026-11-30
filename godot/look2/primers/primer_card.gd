@@ -235,6 +235,7 @@ func _fmt_ctl(cn: Dictionary, x: float) -> String:
 	var u := str(cn.get("unit", ""))
 	if u == "Ω": return PrimerPaint.ohm(x)
 	if u == "µF" or u == "uF": return PrimerPaint.uf(x)
+	if x == 0.0 and str(cn.get("id", "")) == "load": return "no load"
 	if u == "cells" or u == "LEDs": return "%s %s" % [PrimerPaint.num(x), (u.trim_suffix("s") if x == 1.0 else u)]
 	return "%s %s" % [PrimerPaint.num(x), u]
 

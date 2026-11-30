@@ -275,11 +275,11 @@ func _demos() -> void:
 	var fi := -1
 	for i in c51.size(): if str(c51[i].id) == "primer.c5.flyback": fi = i
 	pc = PrimerCard.open(wb, c51, fi, 0); await _frames(3)
-	var tb := _button(pc.demo_box, "Ctl_kick")
+	var tb := _button(pc.demo_box, "Ctl_diode")
 	ok(tb != null and tb.text.ends_with("off"), "the flyback diode control is a switch, off at first ('%s')" % (tb.text if tb else "none"))
 	var peak0 := float(pc.setting().values.peak)
 	tb.pressed.emit(); await _frames(2)
-	tb = _button(pc.demo_box, "Ctl_kick")
+	tb = _button(pc.demo_box, "Ctl_diode")
 	ok(tb.text.ends_with("on") and float(pc.setting().values.peak) != peak0, "switching it on shows the engine's other peak (%s -> %s)" % [_num(peak0), _num(float(pc.setting().values.peak))])
 	pc.skip(); await _frames(2)
 
