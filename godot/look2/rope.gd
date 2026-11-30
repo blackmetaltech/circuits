@@ -385,8 +385,7 @@ func _stiff() -> float:
 func _curve_target() -> void:
 	# a probe's ground lead hangs from a collar that turns: it leaves it downwards and takes the heading its route needs (the collar's
 	# own lean pointed it into the part under test on R-1)
-	var dstart := Vector3.DOWN if key.begins_with("gnd") else da0
-	var res := LeadCurve.build(a, dstart, b, db0, r, in_grid, in_prior, _stiff(), key)
+	var res := LeadCurve.build(a, da0, b, db0, r, in_grid, in_prior, _stiff(), key, key.begins_with("gnd"))
 	var nl: PackedVector3Array = res.line
 	tgt_changed = tgt_changed or nl != tgt_line
 	tgt_line = nl

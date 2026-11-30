@@ -43,42 +43,56 @@ const DS := 0.001            ## the curve is sampled every millimetre along the 
 const OWN_ZONE := 0.015      ## the solid an end plugs into is not an obstacle within this of that end (the wire check's end zone)
 const END_FREE := 0.006      ## the wire checks leave out this much at each end
 
-static var builds := 0       ## curves built since start (Workbench / tests)
+## build() runs on the rope worker threads: it writes no static state but these two counters, under a lock
+static var builds := 0       ## curves built since start
 static var unclean := 0      ## of them, kept with a fault (no clean variant)
+static var _count_lock := Mutex.new()
 static var _log := OS.get_environment("CB_CURVE_LOG") != ""
+static var _dbg := OS.get_environment("CB_CURVE_DEBUG")
+
+static func _count(fault: bool) -> void:
+	_count_lock.lock()
+	builds += 1
+	if fault: unclean += 1
+	_count_lock.unlock()
 
 ## The variants tried in order: [plan wall growth, cost of crossing a lead, plan radius scale, extra air, cost of lifting]
 ## [5]: a lead may pass under an earlier one where there is room (else it goes over every one); [6]: the end pieces' largest turn radius
-## (a tight turn at the terminal when something stands just ahead of it)
+## (a tight turn at the terminal when something stands just ahead of it); [7]: valleys in the air are filled (else a lead may sag between two
+## things it lies over: a short lead that would otherwise float over a board)
 const VARIANTS := [
-	[INFL, 3.0, 1.0, 0.0, 1.0, true, INF],
-	[INFL, 3.0, 1.0, 0.0, 1.0, false, INF],
-	[INFL + 0.004, 3.0, 1.0, 0.0, 1.0, true, INF],
-	[INFL, 8.0, 1.0, 0.0, 2.5, true, INF],
-	[INFL, 3.0, 0.8, 0.0, 1.0, true, INF],
-	[INFL + 0.004, 8.0, 0.8, 0.0015, 2.5, false, INF],
-	[INFL + 0.008, 3.0, 0.8, 0.0015, 1.0, true, INF],
-	[INFL, 3.0, 1.0, 0.0, 1.0, true, 0.0015],
-	[INFL, 3.0, 1.0, 0.0, 1.0, false, 0.0015],
+	[INFL, 3.0, 1.0, 0.0, 1.0, true, INF, true],
+	[INFL, 3.0, 1.0, 0.0, 1.0, false, INF, true],
+	[INFL + 0.004, 3.0, 1.0, 0.0, 1.0, true, INF, true],
+	[INFL, 8.0, 1.0, 0.0, 2.5, true, INF, true],
+	[INFL, 3.0, 0.8, 0.0, 1.0, true, INF, true],
+	[INFL + 0.004, 8.0, 0.8, 0.0015, 2.5, false, INF, true],
+	[INFL + 0.008, 3.0, 0.8, 0.0015, 1.0, true, INF, true],
+	[INFL, 3.0, 1.0, 0.0, 1.0, true, 0.0015, true],
+	[INFL, 3.0, 1.0, 0.0, 1.0, false, 0.0015, true],
+	[INFL, 3.0, 1.0, 0.0, 1.0, true, INF, false],
+	[INFL, 3.0, 1.0, 0.0, 1.0, true, 0.0015, false],
 ]
 
 ## The rest curve of a lead from `a` (leaving along `da`) to `b` (leaving along `db`), radius `r`. `grid`: CableRoute.grid_of the bench's
 ## solids (with the moving ones under "x"); `priors`: CableRoute.prior_of of the leads laid before it; `stiff`: the plan radius scale (the
 ## scope's probe cable is stiffer). Returns {line: the curve from a to b, ok: no hit and every shape rule kept, why: the first fault}.
-static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, priors: Array, stiff := 1.0, name := "") -> Dictionary:
-	builds += 1
+## `hang`: the first end is a collar that turns (a probe's ground lead): a lead long enough for a route leaves it downwards, with the heading
+## its route needs (the collar's own lean pointed it into the part under test on R-1); a short one keeps the collar's heading.
+static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, priors: Array, stiff := 1.0, name := "", hang := false) -> Dictionary:
 	var own := _own(grid, a, b, r)
 	if Vector2(b.x - a.x, b.z - a.z).length() < 2.6 * WIN_OF(stiff): return _short(a, da, b, db, r, grid, own, priors, name)
+	if hang: da = Vector3.DOWN
 	var ph := _prior_hash(priors)
 	var best := {}; var best_rank := 99
 	for vi in VARIANTS.size():
 		var v: Array = VARIANTS[vi]
-		var res := _try(a, da, b, db, r, grid, own, priors, ph, stiff, v)
+		var res := _try(a, da, b, db, r, grid, own, priors, ph, stiff, v, name)
 		var rank := 0 if str(res.why) == "" else (3 if str(res.why).begins_with("hit") else (2 if str(res.why).begins_with("lead") else 1))
 		if best.is_empty() or rank < best_rank: best = res; best_rank = rank
 		if rank == 0: break
+	_count(best_rank > 0)
 	if best_rank > 0:
-		unclean += 1
 		if _log: print("LeadCurve: no clean curve for %s %s (%s) -> %s (%s): %s" % [name, str(a), str(da), str(b), str(db), str(best.why)])
 	return {"line": best.line, "ok": best_rank == 0, "why": best.why}
 
@@ -112,14 +126,14 @@ static func _short(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, g
 				var why := verify(l, r, grid, own, priors)
 				var rank := 0 if why == "" else (3 if why.begins_with("hit") else (2 if why.begins_with("lead") else 1))
 				if rank < best_rank: best = l; best_why = why; best_rank = rank
-				if rank == 0: return {"line": l, "ok": true, "why": ""}
-	unclean += 1
+				if rank == 0: _count(false); return {"line": l, "ok": true, "why": ""}
+	_count(true)
 	if _log: print("LeadCurve: no clean short curve for %s %s -> %s: %s" % [name, str(a), str(b), best_why])
 	return {"line": best, "ok": false, "why": best_why}
 
 ## ------------------------------------------------------------------------------------------------ one variant
 
-static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, ph: Dictionary, stiff: float, v: Array) -> Dictionary:
+static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, ph: Dictionary, stiff: float, v: Array, name := "") -> Dictionary:
 	var chord := Vector2(b.x - a.x, b.z - a.z)
 	var to_b := chord.normalized() if chord.length() > 1e-5 else Vector2(1, 0)
 	# a short lead (a probe's ground lead) has a short window and a gentler slope (the same bound on its bend)
@@ -127,9 +141,10 @@ static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gri
 	var win := WIN_OF(stiff)
 	var slope := SLOPE
 	var rv := R_VERT * stiff
-	if plan_len < 2.6 * win:
-		win = clampf(plan_len * 0.3, 0.004, win)
-		slope = minf(SLOPE, win / (2.0 * rv))
+	# a shorter lead has a shorter window (at most a fifth of its length, so it can sag onto what is under it) and so a gentler slope:
+	# the same bound on its bend
+	win = clampf(plan_len * 0.2, 0.006, win)
+	slope = minf(SLOPE, win / (2.0 * rv))
 	var rmx: float = float(v[6])
 	var ea := _end_piece(a, da, to_b, slope, -INF, rmx)
 	var eb := _end_piece(b, db, -to_b, slope, -INF, rmx)
@@ -155,29 +170,33 @@ static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gri
 	var ceil_: Array = []   # (no ceiling over the board: the wire being drawn hops over the leads, Workbench.preview_wire_to)
 	var U := _req(P, r, grid, own, {}, float(v[3]), null, ceil_)
 	if not ph.is_empty():
-		var Y0 := _shape_profile(U, ea, eb, win, slope, r)
+		var Y0 := _shape_profile(U, ea, eb, win, slope, r, bool(v[7]))
 		U = _req(P, r, grid, own, ph, float(v[3]), Y0 if bool(v[5]) else null, ceil_)
 	# an end leaves at a slope that clears what lies ahead of it (the end piece turns onto it, inside the free 6 mm): the smallest slope, found
 	# by halving, at which the built profile keeps over the requirement near that end
 	for e in 2:
 		var at_b := e == 1
 		var cur: Dictionary = eb if at_b else ea
-		if _clears(U, ea, eb, win, slope, r, at_b): continue
+		if _clears(U, ea, eb, win, slope, r, at_b, bool(v[7])): continue
 		var lo := float(cur.k); var hi := slope
 		var ehi := _end_piece(b if at_b else a, db if at_b else da, cur.u, slope, hi, rmx)
-		if not _clears(U, ea if at_b else ehi, ehi if at_b else eb, win, slope, r, at_b): lo = hi
+		if not _clears(U, ea if at_b else ehi, ehi if at_b else eb, win, slope, r, at_b, bool(v[7])): lo = hi
 		else:
 			for _i in 8:
 				var mid := 0.5 * (lo + hi)
 				var em := _end_piece(b if at_b else a, db if at_b else da, cur.u, slope, mid, rmx)
-				if _clears(U, ea if at_b else em, em if at_b else eb, win, slope, r, at_b): hi = mid
+				if _clears(U, ea if at_b else em, em if at_b else eb, win, slope, r, at_b, bool(v[7])): hi = mid
 				else: lo = mid
 		var enew := _end_piece(b if at_b else a, db if at_b else da, cur.u, slope, hi, rmx)
 		var o0: Vector3 = cur.o
 		P = _shift_end(P, Vector2(enew.o.x - o0.x, enew.o.z - o0.z), at_b)
 		if at_b: eb = enew
 		else: ea = enew
-	var prof := _shape_profile(U, ea, eb, win, slope, r)
+	var prof := _shape_profile(U, ea, eb, win, slope, r, bool(v[7]))
+	if _dbg != "" and name == _dbg:
+		var su := ""
+		for k in range(0, U.size(), 4): su += "%d:%.1f/%.1f " % [k, U[k] * 1000.0, prof[k] * 1000.0]
+		print("CURVEDBG v%s ka %.2f kb %.2f ya %.1f yb %.1f win %.0f K %d free %s %s\n  %s" % [str(v), float(ea.k), float(eb.k), (ea.o as Vector3).y * 1000.0, (eb.o as Vector3).y * 1000.0, win * 1000.0, U.size(), str(ea.free), str(eb.free), su])
 	var line := PackedVector3Array()
 	var pa: PackedVector3Array = ea.pts
 	for i in pa.size() - 1: line.append(pa[i])
@@ -293,10 +312,18 @@ static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector
 		var f := _fillet(V, rp, rp_min * 0.5)
 		return {"pts": _resample2(f.pts, DS), "squeezed": false}
 	var rect := _mat_rect(a, b, r)
+	var ras := _raster(grid, own, priors, r, rect, P0, P1, v)
+	var got := _astar(ras, P0, u0, free0, P1, u1, free1, rp)
+	if got.is_empty(): return {}
+	var V3: PackedVector2Array = got
+	var f2 := _fillet(V3, rp, 0.012)
+	return {"pts": _resample2(f2.pts, DS), "squeezed": bool(f2.squeezed)}
+
+## the control polygon of the plan route over a raster (A*, pulled tight, simplified), or [] when the grid has no way through
+static func _astar(ras: Dictionary, P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector2, free1: bool, rp: float) -> PackedVector2Array:
 	var lead0 := rp   # the straight out of an end piece with a heading of its own: a 90 degree turn fits after it
 	var Q0 := P0 + u0 * lead0 if not free0 else P0
 	var Q1 := P1 + u1 * lead0 if not free1 else P1
-	var ras := _raster(grid, own, priors, r, rect, P0, P1, v)
 	var W: PackedFloat32Array = ras.w
 	var c0 := _cell(Q0); var c1 := _cell(Q1)
 	var pre: Array = []   # a lead whose heading points away from where it goes turns round first, on the side it has to go
@@ -324,10 +351,10 @@ static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector
 			var w := W[z * BNX + x]
 			if w < 0.0: ag.set_point_solid(Vector2i(x, z), true)
 			elif w != 1.0: ag.set_point_weight_scale(Vector2i(x, z), w)
-	if not cr.has_point(c0) or not cr.has_point(c1): return {}
+	if not cr.has_point(c0) or not cr.has_point(c1): return PackedVector2Array()
 	for c in [c0, c1]: ag.set_point_solid(c, false)   # the route's own start and end cells are open (an end may sit in a wall's growth)
 	var path := ag.get_id_path(c0, c1)
-	if path.is_empty(): return {}
+	if path.is_empty(): return PackedVector2Array()
 	var cp := PackedVector2Array()
 	for c in path: cp.append(_cpos(c))
 	cp[0] = pre[1] if not pre.is_empty() else Q0
@@ -351,8 +378,7 @@ static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector
 	V2.append(P1)
 	var V3 := PackedVector2Array()   # no two waypoints on top of each other
 	for p in V2: if V3.is_empty() or V3[V3.size() - 1].distance_to(p) > 0.0005: V3.append(p)
-	var f2 := _fillet(V3, rp, 0.012)
-	return {"pts": _resample2(f2.pts, DS), "squeezed": bool(f2.squeezed)}
+	return V3
 
 ## The plan grid for one lead: per cell -1 (a wall) or the cost of passing it (1 on the free mat). {w, cr: the cells inside the lead's box}
 static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect: Rect2, P0: Vector2, P1: Vector2, v: Array) -> Dictionary:
@@ -630,8 +656,8 @@ static func _board_ceiling(grid: Dictionary, r: float) -> Array:
 	return out
 
 ## the profile built with these end pieces keeps over the requirement within three windows of one end
-static func _clears(U: PackedFloat32Array, ea: Dictionary, eb: Dictionary, win: float, slope: float, r: float, at_b: bool) -> bool:
-	var Y := _shape_profile(U, ea, eb, win, slope, r)
+static func _clears(U: PackedFloat32Array, ea: Dictionary, eb: Dictionary, win: float, slope: float, r: float, at_b: bool, fill := true) -> bool:
+	var Y := _shape_profile(U, ea, eb, win, slope, r, fill)
 	var K := U.size()
 	var n := mini(K, int(round(3.0 * win / DS)))
 	for i in n:
@@ -652,7 +678,7 @@ static func _shift_end(P: PackedVector2Array, d: Vector2, at_end: bool) -> Packe
 
 ## The profile over the requirement U: the end lines, dilation by half the window, slope at most `slope`, valleys in the air filled, the
 ## average over the window (narrower near the ends, where the end lines are straight).
-static func _shape_profile(U: PackedFloat32Array, ea: Dictionary, eb: Dictionary, win: float, slope: float, r: float) -> PackedFloat32Array:
+static func _shape_profile(U: PackedFloat32Array, ea: Dictionary, eb: Dictionary, win: float, slope: float, r: float, fill := true) -> PackedFloat32Array:
 	var K := U.size()
 	var S := float(K - 1) * DS
 	var ya: float = (ea.o as Vector3).y; var ka: float = ea.k
@@ -673,7 +699,7 @@ static func _shape_profile(U: PackedFloat32Array, ea: Dictionary, eb: Dictionary
 		G[k] = maxf(O[k], maxf(la, lb2))
 	for k in range(1, K): G[k] = maxf(G[k], G[k - 1] - slope * DS)
 	for k in range(K - 2, -1, -1): G[k] = maxf(G[k], G[k + 1] - slope * DS)
-	_fill_valleys(G, O, int(round(win * 0.25 / DS)))
+	if fill: _fill_valleys(G, O, int(round(win * 0.25 / DS)))
 	var cs2 := PackedFloat64Array(); cs2.resize(K + 1)
 	for k in K: cs2[k + 1] = cs2[k] + G[k]
 	var Y := PackedFloat32Array(); Y.resize(K)
