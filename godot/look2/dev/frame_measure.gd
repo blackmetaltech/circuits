@@ -9,6 +9,9 @@ func _initialize() -> void:
 	for t in ids:
 		wb.backend.unlock_through(t); wb.start_job(t); for i in 5: await process_frame
 		wb.open_case(); for i in 3: await process_frame
+		for i in 200:
+			if wb.case_node.lid.transform.origin.distance_to(wb.case_node.get("_lid_open").origin) < 0.0005: break
+			await process_frame
 		wb.backend.build_ref(t); wb.sync_board(); wb._refresh_tray(); for i in 5: await process_frame
 		for asp: float in [1920.0 / 1080.0, 1.6]:
 			var wp: Array = wb.work_pose(asp)

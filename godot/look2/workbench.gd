@@ -416,12 +416,16 @@ func _new_class(cname: String) -> Node3D:
 			if s != null: return s.new()
 	return null
 
+## 0.7 (audit A5): the meter stands right of the case, under the supply's terminals and clear of the case lid at 0.65 of its size: at full size it covered the
+## red post and the OUTPUT and TEST keys, or the lid, wherever the board-first camera left room (look2_bench_frame_flow scans it).
+const DMM_SCALE := 0.65
 func _instruments() -> void:
 	scope = _new_class("Scope3D"); psu = _new_class("Psu3D"); dmm = _new_class("Dmm3D"); mcu = _new_class("Mcu3D"); fan = _new_class("Fan3D")
-	var spots := [[scope, Vector3(-0.31, 0, -0.25), 14.0], [psu, Vector3(0.25, 0, -0.25), -22.0], [dmm, Vector3(0.195, 0, 0.065), -30.0], [mcu, Vector3(-0.19, 0.003, 0.13), 90.0], [fan, Vector3(0.11, 0.003, -0.11), -18.0]]
+	var spots := [[scope, Vector3(-0.31, 0, -0.25), 14.0], [psu, Vector3(0.25, 0, -0.25), -22.0], [dmm, Vector3(0.24, 0, 0.02), -28.0], [mcu, Vector3(-0.19, 0.003, 0.13), 90.0], [fan, Vector3(0.11, 0.003, -0.11), -18.0]]
 	for s in spots:
 		if s[0] == null: continue
 		var n: Node3D = s[0]; add_child(n); n.position = s[1]; n.rotation_degrees.y = s[2]
+		if n == dmm: n.scale = Vector3.ONE * DMM_SCALE
 		if n != fan and n != dmm: n.set_meta(CableRoute.META_GROUP, true)   # 0.7: an instrument's case and what is mounted on it are one solid for the leads (the meter, tilted on its stand, keeps a box per part)
 
 func _call(n: Object, m: String, args := []) -> Variant:
@@ -482,16 +486,57 @@ func set_view(v: int, snap := false) -> void:
 	if ui: ui.call_deferred("_rebuild")
 
 ## View 2's camera goal for a window aspect: [target, yaw, pitch, distance] (look2_frame_flow measures the case with it).
+## 0.7 (audit A5, game lead: the board comes first): the distance is solved per job so the open case is CASE_SHARE of the width; the aim is
+## solved so the case sits at CASE_X of the width with its front edge and the bin's tags above CASE_FLOOR of the height, then leans up to 12 mm
+## toward the job's connectors and parts. The instruments fit around that: the scope's top edge and the meter's display may be cut (the
+## meter chip then carries the reading); look2_bench_frame_flow holds what stays.
+const CASE_SHARE := 0.40
+const CASE_X := 0.485
+const CASE_FLOOR := 0.895
 func work_pose(aspect: float) -> Array:
-	# 0.7 (audit A5, Sigrid): one framing per job. The distance is the one at which the scope's top edge is on screen (y >= 40 at 1080p),
-	# the meter's display sits on the mat at x 1400-1860 and every bin tag is inside the frame (look2_bench_frame_flow holds all
-	# three, with the numbers). The aim leans toward the job's working area: the pads its ticket wires and the parts on them.
-	var d := 0.65 * sqrt(1.78 / clampf(aspect, 1.3, 2.4))
-	var lean := 0.0
-	if board != null:
-		var wa := _work_centre()
-		lean = clampf((wa.x - board_centre().x) * 0.4, -0.012, 0.012)
-	return [board_centre() + Vector3(0.02 + lean, 0.02, -0.14), deg_to_rad(8.0), deg_to_rad(-27.0), d]
+	var a := clampf(aspect, 1.3, 2.4)
+	var yaw := deg_to_rad(8.0); var pitch := deg_to_rad(-27.0)
+	var d := 0.65 * sqrt(1.78 / a)
+	var tg := (board_centre() if board != null else Vector3(0, 0.02, 0.07)) + Vector3(0.02, 0.02, -0.14)
+	if board == null or case_node == null: return [tg, yaw, pitch, d]
+	var pts := _case_corners()
+	var tags: Array = []
+	if sort_box != null: for c in sort_box.tag_corners(): tags.append_array(c)
+	var w := 1920.0; var h := 1920.0 / aspect
+	for it in 8:
+		var r := _pose_rect(tg, yaw, pitch, d, aspect, pts)
+		d = clampf(d * r.size.x / (CASE_SHARE * w), 0.3, 1.2)
+		r = _pose_rect(tg, yaw, pitch, d, aspect, pts)
+		var bottom := r.end.y
+		if not tags.is_empty(): bottom = maxf(bottom, _pose_rect(tg, yaw, pitch, d, aspect, tags).end.y)
+		var mpp := 2.0 * d * tan(deg_to_rad(19.0)) / h   # metres per canvas px at the aim
+		var right := Vector3.RIGHT.rotated(Vector3.UP, yaw)
+		var fwd := Vector3(0, 0, 1).rotated(Vector3.UP, yaw)   # towards the viewer on the mat: moves the picture up when the aim goes that way
+		tg += right * ((r.get_center().x - CASE_X * w) * mpp * 0.9)
+		tg += fwd * ((bottom - CASE_FLOOR * h) * mpp / sin(-pitch) * 0.9)
+	var lean := clampf((_work_centre().x - board_centre().x) * 0.4, -0.012, 0.012)
+	tg.x += lean
+	return [tg, yaw, pitch, d]
+
+## The open case's outline corners (world): its footprint and wall height.
+func _case_corners() -> Array:
+	var out: Array = []
+	var c := case_node.global_position; var sz := case_node.size
+	for i in 8: out.append(c + Vector3(sz.x * (0.5 if i & 1 else -0.5), -0.0165 + (sz.y if i & 2 else 0.0), sz.z * (0.5 if i & 4 else -0.5)))
+	return out
+
+## Canvas-px rect (1920 wide) of world points seen from a camera pose of the work view (the camera's own maths, without a camera).
+func _pose_rect(tg: Vector3, yaw: float, pitch: float, dist: float, aspect: float, pts: Array) -> Rect2:
+	var pos := tg + Vector3(0, 0, dist).rotated(Vector3.RIGHT, pitch).rotated(Vector3.UP, yaw)
+	var xf := Transform3D(Basis.looking_at(tg - pos, Vector3.UP), pos).affine_inverse()
+	var f := 1.0 / tan(deg_to_rad(cam.fov * 0.5 if cam != null else 19.0))
+	var lo := Vector2(INF, INF); var hi := Vector2(-INF, -INF)
+	for q: Vector3 in pts:
+		var p: Vector3 = xf * q
+		if p.z >= -0.001: continue
+		var px := Vector2((p.x * f / aspect / -p.z * 0.5 + 0.5) * 1920.0, (0.5 - p.y * f / -p.z * 0.5) * 1920.0 / aspect)
+		lo = lo.min(px); hi = hi.max(px)
+	return Rect2(lo, hi - lo)
 
 ## World centre of what the job is about on the board: its connectors and the parts placed on them (pads, on the board's plane).
 func _work_centre() -> Vector3:
@@ -764,7 +809,7 @@ func _layout_for_ticket() -> void:
 	if iso_box:
 		iso_box.visible = not backend.mains.is_empty() and mode != "free"
 		iso_box.position = Vector3(0.30, 0.0, -0.085); iso_box.rotation_degrees.y = -30.0   # in front of the supply's lower right, under its display, behind the meter
-	if mcu: mcu.position = Vector3(-0.20, 0.003, -0.08); mcu.rotation_degrees.y = 20.0   # Sigrid: behind-left of the case, not in the foreground over the rail
+	if mcu: mcu.position = Vector3(-0.21, 0.003, -0.08); mcu.rotation_degrees.y = 20.0   # Sigrid: behind-left of the case, not in the foreground over the rail
 
 ## Drawer rows: the ticket's shoebox (job) or the whole catalogue (free bench), grouped by kind.
 func drawer() -> Array:

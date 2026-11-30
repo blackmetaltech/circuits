@@ -17,6 +17,10 @@ func body_corners() -> Array:
 	for i in 8: out.append(to_global(Vector3(W * 0.5 * (1 if i & 1 else -1), (FOOT + H) * (1 if i & 2 else 0), D * 0.5 * (1 if i & 4 else -1))))
 	return out
 
+## World corners of the trace area's glass (frame checks: is the graticule on screen).
+func screen_corners() -> Array:
+	return [to_global(SCREEN_C + Vector3(-0.075, 0.045, 0)), to_global(SCREEN_C + Vector3(0.075, 0.045, 0)), to_global(SCREEN_C + Vector3(0.075, -0.045, 0)), to_global(SCREEN_C + Vector3(-0.075, -0.045, 0))]
+
 var _screen: Screen
 var _screen_quad: MeshInstance3D
 var _probe: Node3D

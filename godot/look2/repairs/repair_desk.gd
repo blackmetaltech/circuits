@@ -128,8 +128,8 @@ func view_pose(wp: Array) -> Array:
 	if gadget.state != "open": return gadget.hero_pose()
 	var c := gadget.body.global_position
 	var crt := is_crt()
-	var t: Vector3 = (wp[0] as Vector3).lerp(Vector3(c.x, (wp[0] as Vector3).y, c.z), 0.36 if crt else 0.12)
-	return [t + Vector3(0, 0.05 if crt else 0.0, 0.055 if crt else 0.0), float(wp[1]) + deg_to_rad(-4.0 if crt else 0.0), float(wp[2]) + deg_to_rad(4.0 if crt else 0.0), float(wp[3]) * (1.2 if crt else 1.0)]
+	var t: Vector3 = (wp[0] as Vector3).lerp(Vector3(c.x, (wp[0] as Vector3).y, c.z), 0.36 if crt else 0.04)
+	return [t + Vector3(0, 0.05 if crt else 0.0, 0.08 if crt else 0.0), float(wp[1]) + deg_to_rad(-4.0 if crt else 0.0), float(wp[2]) + deg_to_rad(4.0 if crt else 0.0), float(wp[3]) * (1.2 if crt else 1.1)]
 
 func is_crt() -> bool: return gadget != null and gadget.kind == "crt"
 func alive() -> bool: return wb != null and is_instance_valid(gadget) and wb.mode == "job"
