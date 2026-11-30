@@ -435,7 +435,12 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       if (m.mode === 'off') return { mode: 'off', pads: [], value: null, unit: '', text: '', valid: false };
       const unit = m.mode === 'dca' ? 'A' : m.mode === 'ohm' ? 'Ω' : 'V';
       let floating = false;   // a lead sits on an island with no tie to the GND pad: the reading is real but only relative (the bench measures from GND)
-      const done = (value: number | null, key = ''): unknown => ({ mode: m.mode, pads: m.pads, value, unit, valid: value !== null, floating, text: value === null ? (key ? t(key) : '') : si(value, unit) });
+      // A meter has a resolution: below it the display reads zero, not the solver's 1e-8 V residue of a wire drop ("17.9 nV" on 2-3, audit sweep2).
+      const RES: Readonly<Record<string, number>> = { dcv: 1e-6, dca: 1e-9 };
+      const done = (v0: number | null, key = ''): unknown => {
+        const res = RES[m.mode], value = v0 !== null && res !== undefined ? Math.round(v0 / res) * res || 0 : v0;
+        return { mode: m.mode, pads: m.pads, value, unit, valid: value !== null, floating, text: value === null ? (key ? t(key) : '') : si(value, unit) };
+      };
       if (m.mode === 'acv') return done(null, 'meter.acvNotYet');
       if (m.mode === 'ohm') return done(measureOhms(o.tk, o.def));
       const sol = solution(o.tk, o.def); if (!sol || !sol.rig.dmm) return done(null);
