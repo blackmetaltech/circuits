@@ -79,18 +79,13 @@ func p_ohm_volts(r: Rect2) -> void:
 	txt(Vector2(lr.get_center().x, lr.end.y + 36), "%d cell%s, 1.2 V each" % [cells, "" if cells == 1 else "s"], DIM, 16)
 
 func p_ohm_law(r: Rect2) -> void:
-	var rs := [pf("rLow", 360.0), pf("rMid", 750.0), pf("rHigh", 1500.0)]
-	var cur := cf("r", rs[0]); var ma := rf("ma", 13.3)
-	var lr := Rect2(r.position + Vector2(r.size.x * 0.24, 56), Vector2(r.size.x * 0.52, r.size.y - 56 - 96))
+	var cur := cf("r", pf("rLow", 360.0)); var ma := rf("ma", 13.3)
+	var lr := Rect2(r.position + Vector2(r.size.x * 0.24, 56), Vector2(r.size.x * 0.52, r.size.y - 56 - 40))
 	var L := std_loop(lr, [{"k": "res", "ohms": cur, "id": "r", "hl": true}], 4, ma)
 	vlab(L.at.r + Vector2(0, 34), ohm(cur))
 	meter(Vector2(lr.get_center().x, lr.get_center().y + 6), "%s mA" % num(ma), "current", 18)
 	txt(L.at.pack + Vector2(-34, 0), "%s V" % num(pf("packV", 4.8)), QCOL.voltage.darkened(0.25), 16, 1, true)
-	for i in 3:   # the tray
-		var cx := r.position.x + r.size.x * (0.30 + 0.2 * i); var on: bool = absf(float(rs[i]) - cur) < 1e-6
-		if on: rrect(Rect2(cx - 62, r.end.y - 62, 124, 54), Color(QCOL.resistance, 0.18), QCOL.resistance, 3.0, 8.0)
-		res(Vector2(cx - 48, r.end.y - 44), Vector2(cx + 48, r.end.y - 44), float(rs[i]), 0.0, on)
-		txt(Vector2(cx, r.end.y - 18), ohm(float(rs[i])), QCOL.resistance.darkened(0.1), 16, 0, on)
+	# 0.7 (audit P2): the three resistors were also drawn as a tray under the loop, a second copy of the buttons below the text: the buttons are the control, the loop shows the one in use
 
 func p_led_way(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.20; var top := r.position.y + 28
