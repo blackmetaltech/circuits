@@ -142,3 +142,38 @@ bounce pattern 1 test", all four ticks, $15.25.
 ### Not done
 Pad and touch; other window sizes; the Test key on R-1 (passed without it); the fail paths in this pass (burn, too-small resistor, wrong
 value); resume mid-job; 1-1 and 3-2 only reached by the title/LEVEL as described, 3-2 and R-1 not through the campaign order.
+
+## Hand play 12-01 night, pass 3 (playtester): 2-3, 4-1, 5-3, 6-2, R-2 and R-3 each to a pass, by input events on desk slot f
+
+Setup: `core/qa/desk.sh f`, Xvfb, Compatibility renderer on llvmpipe (not the Forward+ look), throwaway data folder, no save of the owner
+touched. Jobs opened with the LEVEL hook (`CB_L2=job CB_L2_TICKET=...`), not through the campaign. Inputs planned from
+`src/data/levels/<job>.ts`; no hook placed a part, wire or lead. R-3, 4-1 and 2-3 at 1920x1080; from the middle of 5-3 on, the manager's
+CPU rule: `LP_NUM_THREADS=4` at 1280x800 (Godot about 300 % CPU, was about 1040 %). No SCRIPT ERROR in any log. Stills: `handplay3/`.
+
+| Job | Result | Inputs | Wall time | Final reading |
+|---|---|---|---|---|
+| R-3 Television | PASSED, $43.00 (2 stars, $10 tip) | about 125 | about 25 min | rail 315 V, ripple 5.87 V at 253 V |
+| 4-1 Wall Wart | PASSED, $19.00 | about 75 | about 8 min | 765 mA, 253 V, 100 mA test |
+| 2-3 Black Box | PASSED, $13.75 | about 35 | about 3 min | OUT 8 V, box 8 V, 1.1 k + 33 ohm |
+| 5-3 Gate Builder | PASSED, $22.75 (second attempt) | about 140 | about 19 min | 4.1 V into 10 k, A low B high |
+| 6-2 Sensor Buffer | PASSED, $22.75 | about 40 | about 2 min | passed on Test |
+| R-2 CD Player | PASSED, $25.50 | about 30 | about 2 min | laser 45.0 mA; meter 1.42 V on the open joint first |
+
+- **R-3:** the safety card opens centred over a dimmed bench (Q13, new tonight); "I have read every step" closes it. Test before measuring is
+  refused ("Measure the fault first..."). Make it safe: one hand, HV probe, discharge lead, rows tick from 25 kV / 300 V to safe. Scope on
+  RAIL: 323 V max, 217 V min. The 400 V capacitor in, wired, powered, Test: PASSED.
+- **4-1:** three idea cards, the mains card on the ticket read, bridge of 4 x 1N4007 and a 1 mF 25 V capacitor; the first schematic showed OUT
+  floating, the missing wires added, PASSED.
+- **2-3:** box measured (8 V open), supply set to 8.00 V, 1.1 k and 33 ohm placed and wired, PASSED.
+- **5-3:** first attempt failed with 326 mV both inputs low and a correct reason ("Something is turning the transistor on a little..."): the
+  tester had wired the A pad for VCC (Q30). Second attempt PASSED.
+- **6-2:** inverting build changed to non-inverting, both resistors 10 k, PASSED on Test. The schematic had no op-amp (Q27).
+- **R-2:** 1.42 V on Re's open leg, ground joint wired, laser 45.0 mA, PASSED.
+
+Findings: none high. Medium: Q27 schematic without the op-amp, Q28 R-3 working card over the ticket, Q29 hand key wording (all three fixed
+in 8a9ee6e, GPU stills in `fixes/`); Q30 (5-3 pad misclick, low, the game was right). Low: Q31-Q34 (BUGS.md). Seen working: Q24 hover tips on
+test points, Q25 the repair card's auto-pass line; the Parts bin key (Q23) appeared on 2-3 but was not clicked.
+
+Not done: fail paths (wrong capacitor voltage on R-3, the discharge lead on the anode, the bare wire, 1N4148 on 4-1); the Parts bin key by
+click; pad, touch, other sizes; resume or quit mid-job; the GPU look (desk stills are llvmpipe). Fixes Q27-Q29 were checked by GPU still
+and flows, not replayed by hand.
