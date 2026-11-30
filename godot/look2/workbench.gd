@@ -1078,7 +1078,7 @@ var wire_max_us := 0        ## the most any frame spent on wire work since the f
 var rope_rest_frames := -1  ## frames from the last bench lay-out until every rope was at rest (-1: not yet)
 var _rope_since := -1
 const ROPE_BIRTHS := 1      ## constructive routes per frame
-const ROPE_ITERS := 6       ## rope iterations per call
+const ROPE_ITERS := 12      ## rope iterations per call
 const ROPE_WORK := 900      ## point-iterations per frame, all ropes
 func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float, lateral := 0.0, body := Vector3.INF) -> PackedVector3Array:
 	var t0 := Time.get_ticks_usec()
