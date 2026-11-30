@@ -79,11 +79,66 @@ func _repair(t: String, pid: String, target: float) -> void:
 	var tip := 205 if t == "3-1" else 350   # 0.6: 3-3's $9.00 fee tips $3.50
 	ok(wb.backend.wallet_minor - w0 >= fee + tip, "%s pays the fee and a %d-cent tip (wallet +%d)" % [t, tip, wb.backend.wallet_minor - w0])
 
+## hand play 11-30 (1-1): "the 4th notch past 1 k did nothing" - at the end of the list the note must say so
+func _value_ends() -> void:
+	var p := _part("res-cf")
+	if p.is_empty(): ok(false, "3-3's resistor is on the board for the end-of-list check"); return
+	var uid := str(p.uid)
+	wb.set_tool("select"); await _frames(2)
+	for i in 30: await _wheel_at(uid, true); await _frames(1)
+	var top := float(_part("res-cf").value)
+	wb.note = ""
+	await _wheel_at(uid, true); await _frames(2)
+	ok(float(_part("res-cf").value) == top and wb.note.contains("largest"), "a Shift+wheel notch past the largest value leaves it and says so (%s, '%s')" % [str(top), wb.note])
+	for i in 30: await _wheel_at(uid, false); await _frames(1)
+	var low := float(_part("res-cf").value)
+	wb.note = ""
+	await _wheel_at(uid, false); await _frames(2)
+	ok(float(_part("res-cf").value) == low and wb.note.contains("smallest") and low < top, "a notch past the smallest value leaves it and says so (%s, '%s')" % [str(low), wb.note])
+
+## hand play 11-30 (1-1): the tip said the wheel changes the value, but with a part in hand the wheel zooms. Plain wheel zooms
+## (the camera rule); Shift+wheel steps the value of the part in hand; the note on pick-up says so; the ends say so.
+func _in_hand() -> void:
+	wb.next_job(); await _frames(5)
+	wb.start_job("1-1"); await _frames(5)
+	wb.open_case(); wb.set_view(5, true); await _frames(30)
+	var fam := {}
+	for f in wb.tray_families(): if str(f.items[0].partId).begins_with("res") and f.items.size() > 3: fam = f
+	ok(not fam.is_empty(), "1-1's box has a resistor family with several values")
+	if fam.is_empty(): return
+	var items: Array = fam.items.duplicate()
+	items.sort_custom(func(a, b): return float(a.value) < float(b.value))
+	wb.pick_part(items[0]); await _frames(3)
+	ok(wb.tool == "place" and wb.note.contains("Shift+wheel"), "a part in hand: the note says Shift+wheel changes its value ('%s')" % wb.note)
+	var at := Vector2(wb.get_viewport().get_visible_rect().size.x * 0.5, wb.get_viewport().get_visible_rect().size.y * 0.3)
+	var d0: float = wb.g_dist
+	await _wheel_free(at, true, false); await _frames(2)
+	ok(wb.g_dist != d0 and str(wb.place_item.label) == str(items[0].label), "a plain wheel with a part in hand zooms and keeps its value (%s)" % str(wb.place_item.label))
+	await _wheel_free(at, true, true); await _frames(2)
+	ok(str(wb.place_item.label) == str(items[1].label) and wb.tool == "place", "Shift+wheel up with a part in hand steps it to the next value (%s -> %s)" % [str(items[0].label), str(wb.place_item.label)])
+	await _wheel_free(at, false, true); await _frames(2)
+	ok(str(wb.place_item.label) == str(items[0].label), "Shift+wheel down steps it back")
+	wb.note = ""
+	await _wheel_free(at, false, true); await _frames(2)
+	ok(str(wb.place_item.label) == str(items[0].label) and wb.note.contains("smallest"), "past the smallest value the part in hand stays and the note says so ('%s')" % wb.note)
+	for i in items.size() + 2: await _wheel_free(at, true, true); await _frames(1)
+	wb.note = ""
+	await _wheel_free(at, true, true); await _frames(2)
+	ok(str(wb.place_item.label) == str(items[items.size() - 1].label) and wb.note.contains("largest"), "past the largest value the part in hand stays and the note says so (%s, '%s')" % [str(wb.place_item.label), wb.note])
+	wb.set_tool("select"); await _frames(2)
+
+func _wheel_free(mp: Vector2, up: bool, shift: bool) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN; e.pressed = down; e.shift_pressed = shift
+		e.position = mp; Input.parse_input_event(e); await process_frame
+
 func _run() -> void:
 	wb = Workbench.new(); root.add_child(wb); await _frames(20)
 	wb.start_job("1-1"); await _frames(5)   # the first job starts the campaign (a new game), so unlocks set after it hold
 	await _repair("3-1", "cap-el", 100e-6)
 	await _repair("3-3", "res-cf", 200.0)
+	await _value_ends()
+	await _in_hand()
 	wb.next_job(); await _frames(5)
 	ok(wb.hover_tip == "", "the next job starts with no tip from the last one (%s)" % wb.hover_tip)
 	print("\n%d checks, %d failed" % [checks, fails])

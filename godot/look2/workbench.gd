@@ -2044,7 +2044,9 @@ func pick_part(item: Dictionary) -> void:
 	ghost.set_ghost(1); ghost.visible = false
 	if board: board.add_child(ghost)
 	# 0.7 (Leo): a drag from the tray left a ghost and no word on what to do with it
-	note = "%s in hand: click a hole on the board to put it down. R turns it, Esc puts it back." % str(item.get("label", "Part")).get_slice("  ", 0)
+	var many := false
+	for f in tray_families(): if _fam_key(f) == str(item.partId) + "|" + str(item.variant) and f.items.size() > 1: many = true
+	note = "%s in hand: click a hole on the board to put it down. R turns it, %sEsc puts it back." % [str(item.get("label", "Part")).get_slice("  ", 0), "Shift+wheel changes its value, " if many else ""]
 	_tray_press = true
 
 func _clear_ghost() -> void:
@@ -2105,6 +2107,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				tray_step(_fam_key(fam), fam.items, tray_index(fam) + (1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1))
 		# 0.7 (Tess 0.6, Mina, Tomás 0.7: each zoomed with the pointer on the part they had just placed and turned 220 Ω into 1 kΩ
 		# without seeing it): the plain wheel always zooms; Shift+wheel steps a part's value. The pad's LB / RB step it while the ring shows.
+		elif mb.pressed and tool == "place" and mb.shift_pressed and _step_in_hand(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1): pass
 		elif mb.pressed and tool == "select" and _wheel_value(mb.position, 1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1, not (mb.shift_pressed or (pad != null and pad.active))): pass
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed: g_dist = clampf(g_dist * 0.9, 0.12, 1.6)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed: g_dist = clampf(g_dist * 1.1, 0.12, 1.6)
@@ -2137,7 +2140,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var hid := ray_hit(mm.position) if _drag == "" else ""
 		var tsl := _tray_slot_hit(hid)
 		if not tsl.is_empty():
-			var t2 := "%s %s, %s each: click picks it%s" % [str(tsl.fam.name), str(tsl.item.label).get_slice("  ", 0) if tsl.item.get("value", null) != null else "", str(tsl.item.get("price_text", "")), ", wheel changes the value" if (tsl.fam.items as Array).size() > 1 else ""]
+			var t2 := "%s %s, %s each: click picks it%s" % [str(tsl.fam.name), str(tsl.item.label).get_slice("  ", 0) if tsl.item.get("value", null) != null else "", str(tsl.item.get("price_text", "")), ", wheel here changes the value" if (tsl.fam.items as Array).size() > 1 else ""]
 			if t2 != hover_tip: hover_tip = t2; changed.emit()
 		elif hid == "slidewire":
 			var t5 := "JOCKEY %.1f mm: drag on the wire, wheel steps %s mm (Shift 0.1, Ctrl 10), J changes the step" % [backend.jockey_mm(), String.num(backend.jockey_step_mm())]
@@ -2968,6 +2971,24 @@ func _wheel_value(mp: Vector2, dir: int, plain := false) -> bool:
 	var keep_ms := _pick_hl_ms; _pick_hl = {}; _set_pick_hl(_pick_item(mp)); _pick_hl_ms = keep_ms
 	changed.emit()
 	return true
+
+## Shift+wheel with a part in hand: the next or previous value of its family, by value. True when it handled the notch (also at the
+## ends, where it says so); false when the part has no other value, so the wheel zooms.
+func _step_in_hand(dir: int) -> bool:
+	if place_item.is_empty() or place_item.get("value", null) == null: return false
+	var key := str(place_item.partId) + "|" + str(place_item.variant)
+	for f in tray_families():
+		if _fam_key(f) != key or (f.items as Array).size() < 2: continue
+		var items: Array = (f.items as Array).duplicate()
+		items.sort_custom(func(a, b): return float(a.value) < float(b.value))
+		var i := 0
+		for k in items.size(): if str(items[k].label) == str(place_item.label): i = k
+		var j := clampi(i + dir, 0, items.size() - 1)
+		if j == i:
+			note = "That is the %s value in the box." % ("largest" if dir > 0 else "smallest"); changed.emit(); return true
+		for k in (f.items as Array).size(): if str(f.items[k].label) == str(items[j].label): tray_step(key, f.items, k)
+		return true
+	return false
 
 func mb_wheel_ok() -> bool: return backend.has_method("set_value") and mode in ["job", "free"]
 
