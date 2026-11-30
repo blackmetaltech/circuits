@@ -76,5 +76,5 @@ export function plainProbe(probe: string): string {
   const tok = /@([a-z0-9-]+)#\d+/i.exec(probe);
   if (tok) { const d = findPart(tok[1]!); if (d) { if (d.kind === 'LED') return say('name.led'); const nm = t(d.nameKey); return `the ${/^[A-Za-z]*\d/.test(nm) ? nm : nm.toLowerCase()}`; } }
   const conn = /^\s*v\(\s*([a-z0-9_]+)\s*\)\s*$/i.exec(probe);
-  return conn ? `the ${conn[1]!.toUpperCase()} point` : 'the part it measures';
+  return conn ? say('name.probe.point', { conn: conn[1]!.toUpperCase() }) : say('name.probe.part');
 }
