@@ -1415,12 +1415,14 @@ func _rope_collect() -> void:
 	_rope_gid = -1
 	_rope_publish()
 
+var _rope_teardown := false   ## set by _exit_tree: _rope_finish waits for the batch but publishes nothing
 ## Wait for the running batch and publish it. Not for the frame path: teardown, and the tests' hooks that need a settled state.
 func _rope_finish() -> void:
 	if _rope_gid < 0: return
 	if not WorkerThreadPool.is_group_task_completed(_rope_gid): rope_blocking_waits += 1
 	WorkerThreadPool.wait_for_group_task_completion(_rope_gid)
 	_rope_gid = -1
+	if _rope_teardown: return   # the scene is leaving the tree; publishing routes against it (the 1464 teardown errors)
 	_rope_publish()
 
 func _rope_publish() -> void:
@@ -1630,8 +1632,8 @@ func _cables() -> void:
 ## ------------------------------------------------------------------------------------------------ live loop
 
 func _exit_tree() -> void:
-	if _rope_gid >= 0:   # teardown: wait for the batch, publish nothing (the scene is leaving the tree; publishing routes against it)
-		WorkerThreadPool.wait_for_group_task_completion(_rope_gid); _rope_gid = -1; _rope_jobs = []; _route_pending = {}
+	if _rope_gid >= 0:   # teardown: wait for the batch through the one blocking call, publish nothing
+		_rope_teardown = true; _rope_finish(); _rope_jobs = []; _route_pending = {}
 	if backend != null and is_instance_valid(backend): backend.stop_live_worker()
 
 func _process(dt: float) -> void:
