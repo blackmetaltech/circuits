@@ -472,6 +472,7 @@ func set_view(v: int, snap := false) -> void:
 				# 0.6 work view (Sigrid: the case was a quarter of the frame and the meter the biggest thing on screen): the open case
 				# about 45 % of the width, set right of the paper ticket. Visible width = 2 tan(19 deg) x aspect x distance.
 				var wp := work_pose(get_viewport().get_visible_rect().size.aspect())
+				if repair_desk: wp = repair_desk.view_pose(wp)   # chapter 9 hook: the gadget as the hero while closed; board and gadget once open
 				g_tgt = wp[0]; g_yaw = wp[1]; g_pitch = wp[2]; g_dist = wp[3]
 		3: g_tgt = (scope.global_position + Vector3(-0.06, 0.075, 0)) if scope else Vector3(-0.3, 0.08, -0.25); g_yaw = deg_to_rad(14.0); g_pitch = deg_to_rad(-10.0); g_dist = 0.48
 		4: g_tgt = (fan.global_position + Vector3(0, 0.07, 0)) if fan else Vector3(0.03, 0.07, -0.24); g_yaw = deg_to_rad(-20.0); g_pitch = deg_to_rad(-14.0); g_dist = 0.42
@@ -2010,6 +2011,13 @@ func _pick_item(mp: Vector2) -> Dictionary:
 				var a := Vector2(float(pins[i][0]), float(pins[i][1])); var b := Vector2(float(pins[mini(i + 1, pins.size() - 1)][0]), float(pins[mini(i + 1, pins.size() - 1)][1]))
 				var d := q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b))
 				if d < bd: bd = d; best = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
+		# chapter 9 hand play (R-3): a right-click on the tall filter capacitor's can removed a wire beside it, because the can is wider
+		# than 0.7 pad round its legs and taller than the test heights. A ray through the part's drawn body takes the part.
+		var pm = parts3d.get(str(p.uid), null)
+		if pm != null and is_instance_valid(pm) and bd > 0.3:
+			var bb := CableRoute.merged(pm as Node3D)
+			if bb.size != Vector3.ZERO and bb.size.y > 0.006 and bb.grow(0.001).intersects_ray(o, dir) != null:
+				bd = 0.3; best = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
 	# a wire beside a part wins when the cursor is nearer the wire (Noor: right-click on a wire next to a resistor removed the resistor)
 	var part_d := bd
 	bd = minf(0.45, part_d - 0.05) if not best.is_empty() else 0.45
@@ -2225,9 +2233,9 @@ const OPEN_LINE := {
 	"6-5": "Case open. The NTC probe sits on the 5 V pad. An LM393 compares it with half of 5 V, with nothing from OUT back to pin 3.",
 	"6-6": "Your own generator. 11 k in, 22 nF from OUT to pin 2, and nothing else across the capacitor.",
 	"6-7": "Exam rig open. Predict first, then build and probe.",
-	"R-1": "Top off. The board, the cassette on its hubs, the capstan and the flywheel with the belt from the motor. Play it and listen with the meter.",
-	"R-2": "Top off. The disc on its spindle, the laser on its sled, and the board with the laser's current source. Measure before you replace anything.",
-	"R-3": "Hood off. The tube, its neck and yoke, the line output transformer, and the chassis board with the filter capacitor. It still holds a charge.",
+	"R-1": "Door open: the cassette on its hubs, the capstan and the pinch roller. The board is out on the service tray. Play it and measure.",
+	"R-2": "Lid up: the disc on its spindle and the laser on its sled. The board with the laser's current source is on the tray. Measure before you replace anything.",
+	"R-3": "Hood off: the tube, its neck and yoke, the anode cap. The chassis board with the filter capacitor is on the tray. It still holds a charge.",
 }
 const ARRIVE_LINE := {
 	"1-1": "Lio put the torch on the counter. It does not light.",

@@ -170,7 +170,7 @@ func _run() -> void:
 	wb = Workbench.new(); root.add_child(wb)
 	await _frames(20)
 	wb.changed.emit(); await _frames(3)
-	ok(_label("Repairs in six chapters, an exam at the end of each."), "the title names the six chapters")
+	ok(_label("Six chapters with an exam at the end of each, then old gadgets to repair."), "the title names the six chapters and the gadget repairs")
 	wb.start_job(); await _frames(10)   # the campaign starts here (a first start_job resets the unlocks)
 	ok(Workbench.BENCH_JOBS.slice(23, 30) == ORDER, "the bench campaign runs chapter 6 in the engine's order after 5-5")
 	wb.backend.unlock_through("5-5")

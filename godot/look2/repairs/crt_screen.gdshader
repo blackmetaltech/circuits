@@ -8,6 +8,7 @@ uniform float shrink = 1.0;
 uniform float bars = 0.0;
 uniform float roll = 0.0;
 uniform float bulge = 0.012;
+uniform bool mirror = false;   // the bench mirror shows the picture flipped left to right, a little darker
 
 void vertex() {
 	vec2 q = UV - 0.5;
@@ -34,7 +35,7 @@ vec3 card(vec2 uv) {
 }
 
 void fragment() {
-	vec2 uv = vec2(UV.x, UV.y);
+	vec2 uv = vec2(mirror ? 1.0 - UV.x : UV.x, UV.y);
 	vec2 s = (uv - 0.5) / max(shrink, 0.05) + 0.5;
 	vec3 pic = vec3(0.0);
 	if (s.x >= 0.0 && s.x <= 1.0 && s.y >= 0.0 && s.y <= 1.0) pic = card(s);
@@ -45,5 +46,6 @@ void fragment() {
 	ALBEDO = vec3(0.025, 0.028, 0.03);
 	ROUGHNESS = 0.22;
 	SPECULAR = 0.6;
-	EMISSION = pic * on * hum * scan * vig * 1.6;
+	EMISSION = pic * on * hum * scan * vig * (mirror ? 1.1 : 1.6);
+	if (mirror) { ALBEDO = vec3(0.05, 0.055, 0.06); ROUGHNESS = 0.05; METALLIC = 0.6; }
 }

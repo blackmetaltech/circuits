@@ -10,8 +10,15 @@ Every third-party file in the repo, where it came from and its licence. Anything
 | `tex/painted_plaster_wall_{diff,nor_gl,arm}_1k.jpg` | https://polyhaven.com/a/painted_plaster_wall | Poly Haven | CC0 |
 | `fonts/Inter-{Regular,Medium,SemiBold}.ttf` | https://github.com/rsms/inter (v4.1) | Rasmus Andersson | SIL OFL 1.1 (`fonts/OFL-Inter.txt`) |
 | `fonts/JetBrainsMono-{Regular,Medium}.ttf` | https://github.com/JetBrains/JetBrainsMono (v2.304) | JetBrains | SIL OFL 1.1 (`fonts/OFL-JetBrainsMono.txt`) |
+| `models/portable_cassette_player/portable_cassette_player_2k.gltf`, `.bin`, `textures/portable_cassette_player_{diff,nor_gl,arm}_2k.jpg` | https://polyhaven.com/a/portable_cassette_player (files via https://api.polyhaven.com/files/portable_cassette_player, glTF 2k) | Mateusz Sadek | CC0. Modified: the maker's marks on the diffuse and normal maps painted out (the cassette's maker name, the speaker badge, the model plate), no other change |
+| `models/television_02/television_02_2k.gltf`, `.bin`, `textures/television_02_{diff,nor_gl,arm}_2k.jpg` | https://polyhaven.com/a/television_02 (files via https://api.polyhaven.com/files/television_02, glTF 2k) | Benny Weimer | CC0. Modified: the brand name on the bezel painted out of the diffuse and normal maps |
 
-Procedural (code in `godot/look2/`, no external files): every component, the perfboard, the jumper wires, the instruments, the fan, the ESD mat texture, the parts cabinet, the lamp, the pegboard, the smoke and the scorch decal. Chapter 9 (`godot/look2/repairs/`): the cassette player, the CD player and its disc, the television, its tube and test card (a shader), the discharge tools: all procedural; no CC0 model or texture was searched for or downloaded for them (11-30).
+Procedural (code in `godot/look2/`, no external files): every component, the perfboard, the jumper wires, the instruments, the fan, the ESD mat texture, the parts cabinet, the lamp, the pegboard, the smoke and the scorch decal. Chapter 9 (`godot/look2/repairs/`), 11-30 second pass: Poly Haven's model list (https://api.polyhaven.com/assets?t=models) was searched for
+television, CRT, radio, cassette, walkman, CD, boombox and stereo. Used: the portable cassette player (R-1) and the CRT television
+(R-3) above; the boombox was not a fit; no portable CD player exists there, so R-2's CD player is procedural. Procedural (our code):
+the CD player and its disc (an iridescent shader), the service tray, the headphones, the cassette hubs, capstan, pinch roller,
+flywheel and belt added to the cassette model, the tube, neck, yoke, neck board and anode cap inside the set, the bench mirror, the
+test card (a shader) and the discharge tools. Kenney and Quaternius packs were not searched.
 
 ## Earlier stall look (`godot/fonts/`)
 | File | Source | Licence |

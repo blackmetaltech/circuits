@@ -50,6 +50,13 @@ func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 		var f0: Dictionary = (f.items as Array)[0]
 		if str(f0.partId).begins_with("res"): rated[str(f0.variant)] = true
 	_show_watts = rated.size() > 1
+	# chapter 9 (R-3, BUGS R5): three bins all read "220 µF" while they held 250, 400 and 450 V parts. A capacitor stocked in more
+	# than one voltage rating names its rating on a second line of the tab: the rating is the point of the R-3 wrong fix.
+	var volts := {}
+	for f in fams:
+		var f0: Dictionary = (f.items as Array)[0]
+		if str(f0.partId).begins_with("cap") and str(f0.variant).ends_with("V"): volts[str(f0.variant)] = true
+	_show_volts = volts.size() > 1
 	var per := COLS * ROWS
 	pages = maxi(1, int(ceil(float(fams.size()) / float(per))))
 	page = clampi(page, 0, pages - 1)
@@ -83,7 +90,10 @@ func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 		var big := Label3D.new(); big.text = _tab_value(fam, it); big.font = load(Instruments3D.FONT_UI)
 		big.font_size = 64; big.pixel_size = 0.00011; big.modulate = Color(0.08, 0.08, 0.09); big.outline_size = 0
 		big.position = Vector3(0, 0.0022, 0.0005); big.double_sided = false; tab.add_child(big); _labels.append(big)
-		if big.text.length() > 7: big.pixel_size = 0.00011 * 7.0 / float(big.text.length())   # a rating on the tab: shrink to fit its width
+		var longest := 0
+		for ln in big.text.split("\n"): longest = maxi(longest, ln.length())
+		if big.text.contains("\n"): big.pixel_size = 0.000075; big.line_spacing = -8.0   # value and rating on two lines
+		if longest > 7: big.pixel_size = big.pixel_size * 7.0 / float(longest)   # a rating on the tab: shrink to fit its width
 		Instruments3D.hit(cell, "tray:%d" % s, Vector3(CW - WALL, H, CD - WALL), Vector3(0, H * 0.5, 0))
 	if pages > 1:
 		var tab := Node3D.new(); tab.position = Vector3(0, 0, d * 0.5 + 0.016); _content.add_child(tab)
@@ -108,12 +118,15 @@ func _short_name(fam: Dictionary, it: Dictionary) -> String:
 
 ## The tab's big line: the value for valued parts ("220 Ω"), else the short name ("LED red", "2N2222").
 var _show_watts := false
+var _show_volts := false
 func _tab_value(fam: Dictionary, it: Dictionary) -> String:
 	if it.get("value", null) != null:
 		var v := str(it.label).get_slice("  ", 0)
 		var vr := str(it.get("variant", ""))
 		if _show_watts and str(it.partId).begins_with("res") and vr.ends_with("W"):
 			v += "  " + str({"0.25W": "¼ W", "0.5W": "½ W", "0.167W": "⅙ W"}.get(vr, vr.trim_suffix("W") + " W"))
+		if _show_volts and str(it.partId).begins_with("cap") and vr.ends_with("V"):
+			v += "\n" + vr.trim_suffix("V") + " V"
 		return v
 	return _short_name(fam, it)
 

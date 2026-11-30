@@ -52,8 +52,30 @@ func _shot_hooks() -> void:
 	if t.size() == 3 and is_crt():
 		if wb.backend.safety_pending(): read_card()
 		one_hand = true; picked = t[0]; clip_at(Vector2i(int(t[1]), int(t[2])))
+	if OS.get_environment("CB_REPAIR_WRONG") == "1" and is_crt():   # shot hook: R-3's wrong fix (a 47 uF part in the 220 uF place)
+		for p in wb.backend.parts:
+			if str(p.partId) == "cap-el-hv":
+				var paths: Array = []
+				for w in wb.backend.wires: paths.append(w.path)
+				wb.backend.delete_part(str(p.uid))
+				wb.backend.place({"partId": "cap-el-hv", "value": 47e-6, "variant": "400V", "kind": "CE"}, 16, 4, 1)
+				var now := {}
+				for w in wb.backend.wires: now[str(w.path)] = true
+				for pth in paths: if not now.has(str(pth)): wb.backend._act("addWire", [pth])
+				wb.backend._after_edit()
+				break
 	var sc := OS.get_environment("CB_SCOPE").split(",")
 	if sc.size() == 2: wb.backend.set_probe("ch1", [int(sc[0]), int(sc[1])])
+
+## View 2 for a repair (Workbench.set_view calls this with the bench's work pose): closed or handed back, the gadget is the hero in a
+## close three-quarter view; open, the frame takes in the gadget and the board on its tray (shifted towards the gadget, pulled back).
+func view_pose(wp: Array) -> Array:
+	if not is_instance_valid(gadget) or gadget.body == null: return wp
+	if gadget.state != "open": return gadget.hero_pose()
+	var c := gadget.body.global_position
+	var crt := is_crt()
+	var t: Vector3 = (wp[0] as Vector3).lerp(Vector3(c.x, (wp[0] as Vector3).y, c.z), 0.42 if crt else 0.30)
+	return [t + Vector3(0, 0.05 if crt else 0.0, 0), float(wp[1]) + deg_to_rad(-4.0 if crt else 0.0), float(wp[2]) + deg_to_rad(4.0 if crt else 0.0), float(wp[3]) * (1.6 if crt else 1.06)]
 
 func is_crt() -> bool: return gadget != null and gadget.kind == "crt"
 func alive() -> bool: return wb != null and is_instance_valid(gadget) and wb.mode == "job"
@@ -207,7 +229,11 @@ func _refresh(force := false) -> void:
 	var w := floorf(vs.x * W_FRAC)
 	panel.custom_minimum_size = Vector2(w, 0); panel.size = Vector2(w, 0)
 	var ph := panel.get_combined_minimum_size().y
-	panel.position = Vector2(vs.x - w - 16, maxf(16.0, vs.y - ph - 110.0))   # docked low on the right, over the rail: clear of the supply's and the meter's displays
+	# BUGS R6: the card was docked by its bottom and grew upward, so its buttons moved when a line was added. Its top is fixed now and
+	# the buttons come right under the headline; whatever grows (the checklist, the engine's detail) is below them.
+	var top := vs.y * 0.40
+	if is_crt() and wb.backend.safety_pending(): top = maxf(16.0, vs.y - ph - 110.0)   # the long safety card, read once
+	panel.position = Vector2(vs.x - w - 16, top)
 	var s := _state_sig()
 	if not force and s == _sig: return
 	_sig = s
@@ -227,8 +253,8 @@ func _refresh(force := false) -> void:
 	# what the gadget does now
 	var st := _status()
 	ui._lab(box, st[0], 18, green if st[2] else (red if st[0] != "Off" else dim), ui.f_semi, true)
-	if st[1] != "": ui._lab(box, st[1], 16, ink, null, true)
 	if is_crt(): _safety_rows(ui, ink, dim, red, green)
+	if st[1] != "": ui._lab(box, st[1], 16, ink, null, true)
 
 ## [headline, detail, works]
 func _status() -> Array:
@@ -256,19 +282,19 @@ func _safety_rows(ui, ink: Color, dim: Color, red: Color, green: Color) -> void:
 	for p in ch.get("parts", []):
 		if str(p.uid) == "f7": tube = p
 		else: cap = p
-	ui._lab(box, _tick(bool(ch.get("unplugged", false))) + "Unplugged (Power off)", 16, ink, null, true)
-	ui._lab(box, _tick(one_hand) + "One hand: the other off the chassis", 16, ink, null, true)
-	if not tube.is_empty(): ui._lab(box, _tick(bool(tube.safe)) + "Tube anode discharged: %s" % str(tube.text), 16, ink if bool(tube.safe) else red, null, true)
-	if not cap.is_empty():
-		ui._lab(box, _tick(bool(cap.safe)) + "Filter capacitor discharged: %s" % str(cap.text), 16, ink if bool(cap.safe) else red, null, true)
-		ui._lab(box, _tick(bool(cap.checked)) + "Checked with the meter, under %d V" % int(ch.get("safeV", 50)), 16, ink, null, true)
 	var hand := HBoxContainer.new(); hand.add_theme_constant_override("separation", 6); box.add_child(hand)
 	ui._key(hand, "One hand" if not one_hand else "Both hands", func(): set_one_hand(not one_hand), "", false, one_hand)
 	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 6); row.add_theme_constant_override("v_separation", 6); box.add_child(row)
 	var t = ch.get("tool", null)
 	for id in ["hv", "lead", "wire"]:
 		ui._key(row, str(TOOL_TEXT[id]), func(): pick(id), "", false, picked == id or (t != null and str(t.get("id", "")) == id))
-	if t != null: ui._key(row, "Take the tool off", unclip)
+	ui._key(hand, "Take the tool off", unclip).disabled = t == null   # always there (disabled with no tool on), so nothing moves
+	ui._lab(box, _tick(bool(ch.get("unplugged", false))) + "Unplugged (Power off)", 16, ink, null, true)
+	ui._lab(box, _tick(one_hand) + "One hand: the other off the chassis", 16, ink, null, true)
+	if not tube.is_empty(): ui._lab(box, _tick(bool(tube.safe)) + "Tube anode discharged: %s" % str(tube.text), 16, ink if bool(tube.safe) else red, null, true)
+	if not cap.is_empty():
+		ui._lab(box, _tick(bool(cap.safe)) + "Filter capacitor discharged: %s" % str(cap.text), 16, ink if bool(cap.safe) else red, null, true)
+		ui._lab(box, _tick(bool(cap.checked)) + "Checked with the meter, under %d V" % int(ch.get("safeV", 50)), 16, ink, null, true)
 	if bool(ch.get("touch", false)): ui._lab(box, "Safe to work on. Every run charges it again.", 16, green, ui.f_semi, true)
 	elif str(ch.get("why", "")) != "": ui._lab(box, str(ch.why), 16, dim, null, true)
 

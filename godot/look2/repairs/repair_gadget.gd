@@ -1,22 +1,31 @@
 class_name RepairGadget
 extends DeviceCase
-## Chapter 9 (Repairs): the customer's gadget around the ticket's board. It is a DeviceCase, so the bench opens, closes and hands
-## it back as it does every case ("closed", "open", "handed"); everything that comes off when it is opened is under `lid`.
-## No brand, no logo: generic 1990s industrial design.
-##   tape  R-1 portable cassette player: charcoal body, brushed top with a smoked window over the cassette, four keys, a headphone
-##         jack, a tape counter. Opened, the top lifts off: the board, the cassette with its two reels, the capstan, the pinch
-##         roller, the flywheel and the belt from the motor.
-##   cd    R-2 portable CD player: a round body behind the board with the disc on its spindle and the sled rails; the top (round lid
-##         and the front panel with the LCD and keys) lifts off.
-##   crt   R-3 small television: the set stands behind the board, the chassis board slid out in front of it in a steel tray, the
-##         red EHT lead from the anode cap to the tube. Opened, the rear hood lifts off: tube bell, neck, yoke, neck board.
-## live() animates what the engine's gadget query says (RepairDesk calls it): reel and flywheel speed from the motor's rpm, the disc
-## and the LCD from the laser current, the picture from B+.
+## Chapter 9 (Repairs): the customer's gadget on the mat, at its own size, and its board pulled out on a service tray in front of the
+## bench (the board is the job's board; a flat cable joins it to the gadget). It is a DeviceCase, so the bench opens, closes and hands
+## it back as it does every case ("closed", "open", "handed"): `lid` is the service tray's cover over the board; `door` is what opens
+## on the gadget itself. No brand, no logo: generic 1990s industrial design, and the CC0 models have their marks painted out.
+##   tape  R-1 portable cassette player (CC0 model, Poly Haven "portable_cassette_player"): lies on its back, the cassette door up;
+##         opened, the door swings out and the cassette in the well shows its hubs; the capstan and pinch roller at its edge, the
+##         flywheel and belt under a cut-out in the deck; headphones plugged in and lying on the mat.
+##   cd    R-2 portable CD player (procedural): a round clamshell with a hinge at the back, an LCD and a key row on the front edge;
+##         opened, the lid stands up and shows the disc on its spindle and the pickup on its rails in the slot.
+##   crt   R-3 small television (CC0 model, Poly Haven "television_02", scaled to a 10-inch set): opened, the rear hood comes off
+##         (the model is cut behind the bezel) and shows the tube's bell, neck, yoke, neck board and the anode cap with its lead.
+## live() animates what the engine's gadget query says (RepairDesk calls it): reels and counter from the motor's rpm, the disc and
+## the LCD from the laser current, the picture from the reservoir voltage.
 
 const KINDS := {"R-1": "tape", "R-2": "cd", "R-3": "crt"}
 const Y_MAT := -0.0152        ## the mat's top in this node's frame (the node sits at the board's origin height)
+const TAPE_GLTF := "res://look2/assets/models/portable_cassette_player/portable_cassette_player_2k.gltf"
+const TV_GLTF := "res://look2/assets/models/television_02/television_02_2k.gltf"
+## where the gadget stands on the mat, from the board's centre (this node's frame): [x, z, yaw in degrees]
+const SPOT := {"tape": [-0.105, -0.135, 28.0], "cd": [-0.105, -0.140, 20.0], "crt": [-0.200, -0.215, 34.0]}
+const TV_SCALE := 0.62        ## the model is a 14-inch set (40 cm wide); at 0.62 it is a 10-inch portable
+const TV_CUT := 0.064         ## model z behind which the hood is (the bezel and the glass are in front of it)
+
 var kind := ""
 var inner := Vector2.ZERO
+var body: Node3D              ## the gadget itself (the SPOT transform)
 var reels: Array = []         ## tape: [left hub, right hub]
 var flywheel: Node3D
 var capstan: Node3D
@@ -25,11 +34,20 @@ var counter: Label3D
 var disc: Node3D
 var lcd: Label3D
 var screen_mat: ShaderMaterial
-var tv: Node3D                ## crt: the set (cabinet front, tube, base)
+var tv: Node3D                ## crt: the set (model, tube, screen) in the set's own frame
 var tube_anode := Vector3.ZERO   ## crt: the anode button on the bell, in this node's frame
 var hv_lead: MeshInstance3D
-var door: Node3D              ## tape: the cassette door over the bay; cd: the round disc lid (both hinge up at their back edge)
-var _door_open_deg := 0.0
+var door: Node3D              ## tape: the cassette door; cd: the disc lid; crt: the rear hood
+var ribbon: MeshInstance3D
+var _door_open := Transform3D()
+var _door_closed := Transform3D()
+var _tv_mats: Array = []      ## crt: the model's cut materials (cut on when the hood is off)
+var mirror_mat: ShaderMaterial   ## crt: the bench mirror in front of the turned set shows the picture
+var mirror: Node3D
+var _yaw_front := 0.0
+var _yaw_back := 0.0
+var _cap_world := Vector3.ZERO
+var _lead_yaw := INF
 var _tape_pos := 0.0
 var _disc_t := 0.0
 var _roll := 0.0
@@ -41,7 +59,10 @@ static func kind_of(ticket_id: String) -> String: return str(KINDS.get(ticket_id
 
 func build(board_inner: Vector2, ticket_id: String, title: String, customer: String) -> void:
 	kind = kind_of(ticket_id); inner = board_inner
-	lid = Node3D.new(); add_child(lid)
+	_tray()
+	body = Node3D.new(); add_child(body)
+	var sp: Array = SPOT.get(kind, [0.0, -0.15, 0.0])
+	body.position = Vector3(sp[0], 0.0, sp[1]); body.rotation.y = deg_to_rad(sp[2])
 	match kind:
 		"tape": _tape()
 		"cd": _cd()
@@ -49,21 +70,45 @@ func build(board_inner: Vector2, ticket_id: String, title: String, customer: Str
 	_ticket_tag(ticket_id, title, customer)
 	lid.transform = _lid_closed
 
-## The board cover slides off to the mat in front (towards the player, where it hides nothing); the door over the mechanism hinges up.
+## The service tray's cover slides off to the mat in front; the gadget's own door, lid or hood opens.
 func set_state(s: String, animate := true) -> void:
 	super.set_state(s, animate)
 	if door == null: return
-	var deg := _door_open_deg if s == "open" else 0.0
-	if not animate or not is_inside_tree(): door.rotation.x = deg_to_rad(-deg)
-	else: create_tween().tween_property(door, "rotation:x", deg_to_rad(-deg), 0.8).set_trans(Tween.TRANS_CUBIC)
+	var opened := s == "open"
+	var target := _door_open if opened else _door_closed
+	if kind == "crt":
+		_cut(opened)
+		if mirror: mirror.visible = opened
+		var yaw := _yaw_back if opened else _yaw_front
+		if not animate or not is_inside_tree(): body.rotation.y = yaw
+		else: create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT).tween_property(body, "rotation:y", yaw, 1.2)
+	if not animate or not is_inside_tree():
+		door.transform = target
+		if kind == "crt": door.visible = not opened
+	else:
+		var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		if kind == "crt":
+			door.visible = true
+			tw.tween_property(door, "transform", target, 0.9)
+			if opened: tw.tween_callback(func(): door.visible = false)
+		else: tw.tween_property(door, "transform", target, 0.8)
+
+## Where the camera looks at the gadget as it arrives (three-quarter, close): [target, yaw, pitch, distance] in world terms.
+func hero_pose() -> Array:
+	var c := body.global_position
+	match kind:
+		"crt": return [c + Vector3(0.0, 0.11, 0.0), deg_to_rad(4.0), deg_to_rad(-18.0), 0.78]
+		"cd": return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(-6.0), deg_to_rad(-34.0), 0.36]
+	return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(-8.0), deg_to_rad(-34.0), 0.34]
 
 ## ------------------------------------------------------------------------------------------------ shared pieces
 
-func _shell(w: float, d: float, z0: float, h: float, col: Material, r := 0.004) -> void:
+func _shell(w: float, d: float, z0: float, h: float, col: Material, r := 0.004, parent: Node3D = null) -> void:
+	var p := self if parent == null else parent
 	var t := 0.003
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(w, t, d), 0.0012), col, Vector3(0, Y_MAT + t * 0.5, z0))
-	for sx in [-1, 1]: MeshKit.add(self, MeshKit.rounded_box(Vector3(t, h, d), r * 0.4), col, Vector3(sx * (w - t) * 0.5, Y_MAT + h * 0.5, z0))
-	for sz in [-1, 1]: MeshKit.add(self, MeshKit.rounded_box(Vector3(w, h, t), r * 0.4), col, Vector3(0, Y_MAT + h * 0.5, z0 + sz * (d - t) * 0.5))
+	MeshKit.add(p, MeshKit.rounded_box(Vector3(w, t, d), 0.0012), col, Vector3(0, Y_MAT + t * 0.5, z0))
+	for sx in [-1, 1]: MeshKit.add(p, MeshKit.rounded_box(Vector3(t, h, d), r * 0.4), col, Vector3(sx * (w - t) * 0.5, Y_MAT + h * 0.5, z0))
+	for sz in [-1, 1]: MeshKit.add(p, MeshKit.rounded_box(Vector3(w, h, t), r * 0.4), col, Vector3(0, Y_MAT + h * 0.5, z0 + sz * (d - t) * 0.5))
 
 func _screw(parent: Node3D, p: Vector3) -> void:
 	var sc := CylinderMesh.new(); sc.top_radius = 0.0018; sc.bottom_radius = 0.0018; sc.height = 0.0008; sc.radial_segments = 16
@@ -71,156 +116,237 @@ func _screw(parent: Node3D, p: Vector3) -> void:
 	MeshKit.add(parent, MeshKit.rounded_box(Vector3(0.0026, 0.0004, 0.0005), 0.0001), MeshKit.mat(Color(0.1, 0.1, 0.1), 0.6), p + Vector3(0, 0.0005, 0))
 	MeshKit.add(parent, MeshKit.rounded_box(Vector3(0.0005, 0.0004, 0.0026), 0.0001), MeshKit.mat(Color(0.1, 0.1, 0.1), 0.6), p + Vector3(0, 0.0005, 0))
 
-func _key(parent: Node3D, p: Vector3, col: Color, mark: String, w := 0.011) -> void:
-	MeshKit.add(parent, MeshKit.rounded_box(Vector3(w, 0.0030, 0.0070), 0.0012), MeshKit.mat(col, 0.45, 0.0, {"clearcoat": 0.2}), p)
-	if mark != "": MeshKit.label(parent, mark, 0.000060, p + Vector3(0, 0.0016, 0), Color(0.92, 0.92, 0.9) if col.get_luminance() < 0.5 else Color(0.1, 0.1, 0.1), false)
-
 func _slots(parent: Node3D, c: Vector3, n: int, len: float, gap: float, along_x := true) -> void:
 	var dark := MeshKit.mat(Color(0.02, 0.02, 0.022), 0.9)
 	for i in n:
 		var o := (float(i) - (n - 1) * 0.5) * gap
 		MeshKit.add(parent, MeshKit.rounded_box(Vector3(len, 0.0010, 0.0018) if along_x else Vector3(0.0018, 0.0010, len), 0.0004), dark, c + (Vector3(0, 0, o) if along_x else Vector3(o, 0, 0)))
 
-## The paper work-order tag on the mat at the front-left, tied on with string (the bench's tag, as DeviceCase draws it).
+## A cylinder with rounded top and bottom edges (a moulded disc body): a core, two bevel rings and two caps.
+func _round_disc(parent: Node3D, r: float, h: float, bev: float, m: Material, pos: Vector3) -> void:
+	var core := CylinderMesh.new(); core.top_radius = r; core.bottom_radius = r; core.height = h - 2.0 * bev; core.radial_segments = 72
+	MeshKit.add(parent, core, m, pos)
+	for s in [-1, 1]:
+		var cap := CylinderMesh.new(); cap.top_radius = r - bev; cap.bottom_radius = r - bev; cap.height = 2.0 * bev; cap.radial_segments = 72
+		MeshKit.add(parent, cap, m, pos + Vector3(0, s * (h * 0.5 - bev), 0))
+		var ring := TorusMesh.new(); ring.inner_radius = r - 2.0 * bev; ring.outer_radius = r; ring.rings = 72; ring.ring_segments = 10
+		MeshKit.add(parent, ring, m, pos + Vector3(0, s * (h * 0.5 - bev), 0))
+
+## A flat cable along `pts` (this node's frame), `w` wide, its face up: the service cable from the gadget to the tray.
+func _flat_cable(pts: PackedVector3Array, w: float, m: Material) -> MeshInstance3D:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := pts.size()
+	for i in n - 1:
+		var a := pts[i]; var b := pts[i + 1]
+		var d := (b - a); d.y = 0.0
+		if d.length() < 1e-6: continue
+		var s := Vector3(-d.z, 0, d.x).normalized() * w * 0.5
+		var v := [a - s, a + s, b + s, b - s]
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP); st.add_vertex(v[k])
+	if m is BaseMaterial3D: (m as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshKit.add(self, st.commit(), m)
+	mi.set_meta(CableRoute.META_NONE, true)   # a flat cable lying on the mat, not an obstacle box across the bench
+	return mi
+
+## A path that lies on the mat from a to b, rising over the tray's rim at the end.
+func _mat_path(a: Vector3, b: Vector3, lift_end := 0.0) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	for i in 17:
+		var s := float(i) / 16.0
+		var p := a.lerp(b, s)
+		p.y = Y_MAT + 0.0014 + lift_end * smoothstep(0.75, 1.0, s)
+		pts.append(p)
+	return pts
+
+## The paper work-order tag on the mat at the gadget's front-left, tied on with string.
 func _ticket_tag(ticket_id: String, title: String, customer: String) -> void:
 	tag = Node3D.new(); add_child(tag)
-	var fx := -size.x * 0.5 - 0.040; var fz := size.z * 0.5 - 0.012
-	if kind == "crt": fx = -inner.x * 0.5 - 0.045; fz = inner.y * 0.5 + 0.012
-	tag.position = Vector3(fx, Y_MAT + 0.0003, fz); tag.rotation.y = deg_to_rad(-8.0)
-	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0006, 0.040), 0.001), MeshKit.mat(Color(0.62, 0.54, 0.36), 0.96, 0.0, {"normal": 0.5}))
+	var front := body.position + Vector3(-0.105, 0.0, 0.035).rotated(Vector3.UP, body.rotation.y)
+	if kind == "crt": front = body.position + Vector3(-0.08, 0.0, 0.17).rotated(Vector3.UP, body.rotation.y)
+	tag.position = Vector3(front.x, Y_MAT + 0.0003, front.z); tag.rotation.y = deg_to_rad(-8.0)
+	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0006, 0.040), 0.001), MeshKit.mat(Color(0.46, 0.40, 0.27), 0.98, 0.0, {"normal": 0.5}))
 	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0007, 0.008), 0.0005), MeshKit.mat(Color(0.62, 0.16, 0.10), 0.9), Vector3(0, 0.0001, -0.016))
 	MeshKit.label(tag, "REPAIR  %s" % ticket_id, 0.00007, Vector3(-0.004, 0.0006, -0.016), Color(0.95, 0.92, 0.85), true)
 	MeshKit.label(tag, title, 0.00013, Vector3(0.0, 0.0006, -0.001), Color(0.04, 0.04, 0.04), true)
 	MeshKit.label(tag, "from %s" % customer, 0.00009, Vector3(0.0, 0.0006, 0.011), Color(0.10, 0.10, 0.10), true)
 
+## ------------------------------------------------------------------------------------------------ the service tray (all three)
+
+func _tray() -> void:
+	var w := inner.x + 0.020; var d := inner.y + 0.020
+	size = Vector3(w, 0.014, d)
+	var crt := kind == "crt"
+	var m := MeshKit.mat(Color(0.55, 0.56, 0.57), 0.42, 0.9, {"normal": 0.35}) if crt else MeshKit.mat(Color(0.16, 0.17, 0.18), 0.7, 0.0, {"normal": 0.25})
+	_shell(w, d, 0.0, size.y, m, 0.0015)
+	for sx in [-1, 1]: for sz in [-1, 1]: _screw(self, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
+	MeshKit.add(self, MeshKit.rounded_box(Vector3(w * 0.8, 0.009, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
+	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else "SERVICE TRAY   ESD SAFE"
+	MeshKit.label(self, warn, 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
+	# the cover: smoked acrylic with two finger tabs (the board stays inside until the job starts)
+	lid = Node3D.new(); add_child(lid)
+	var smoke := MeshKit.mat(Color(0.05, 0.055, 0.06), 0.12, 0.0, {"alpha": 0.93, "clearcoat": 1.0, "normal": 0.0, "rough_tex": false})
+	MeshKit.add(lid, MeshKit.rounded_box(Vector3(w + 0.004, 0.003, d + 0.004), 0.0012), smoke)
+	for sx in [-1, 1]: MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.020, 0.004, 0.006), 0.0015), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.5), Vector3(sx * w * 0.3, 0.0005, d * 0.5 - 0.004))
+	MeshKit.label(lid, "BOARD FROM THE " + ("SET" if crt else "PLAYER"), 0.00007, Vector3(0, 0.0016, 0.0), Color(0.75, 0.75, 0.72), false)
+	_lid_closed = Transform3D(Basis(), Vector3(0, Y_MAT + size.y + 0.002, 0))
+	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(4.0)), Vector3(0.012, Y_MAT + 0.002, d + 0.014))
+
 ## ------------------------------------------------------------------------------------------------ R-1 cassette player
 
 func _tape() -> void:
-	var bay := 0.074
-	var w := inner.x + 0.026; var d := inner.y + 0.026 + bay
-	var zc := -bay * 0.5
-	size = Vector3(w, 0.026, d)
-	var body := MeshKit.mat(Color(0.13, 0.135, 0.145), 0.5, 0.0, {"normal": 0.12, "clearcoat": 0.15})
-	_shell(w, d, zc, size.y, body)
-	var zb := -inner.y * 0.5 - 0.013 - bay * 0.5   # the bay's centre
-	# the deck plate in the bay, the cassette on its hubs, the capstan, the pinch roller and the flywheel
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(w - 0.008, 0.0016, bay - 0.004), 0.0006), MeshKit.mat(Color(0.30, 0.31, 0.32), 0.4, 0.8, {"normal": 0.3}), Vector3(0, Y_MAT + 0.010, zb))
-	var cas := Node3D.new(); add_child(cas); cas.position = Vector3(-0.012, Y_MAT + 0.0172, zb)
-	var shellm := MeshKit.mat(Color(0.10, 0.10, 0.11), 0.35, 0.0, {"alpha": 0.82, "clearcoat": 0.5})
-	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.100, 0.0120, 0.063), 0.0020), shellm)
-	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.088, 0.0005, 0.030), 0.0004), MeshKit.mat(Color(0.36, 0.33, 0.27), 0.95), Vector3(0, 0.0062, -0.016))   # the paper label (matte, under the lamp)
-	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.088, 0.0006, 0.004), 0.0002), MeshKit.mat(Color(0.75, 0.20, 0.12), 0.8), Vector3(0, 0.0064, -0.026))
-	MeshKit.add(cas, MeshKit.rounded_box(Vector3(0.058, 0.0006, 0.016), 0.0030), MeshKit.mat(Color(0.75, 0.8, 0.85), 0.05, 0.0, {"alpha": 0.35, "normal": 0.0, "rough_tex": false}), Vector3(0, 0.0064, 0.006))   # the window
-	for i in 2:
-		var hub := Node3D.new(); cas.add_child(hub); hub.position = Vector3(-0.0215 + i * 0.043, 0.0, 0.006)
-		var pack := 0.0215 if i == 0 else 0.0135   # more tape on the supply reel: it has played a little
-		var tp := CylinderMesh.new(); tp.top_radius = pack; tp.bottom_radius = pack; tp.height = 0.0060; tp.radial_segments = 40
-		MeshKit.add(hub, tp, MeshKit.mat(Color(0.22, 0.13, 0.07), 0.55, 0.0))
-		var hb := CylinderMesh.new(); hb.top_radius = 0.0065; hb.bottom_radius = 0.0065; hb.height = 0.0068; hb.radial_segments = 24
-		MeshKit.add(hub, hb, MeshKit.mat(Color(0.92, 0.92, 0.9), 0.4))
-		for k in 6:   # the hub's teeth: the turn shows
-			var a := TAU * k / 6.0
-			MeshKit.add(hub, MeshKit.rounded_box(Vector3(0.0018, 0.0070, 0.0012), 0.0002), MeshKit.mat(Color(0.05, 0.05, 0.05), 0.5), Vector3(cos(a) * 0.0042, 0, sin(a) * 0.0042), Vector3(0, -a, 0))
-		reels.append(hub)
-	# the capstan and pinch roller at the cassette's head edge (towards the player), the head between them
-	var hz := zb + 0.0335
-	capstan = Node3D.new(); add_child(capstan); capstan.position = Vector3(0.026, Y_MAT + 0.016, hz)
-	PartsLab._cyl(capstan, 0.0012, 0.0110, MeshKit.m("steel"), Vector3.ZERO, Vector3.ZERO, 14)
-	PartsLab._cyl(self, 0.0040, 0.0060, MeshKit.m("rubber"), Vector3(0.026, Y_MAT + 0.016, hz + 0.0055), Vector3.ZERO, 22)
-	PartsLab._box(self, Vector3(0.010, 0.0080, 0.0040), MeshKit.m("brushed_alu"), Vector3(-0.012, Y_MAT + 0.016, hz + 0.0010), 0.0008)   # the play head
-	flywheel = Node3D.new(); add_child(flywheel); flywheel.position = Vector3(w * 0.5 - 0.020, Y_MAT + 0.0125, zb + 0.004)
-	PartsLab._cyl(flywheel, 0.0125, 0.0028, MeshKit.mat(Color(0.66, 0.66, 0.64), 0.3, 1.0, {"aniso": 0.4}), Vector3.ZERO, Vector3.ZERO, 40)
-	for k in 3: PartsLab._box(flywheel, Vector3(0.0100, 0.0006, 0.0018), MeshKit.mat(Color(0.2, 0.2, 0.2), 0.6), Vector3(0, 0.0016, 0).rotated(Vector3.UP, 0) + Vector3(cos(TAU * k / 3) * 0.004, 0, sin(TAU * k / 3) * 0.004), 0.0002)
-	# headphone jack on the left wall, a hold slide on the right
-	PartsLab._cyl(self, 0.0034, 0.0030, MeshKit.m("brushed_alu"), Vector3(-w * 0.5 - 0.0008, Y_MAT + 0.016, zb - 0.01), Vector3(0, 0, PI / 2), 20)
-	PartsLab._cyl(self, 0.0016, 0.0034, MeshKit.mat(Color(0.01, 0.01, 0.01), 0.8), Vector3(-w * 0.5 - 0.0010, Y_MAT + 0.016, zb - 0.01), Vector3(0, 0, PI / 2), 16)
-	MeshKit.label(self, "PHONES", 0.000045, Vector3(-w * 0.5 - 0.0016, Y_MAT + 0.0225, zb - 0.01), Color(0.7, 0.7, 0.7), false, Vector3(0, -PI / 2, 0))
-	# the top: brushed silver, a smoked window over the cassette, keys along the front, a counter, four screws
-	var top := MeshKit.mat(Color(0.70, 0.71, 0.72), 0.32, 0.9, {"aniso": 0.6})
-	var cd_ := inner.y + 0.026   # the board cover's depth (the bay has its own door)
-	var cz := d * 0.5 - cd_ * 0.5   # the cover's centre, in the lid's frame (the lid sits at zc)
-	MeshKit.add(lid, MeshKit.rounded_box(Vector3(w + 0.002, 0.0040, cd_ + 0.002), 0.0018), top, Vector3(0, 0, cz))
-	# the cassette door: hinged on the bay's back edge, a big smoked window over the cassette
-	door = Node3D.new(); add_child(door); door.position = Vector3(0, Y_MAT + size.y + 0.002, -d * 0.5 + zc)
-	var dd := bay + 0.001
-	# a frame round the window (not a plate under it: the reels must show through)
-	var wx0 := -0.012 - 0.054; var wx1 := -0.012 + 0.054; var wz0 := dd * 0.5 - 0.030; var wz1 := dd * 0.5 + 0.030
-	var ww := w + 0.002
-	MeshKit.add(door, MeshKit.rounded_box(Vector3(ww, 0.0040, wz0), 0.0012), top, Vector3(0, 0, wz0 * 0.5))
-	MeshKit.add(door, MeshKit.rounded_box(Vector3(ww, 0.0040, dd - wz1), 0.0012), top, Vector3(0, 0, (wz1 + dd) * 0.5))
-	MeshKit.add(door, MeshKit.rounded_box(Vector3(wx0 + ww * 0.5, 0.0040, wz1 - wz0), 0.0012), top, Vector3((-ww * 0.5 + wx0) * 0.5, 0, dd * 0.5))
-	MeshKit.add(door, MeshKit.rounded_box(Vector3(ww * 0.5 - wx1, 0.0040, wz1 - wz0), 0.0012), top, Vector3((ww * 0.5 + wx1) * 0.5, 0, dd * 0.5))
-	MeshKit.add(door, MeshKit.rounded_box(Vector3(0.104, 0.0010, 0.056), 0.0035), MeshKit.mat(Color(0.30, 0.34, 0.38), 0.04, 0.0, {"alpha": 0.22, "clearcoat": 1.0, "normal": 0.0, "rough_tex": false}), Vector3(-0.012, 0.0022, dd * 0.5))
+	var scn: PackedScene = load(TAPE_GLTF)
+	var m: Node3D = scn.instantiate(); body.add_child(m)
+	# on its back, the door up; the player's top edge away from the bench edge. Model: x across, y up the player, z out of the door.
+	m.rotation.x = -PI / 2
+	m.position = Vector3(0.0155, Y_MAT + 0.0166, 0.009)
+	_tone(m, 0.78)   # the bench lamp is close: the pale plastic read white
+	door = m.get_node_or_null("portable_cassette_player_lid")
+	var cas: Node3D = m.get_node_or_null("portable_cassette_player_casette")
+	if cas:   # the loose cassette goes into the well behind the door
+		cas.position = Vector3(-0.001, 0.019, 0.0095)
+		for i in 2:
+			var hub := Node3D.new(); cas.add_child(hub); hub.position = Vector3(0.0, -0.0213 + i * 0.0426, 0.0063)
+			var hb := CylinderMesh.new(); hb.top_radius = 0.0062; hb.bottom_radius = 0.0062; hb.height = 0.0010; hb.radial_segments = 24
+			MeshKit.add(hub, hb, MeshKit.mat(Color(0.92, 0.92, 0.9), 0.4), Vector3.ZERO, Vector3(PI / 2, 0, 0))
+			for k in 6:   # the hub's teeth: the turn shows
+				var a := TAU * k / 6.0
+				MeshKit.add(hub, MeshKit.rounded_box(Vector3(0.0016, 0.0011, 0.0012), 0.0002), MeshKit.mat(Color(0.05, 0.05, 0.05), 0.5), Vector3(cos(a) * 0.0040, sin(a) * 0.0040, 0.0003))
+			reels.append(hub)
+	if door:
+		_door_closed = door.transform
+		_door_open = door.transform * Transform3D(Basis(Vector3.UP, deg_to_rad(105.0)), Vector3.ZERO)
+	# the deck under the cassette's tape edge: capstan, pinch roller and head (model frame: tape edge at y = -0.030)
+	var deck := Node3D.new(); m.add_child(deck); deck.position = Vector3(-0.001, -0.033, 0.0105)
+	capstan = Node3D.new(); deck.add_child(capstan); capstan.position = Vector3(0.022, 0, 0)
+	PartsLab._cyl(capstan, 0.0010, 0.010, MeshKit.m("steel"), Vector3(0, 0, 0.002), Vector3(PI / 2, 0, 0), 14)
+	PartsLab._cyl(deck, 0.0036, 0.0055, MeshKit.m("rubber"), Vector3(0.022, -0.0048, 0.002), Vector3(PI / 2, 0, 0), 22)
+	PartsLab._box(deck, Vector3(0.010, 0.0040, 0.0070), MeshKit.m("brushed_alu"), Vector3(-0.004, 0.0002, 0.002), 0.0008)
+	# the flywheel and the belt from the motor's pulley, under a cut-out in the deck plate beside the well (seen with the door open)
+	flywheel = Node3D.new(); m.add_child(flywheel); flywheel.position = Vector3(0.022, -0.046, 0.0105)
+	var fw := CylinderMesh.new(); fw.top_radius = 0.0105; fw.bottom_radius = 0.0105; fw.height = 0.0022; fw.radial_segments = 40
+	MeshKit.add(flywheel, fw, MeshKit.mat(Color(0.66, 0.66, 0.64), 0.3, 1.0, {"aniso": 0.4}), Vector3.ZERO, Vector3(PI / 2, 0, 0))
+	for k in 3: MeshKit.add(flywheel, MeshKit.rounded_box(Vector3(0.0080, 0.0016, 0.0005), 0.0002), MeshKit.mat(Color(0.2, 0.2, 0.2), 0.6), Vector3(0, 0, 0.0013), Vector3(0, 0, TAU * k / 3.0))
+	var pul := Vector3(-0.016, -0.046, 0.0105)
+	var bl := PackedVector3Array()
+	for k in 33:   # a belt round the flywheel and the motor pulley: two arcs and two straights
+		var a := TAU * k / 32.0
+		var r := 0.0107 if cos(a) > 0.0 else 0.0030
+		var cx := 0.022 if cos(a) > 0.0 else pul.x
+		bl.append(Vector3(cx + cos(a) * r, -0.046 + sin(a) * r, 0.0105))
+	belt = MeshKit.add(m, MeshKit.tube(bl, 0.0005, 6, false), MeshKit.mat(Color(0.04, 0.04, 0.045), 0.7))
+	PartsLab._cyl(m, 0.0030, 0.0030, PartsLab._brass(), pul, Vector3(PI / 2, 0, 0), 18)
+	# a tape counter beside the door (three white digits on black)
+	MeshKit.add(m, MeshKit.rounded_box(Vector3(0.016, 0.0070, 0.0012), 0.0008), MeshKit.mat(Color(0.02, 0.02, 0.025), 0.3), Vector3(-0.045, 0.060, 0.0205))
+	counter = MeshKit.label(m, "000", 0.000055, Vector3(-0.045, 0.060, 0.0213), Color(0.94, 0.94, 0.9), true, Vector3.ZERO)
+	_phones(m)
+	# the service cable from the player's top edge to the tray's back edge
+	var a := to_local(m.to_global(Vector3(-0.015, -0.055, -0.004)))
+	var b := Vector3(-0.02, Y_MAT + size.y, -size.z * 0.5 + 0.004)
+	ribbon = _flat_cable(_mat_path(a, b, size.y), 0.012, MeshKit.mat(Color(0.78, 0.50, 0.18), 0.45, 0.0, {"normal": 0.0}))
 
-	_door_open_deg = 35.0   # low: open wider, it hid the scope's CH1 input
-	var keys := [["STOP", Color(0.16, 0.16, 0.17)], ["PLAY", Color(0.20, 0.20, 0.21)], ["FF", Color(0.16, 0.16, 0.17)], ["REW", Color(0.16, 0.16, 0.17)]]
-	for i in keys.size(): _key(lid, Vector3(-0.040 + i * 0.015, 0.0035, d * 0.5 - 0.012), keys[i][1], keys[i][0])
-	MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.022, 0.0012, 0.009), 0.0010), MeshKit.mat(Color(0.03, 0.03, 0.035), 0.3), Vector3(0.045, 0.0026, d * 0.5 - 0.012))
-	counter = MeshKit.label(lid, "000", 0.000075, Vector3(0.045, 0.0034, d * 0.5 - 0.012), Color(0.92, 0.92, 0.88), true)
-	_slots(lid, Vector3(0.030, 0.0022, -0.004), 7, 0.030, 0.004)
-	for sx in [-1, 1]: for sz in [-1, 1]: _screw(lid, Vector3(sx * (w * 0.5 - 0.006), 0.0022, cz + sz * (cd_ * 0.5 - 0.006)))
-	MeshKit.label(door, "AUTO REVERSE   TYPE I TAPE", 0.000045, Vector3(-0.012, 0.0023, dd * 0.5 + 0.034), Color(0.25, 0.25, 0.27), true)
-	_lid_closed = Transform3D(Basis(), Vector3(0, Y_MAT + size.y + 0.002, zc))
-	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(5.0)), Vector3(0.01, Y_MAT + 0.002, zc + cd_ + 0.012))
+## darken a model's materials (the texture times a grey) so the lamp does not wash it out
+func _tone(n: Node, k: float) -> void:
+	for c in n.get_children(): _tone(c, k)
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if src == null: continue
+			var d := src.duplicate() as StandardMaterial3D
+			d.albedo_color = Color(src.albedo_color.r * k, src.albedo_color.g * k, src.albedo_color.b * k, src.albedo_color.a)
+			mi.set_surface_override_material(i, d)
 
-## the belt from the motor's pulley (under the board's back edge) round the flywheel, once the board's parts are drawn
-func _tape_belt(pulley_world: Vector3) -> void:
-	var a := to_local(pulley_world); a.y = Y_MAT + 0.0125
-	var f := flywheel.position
-	var pts := PackedVector3Array()
-	var dir := Vector2(f.x - a.x, f.z - a.z).normalized(); var nrm := Vector2(-dir.y, dir.x)
-	for s in [1, -1]:
-		pts.append(Vector3(a.x + nrm.x * 0.0026 * s, a.y, a.z + nrm.y * 0.0026 * s))
-		pts.append(Vector3(f.x + nrm.x * 0.0127 * s, a.y, f.z + nrm.y * 0.0127 * s))
-	var line := PackedVector3Array([pts[0], pts[1], pts[3], pts[2], pts[0]])
-	belt = MeshKit.add(self, MeshKit.tube(line, 0.0006, 6), MeshKit.mat(Color(0.04, 0.04, 0.045), 0.7))
+## headphones plugged in: a plug in the jack on the player's top edge, the lead across the mat, the band and two foam pads beside it
+func _phones(m: Node3D) -> void:
+	var jack := Vector3(0.022, 0.073, 0.004)   # model frame: the top edge
+	PartsLab._cyl(m, 0.0026, 0.010, MeshKit.m("black_plastic"), jack + Vector3(0, 0.006, 0), Vector3.ZERO, 16)
+	PartsLab._cyl(m, 0.0009, 0.004, MeshKit.m("steel"), jack + Vector3(0, 0.0005, 0), Vector3.ZERO, 12)
+	var p0 := to_local(m.to_global(jack + Vector3(0, 0.011, 0)))
+	var hp := to_local(body.to_global(Vector3(0.115, 0.0, -0.035)))   # where the headphones lie, right of the player
+	var lead := PackedVector3Array([p0, p0 + Vector3(0.004, 0.0, -0.018), Vector3(lerpf(p0.x, hp.x, 0.4), Y_MAT + 0.0012, p0.z - 0.04), Vector3(lerpf(p0.x, hp.x, 0.8), Y_MAT + 0.0012, hp.z - 0.02), hp + Vector3(0, Y_MAT + 0.010, 0)])
+	var lm := MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(lead, 0.012, 5), 0.0011, 8), MeshKit.mat(Color(0.06, 0.06, 0.065), 0.6))
+	lm.set_meta(CableRoute.META_NONE, true)
+	var ph := Node3D.new(); add_child(ph); ph.position = Vector3(hp.x, Y_MAT, hp.z); ph.rotation.y = body.rotation.y + deg_to_rad(-30.0)
+	ph.set_meta(CableRoute.META_GROUP, true)
+	var foam := MeshKit.mat(Color(0.50, 0.20, 0.05), 1.0, 0.0, {"normal": 0.9, "rough_tex": false})   # the orange foam pads
+	var band := MeshKit.mat(Color(0.70, 0.71, 0.73), 0.3, 1.0)
+	for s in [-1, 1]:
+		var cup := Vector3(s * 0.034, 0.012, 0.0)
+		PartsLab._cyl(ph, 0.0125, 0.010, MeshKit.mat(Color(0.08, 0.08, 0.09), 0.45), cup, Vector3(0, 0, PI / 2), 28)
+		var pad := SphereMesh.new(); pad.radius = 0.0175; pad.height = 0.016; pad.radial_segments = 28; pad.rings = 12
+		MeshKit.add(ph, pad, foam, cup + Vector3(-s * 0.009, 0, 0))
+	var arc := PackedVector3Array()
+	for k in 17:
+		var a := PI * k / 16.0
+		arc.append(Vector3(-cos(a) * 0.034, 0.012 + sin(a) * 0.006, -sin(a) * 0.050))
+	MeshKit.add(ph, MeshKit.tube(arc, 0.0016, 8), band)
 
 ## ------------------------------------------------------------------------------------------------ R-2 CD player
 
 func _cd() -> void:
-	var w := inner.x + 0.026; var d := inner.y + 0.026
-	var R := 0.066
-	var zb := -d * 0.5 - R + 0.010
-	size = Vector3(w, 0.024, d + 2.0 * R - 0.010)
-	var body := MeshKit.mat(Color(0.50, 0.52, 0.54), 0.62, 0.0, {"normal": 0.0, "rough_tex": false, "clearcoat": 0.15})   # flat matte plastic (the art read: no mottled finish)
-	_shell(w, d, 0.0, size.y, body)
-	var drum := CylinderMesh.new(); drum.top_radius = R; drum.bottom_radius = R; drum.height = size.y; drum.radial_segments = 64
-	MeshKit.add(self, drum, body, Vector3(0, Y_MAT + size.y * 0.5, zb))
-	var well := CylinderMesh.new(); well.top_radius = R - 0.004; well.bottom_radius = R - 0.004; well.height = 0.002; well.radial_segments = 64
-	MeshKit.add(self, well, MeshKit.mat(Color(0.08, 0.08, 0.09), 0.7), Vector3(0, Y_MAT + size.y - 0.0005, zb))
-	# the sled rails from the spindle towards the pickup, the spindle motor and the disc
-	for s in [-1, 1]:
-		PartsLab._cyl(self, 0.0012, 0.070, MeshKit.m("steel"), Vector3(0.0425 + s * 0.009, Y_MAT + size.y - 0.004, zb + 0.040), Vector3(PI / 2, 0, 0), 12)
-	PartsLab._cyl(self, 0.0090, 0.0040, MeshKit.m("brushed_alu"), Vector3(0, Y_MAT + size.y - 0.002, zb), Vector3.ZERO, 32)
-	disc = Node3D.new(); add_child(disc); disc.position = Vector3(0, Y_MAT + size.y + 0.0012, zb)
-	var dm := CylinderMesh.new(); dm.top_radius = 0.060; dm.bottom_radius = 0.060; dm.height = 0.0012; dm.radial_segments = 72
-	MeshKit.add(disc, dm, MeshKit.mat(Color(0.78, 0.80, 0.84), 0.08, 1.0, {"aniso": 0.9, "clearcoat": 1.0, "normal": 0.0}))
-	var lab := CylinderMesh.new(); lab.top_radius = 0.040; lab.bottom_radius = 0.040; lab.height = 0.0013; lab.radial_segments = 64
-	MeshKit.add(disc, lab, MeshKit.mat(Color(0.10, 0.22, 0.32), 0.6), Vector3(0, 0.0001, 0))
-	MeshKit.add(disc, MeshKit.rounded_box(Vector3(0.050, 0.0004, 0.006), 0.0005), MeshKit.mat(Color(0.95, 0.62, 0.15), 0.7), Vector3(0, 0.0009, -0.020))   # the label's stripe: the turn shows
-	var hub := CylinderMesh.new(); hub.top_radius = 0.0075; hub.bottom_radius = 0.0075; hub.height = 0.0030; hub.radial_segments = 24
-	MeshKit.add(disc, hub, MeshKit.m("black_plastic"), Vector3(0, 0.0012, 0))
-	MeshKit.label(disc, "MIX 1994", 0.000080, Vector3(0, 0.0009, 0.020), Color(0.92, 0.90, 0.84), false)
-	# the top: the round lid over the disc and the front panel over the board, one moulding; LCD and keys on the panel
-	var topm := MeshKit.mat(Color(0.66, 0.67, 0.69), 0.34, 0.85, {"aniso": 0.6, "normal": 0.0})   # brushed aluminium
-	var lidc := CylinderMesh.new(); lidc.top_radius = R + 0.001; lidc.bottom_radius = R + 0.001; lidc.height = 0.0050; lidc.radial_segments = 64
-	door = Node3D.new(); add_child(door); door.position = Vector3(0, Y_MAT + size.y + 0.0025, zb - R)   # the disc lid, hinged at its back
-	MeshKit.add(door, lidc, topm, Vector3(0, 0, R))
-	MeshKit.add(lid, MeshKit.rounded_box(Vector3(w + 0.002, 0.0050, d + 0.002), 0.0020), topm)
-	var ring := TorusMesh.new(); ring.inner_radius = 0.034; ring.outer_radius = 0.036; ring.rings = 48
-	MeshKit.add(door, ring, MeshKit.mat(Color(0.35, 0.36, 0.38), 0.3, 0.8), Vector3(0, 0.0026, R))
-	MeshKit.label(door, "ANTI-SKIP  1-BIT DAC", 0.000048, Vector3(0, 0.0028, R - 0.045), Color(0.25, 0.25, 0.28), true)
-	_door_open_deg = 22.0   # low: wider hid the scope
-	MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.050, 0.0014, 0.016), 0.0012), MeshKit.mat(Color(0.05, 0.06, 0.05), 0.3), Vector3(-0.020, 0.0028, d * 0.5 - 0.020))
-	MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.046, 0.0006, 0.012), 0.0008), MeshKit.mat(Color(0.48, 0.55, 0.42), 0.4, 0.0, {"emission": Color(0.25, 0.32, 0.18), "emission_energy": 0.15}), Vector3(-0.020, 0.0036, d * 0.5 - 0.020))
-	lcd = MeshKit.label(lid, "", 0.000085, Vector3(-0.020, 0.0041, d * 0.5 - 0.020), Color(0.08, 0.10, 0.07), true)
-	var keys := [["PLAY", Color(0.22, 0.24, 0.26)], ["STOP", Color(0.22, 0.24, 0.26)], ["SKIP", Color(0.22, 0.24, 0.26)]]
-	for i in keys.size(): _key(lid, Vector3(0.018 + i * 0.016, 0.0034, d * 0.5 - 0.020), keys[i][1], keys[i][0], 0.012)
-	MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.012, 0.0030, 0.020), 0.0014), MeshKit.mat(Color(0.20, 0.42, 0.70), 0.4), Vector3(0.0, 0.0030, -d * 0.5 + 0.004))   # the lid's open latch
-	for sx in [-1, 1]: _screw(lid, Vector3(sx * (w * 0.5 - 0.006), 0.0028, d * 0.5 - 0.006))
-	_lid_closed = Transform3D(Basis(), Vector3(0, Y_MAT + size.y + 0.0025, 0))
-	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(-5.0)), Vector3(0.01, Y_MAT + 0.0025, d + 0.012))
+	var R := 0.0675; var H := 0.026
+	var plastic := MeshKit.mat(Color(0.34, 0.36, 0.39), 0.34, 0.7, {"normal": 0.05, "clearcoat": 0.3})   # silver-painted ABS (darker: the lamp lifts it)
+	var dark := MeshKit.mat(Color(0.05, 0.05, 0.06), 0.6)
+	var y0 := Y_MAT
+	var hb := H * 0.62   # the base's height; the lid is the rest
+	# the base: a round moulding with bevelled edges, its well and the slot for the pickup
+	_round_disc(body, R, hb, 0.003, plastic, Vector3(0, y0 + hb * 0.5, 0))
+	var well := CylinderMesh.new(); well.top_radius = R - 0.005; well.bottom_radius = R - 0.005; well.height = 0.0012; well.radial_segments = 72
+	MeshKit.add(body, well, MeshKit.mat(Color(0.10, 0.10, 0.11), 0.7), Vector3(0, y0 + hb - 0.0004, 0))
+	MeshKit.add(body, MeshKit.rounded_box(Vector3(0.020, 0.0014, 0.046), 0.0006), dark, Vector3(0.0, y0 + hb - 0.0002, 0.030))   # the slot
+	for s in [-1, 1]: PartsLab._cyl(body, 0.0010, 0.046, MeshKit.m("steel"), Vector3(s * 0.008, y0 + hb + 0.0006, 0.030), Vector3(PI / 2, 0, 0), 12)
+	var pk := Node3D.new(); body.add_child(pk); pk.position = Vector3(0.0, y0 + hb + 0.0012, 0.040)   # the pickup on its sled
+	PartsLab._box(pk, Vector3(0.018, 0.0030, 0.012), MeshKit.mat(Color(0.46, 0.47, 0.49), 0.45, 0.85), Vector3.ZERO, 0.0006)
+	var lens := SphereMesh.new(); lens.radius = 0.0022; lens.height = 0.0022; lens.is_hemisphere = true; lens.radial_segments = 20; lens.rings = 6
+	var lm := MeshKit.mat(Color(0.10, 0.08, 0.14), 0.04, 0.0, {"clearcoat": 1.0, "normal": 0.0, "rough_tex": false, "emission": Color(0.85, 0.05, 0.03), "emission_energy": 0.0})
+	MeshKit.add(pk, lens, lm, Vector3(0, 0.0016, 0)); set_meta("cd_lens", lm)
+	PartsLab._cyl(body, 0.0085, 0.0040, MeshKit.m("brushed_alu"), Vector3(0, y0 + hb + 0.0010, 0), Vector3.ZERO, 32)   # spindle hub
+	# the disc: iridescent face (a shader), a printed label ring, the clear hub
+	disc = Node3D.new(); body.add_child(disc); disc.position = Vector3(0, y0 + hb + 0.0034, 0)
+	var dm := CylinderMesh.new(); dm.top_radius = 0.060; dm.bottom_radius = 0.060; dm.height = 0.0012; dm.radial_segments = 96
+	var dsm := ShaderMaterial.new(); dsm.shader = load("res://look2/repairs/cd_disc.gdshader")
+	MeshKit.add(disc, dm, dsm)
+	var lab := CylinderMesh.new(); lab.top_radius = 0.039; lab.bottom_radius = 0.039; lab.height = 0.0013; lab.radial_segments = 64
+	MeshKit.add(disc, lab, MeshKit.mat(Color(0.52, 0.50, 0.45), 0.85), Vector3(0, 0.0001, 0))
+	MeshKit.add(disc, MeshKit.rounded_box(Vector3(0.060, 0.0004, 0.007), 0.0005), MeshKit.mat(Color(0.85, 0.30, 0.15), 0.7), Vector3(0, 0.0008, -0.022))   # the label's stripe: the turn shows
+	var hub := CylinderMesh.new(); hub.top_radius = 0.0075; hub.bottom_radius = 0.0075; hub.height = 0.0016; hub.radial_segments = 32
+	MeshKit.add(disc, hub, MeshKit.mat(Color(0.8, 0.85, 0.9), 0.05, 0.0, {"alpha": 0.5, "normal": 0.0, "rough_tex": false}), Vector3(0, 0.0004, 0))
+	MeshKit.label(disc, "MIX TAPE ON DISC", 0.000070, Vector3(0, 0.0009, 0.020), Color(0.20, 0.18, 0.16), false)
+	# the key row on the front rim (generic marks on the lid above each key)
+	var keys := ["PLAY", "STOP", "SKIP", "VOL"]
+	var key_a := [-0.52, -0.31, 0.31, 0.52]
+	for i in keys.size():
+		var ka: float = key_a[i]
+		MeshKit.add(body, MeshKit.rounded_box(Vector3(0.011, 0.0050, 0.0030), 0.0012), MeshKit.mat(Color(0.12, 0.13, 0.15), 0.45, 0.0, {"clearcoat": 0.3}), Vector3(sin(ka) * (R + 0.0008), y0 + hb * 0.5, cos(ka) * (R + 0.0008)), Vector3(0, ka, 0))
+	# the LCD on the front rim between the keys: seen with the lid open or shut
+	MeshKit.add(body, MeshKit.rounded_box(Vector3(0.028, 0.0074, 0.0016), 0.0008), dark, Vector3(0, y0 + hb * 0.5, R + 0.0002))
+	MeshKit.add(body, MeshKit.rounded_box(Vector3(0.025, 0.0058, 0.0006), 0.0006), MeshKit.mat(Color(0.48, 0.55, 0.42), 0.4, 0.0, {"emission": Color(0.25, 0.32, 0.18), "emission_energy": 0.25}), Vector3(0, y0 + hb * 0.5, R + 0.0010))
+	lcd = MeshKit.label(body, "", 0.000050, Vector3(0, y0 + hb * 0.5, R + 0.0014), Color(0.08, 0.10, 0.07), true, Vector3.ZERO)
+	PartsLab._cyl(body, 0.0024, 0.004, MeshKit.m("black_plastic"), Vector3(-R * 0.75, y0 + hb * 0.5, R - 0.030), Vector3(0, 0, PI / 2), 16)   # the headphone jack on the left
+	MeshKit.label(body, "PHONES", 0.000030, Vector3(-R * 0.75 - 0.0022, y0 + hb * 0.5 + 0.005, R - 0.030), Color(0.15, 0.15, 0.17), false, Vector3(0, -PI / 2, 0))
+	# the lid: hinged at the back, a domed round top with a ring and a window strip, a latch at the front
+	door = Node3D.new(); body.add_child(door)
+	door.position = Vector3(0, y0 + hb, -R + 0.002)
+	var lid_m := Node3D.new(); door.add_child(lid_m)
+	var lh := H - hb
+	_round_disc(lid_m, R, lh, 0.003, plastic, Vector3(0, lh * 0.5, R - 0.002))
+	var ring := TorusMesh.new(); ring.inner_radius = 0.040; ring.outer_radius = 0.0425; ring.rings = 64
+	MeshKit.add(lid_m, ring, MeshKit.mat(Color(0.40, 0.41, 0.43), 0.25, 0.8), Vector3(0, lh + 0.0001, R - 0.002))
+	MeshKit.label(lid_m, "ANTI-SKIP   DIGITAL AUDIO", 0.000045, Vector3(0, lh + 0.0004, R - 0.002 - 0.052), Color(0.62, 0.63, 0.66), false)
+	# the key marks along the rim, the open latch at the front edge
+	for i in keys.size():
+		var ka: float = key_a[i]
+		MeshKit.label(lid_m, keys[i], 0.000034, Vector3(sin(ka) * (R - 0.006), lh + 0.0003, R - 0.002 + cos(ka) * (R - 0.006)), Color(0.75, 0.76, 0.78), false, Vector3(-PI / 2, ka, 0))
+	MeshKit.add(lid_m, MeshKit.rounded_box(Vector3(0.014, 0.0040, 0.005), 0.0015), MeshKit.mat(Color(0.20, 0.42, 0.70), 0.4), Vector3(0, lh * 0.5, 2.0 * R - 0.002 + 0.0015))   # the open latch
+	# the hinge barrels at the back
+	for s in [-1, 1]: PartsLab._cyl(body, 0.0030, 0.016, plastic, Vector3(s * 0.020, y0 + hb, -R + 0.002), Vector3(0, 0, PI / 2), 16)
+	_door_closed = door.transform
+	_door_open = door.transform * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-100.0)), Vector3.ZERO)
 	_set_lcd("")
+	var a := to_local(body.to_global(Vector3(R * 0.6, y0 + 0.002, R * 0.5)))
+	var b := Vector3(-0.02, Y_MAT + size.y, -size.z * 0.5 + 0.004)
+	ribbon = _flat_cable(_mat_path(a, b, size.y), 0.012, MeshKit.mat(Color(0.78, 0.50, 0.18), 0.45, 0.0, {"normal": 0.0}))
 
 func _set_lcd(t: String) -> void:
 	if lcd: lcd.text = t
@@ -228,15 +354,8 @@ func _set_lcd(t: String) -> void:
 ## ------------------------------------------------------------------------------------------------ R-3 television
 
 func _crt() -> void:
-	# the chassis tray round the slid-out board: a low steel pan with folded edges
-	var w := inner.x + 0.026; var d := inner.y + 0.026
-	size = Vector3(w, 0.018, d)
-	var steel := MeshKit.mat(Color(0.55, 0.56, 0.57), 0.42, 0.9, {"normal": 0.35})
-	_shell(w, d, 0.0, size.y, steel, 0.0015)
-	for sx in [-1, 1]: for sz in [-1, 1]: _screw(self, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(w * 0.8, 0.010, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
-	MeshKit.label(self, "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER", 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
-	# the line output transformer on the tray, right of the board
+	# the line output transformer on the chassis tray, right of the board
+	var w := size.x
 	var fb := Node3D.new(); add_child(fb); fb.position = Vector3(w * 0.5 + 0.026, Y_MAT, -0.010)
 	PartsLab._box(fb, Vector3(0.034, 0.004, 0.034), MeshKit.m("fr4"), Vector3(0, 0.002, 0), 0.0006)
 	PartsLab._cyl(fb, 0.0135, 0.030, MeshKit.m("black_epoxy"), Vector3(0, 0.019, 0), Vector3.ZERO, 32)
@@ -245,87 +364,145 @@ func _crt() -> void:
 	PartsLab._cyl(fb, 0.0022, 0.003, MeshKit.mat(Color(0.25, 0.26, 0.28), 0.5), Vector3(0.006, 0.041, 0.004), Vector3.ZERO, 12)   # focus and screen trimmers
 	PartsLab._cyl(fb, 0.0022, 0.003, MeshKit.mat(Color(0.25, 0.26, 0.28), 0.5), Vector3(-0.006, 0.041, 0.004), Vector3.ZERO, 12)
 	MeshKit.label(fb, "LINE OUTPUT", 0.000060, Vector3(0, 0.020, 0.0138), Color(0.85, 0.85, 0.82), false, Vector3.ZERO)
-	# the set: behind and left of the board, turned a little towards the player
-	tv = Node3D.new(); add_child(tv)
-	tv.position = Vector3(-0.235, Y_MAT, -0.235); tv.rotation.y = deg_to_rad(48.0)   # left of the scope, clear of its screen
-	var cab := MeshKit.mat(Color(0.20, 0.21, 0.22), 0.55, 0.0, {"normal": 0.15})
-	var W := 0.200; var H := 0.172; var D := 0.190; var fz := D * 0.5
-	MeshKit.add(tv, MeshKit.rounded_box(Vector3(W, 0.012, D), 0.003), cab, Vector3(0, 0.006, 0))   # base
-	# the front bezel: four bars round the screen and the control strip below it
-	var sw := 0.150; var sh := 0.112; var sy := 0.012 + 0.024 + sh * 0.5
-	MeshKit.add(tv, MeshKit.rounded_box(Vector3(W, 0.024, 0.026), 0.003), cab, Vector3(0, 0.012 + 0.012, fz - 0.013))
-	MeshKit.add(tv, MeshKit.rounded_box(Vector3(W, H - 0.036 - sh, 0.026), 0.003), cab, Vector3(0, sy + sh * 0.5 + (H - 0.036 - sh) * 0.5, fz - 0.013))
-	for sx in [-1, 1]: MeshKit.add(tv, MeshKit.rounded_box(Vector3((W - sw) * 0.5, sh, 0.026), 0.003), cab, Vector3(sx * (sw * 0.5 + (W - sw) * 0.25), sy, fz - 0.013))
-	var bez := MeshKit.mat(Color(0.06, 0.06, 0.065), 0.6)
-	MeshKit.add(tv, MeshKit.rounded_box(Vector3(sw + 0.006, sh + 0.006, 0.004), 0.004), bez, Vector3(0, sy, fz - 0.026))
-	var face := PlaneMesh.new(); face.size = Vector2(sw, sh); face.subdivide_width = 24; face.subdivide_depth = 18
+	# the set: the CC0 model at a 10-inch size; everything of the set is in its own (model) frame under `tv`
+	tv = Node3D.new(); body.add_child(tv); tv.position = Vector3(0, Y_MAT, 0); tv.scale = Vector3.ONE * TV_SCALE
+	var scn: PackedScene = load(TV_GLTF)
+	var m: Node3D = scn.instantiate(); tv.add_child(m)
+	_cut_materials(m, false)
+	# the hood: a second copy of the model, cut the other way (only what is behind the bezel); it is lifted off when opened
+	door = Node3D.new(); tv.add_child(door)
+	var hood: Node3D = scn.instantiate(); door.add_child(hood)
+	_cut_materials(hood, true)
+	_door_closed = Transform3D()
+	_door_open = Transform3D(Basis(), Vector3(-0.05, 0.22, -0.30))
+	door.visible = false   # closed: the whole model shows; the hood copy only appears while it comes off
+	# the screen's picture: a curved quad just in front of the model's glass (the glass bulges about 1 cm)
+	var face := PlaneMesh.new(); face.size = Vector2(0.226, 0.170); face.subdivide_width = 24; face.subdivide_depth = 18
 	screen_mat = ShaderMaterial.new(); screen_mat.shader = load("res://look2/repairs/crt_screen.gdshader")
-	var fm := MeshKit.add(tv, face, null, Vector3(0, sy, fz - 0.024), Vector3(PI / 2, 0, 0))
+	screen_mat.set_shader_parameter("bulge", 0.0085)
+	var fm := MeshKit.add(tv, face, null, Vector3(-0.002, 0.259, 0.1155), Vector3(PI / 2, 0, 0))
 	fm.material_override = screen_mat
-	for i in 3: PartsLab._cyl(tv, 0.0055, 0.006, MeshKit.mat(Color(0.65, 0.66, 0.68), 0.35, 0.8), Vector3(0.060 + i * 0.020, 0.024, fz + 0.002), Vector3(PI / 2, 0, 0), 20)
-	MeshKit.add(tv, MeshKit.rounded_box(Vector3(0.016, 0.009, 0.004), 0.0015), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.4), Vector3(-0.090, 0.024, fz + 0.001))   # the power key
-	_slots(tv, Vector3(-0.035, 0.024, fz + 0.0005), 1, 0.060, 0.0)
-	# the tube: the bell behind the face, the neck, the yoke on the neck, the neck board, the anode button on top of the bell
-	var tubem := MeshKit.mat(Color(0.10, 0.11, 0.12), 0.25, 0.3, {"clearcoat": 0.4})
-	var bell := CylinderMesh.new(); bell.top_radius = 0.022; bell.bottom_radius = 0.080; bell.height = 0.090; bell.radial_segments = 4; bell.rings = 1
-	var bmi := MeshKit.add(tv, bell, MeshKit.mat(Color(0.12, 0.13, 0.14), 0.35, 0.0, {"normal": 0.5}), Vector3(0, sy, fz - 0.026 - 0.045), Vector3(-PI / 2, PI / 4, 0))
+	# the tube behind the glass: the bell (a funnel), the neck, the yoke on the neck, the neck board, the anode button and its cap
+	var tz := 0.100   # the back of the glass
+	var glassm := MeshKit.mat(Color(0.10, 0.11, 0.12), 0.22, 0.2, {"clearcoat": 0.6, "normal": 0.0})
+	var bell := CylinderMesh.new(); bell.top_radius = 0.026; bell.bottom_radius = 0.150; bell.height = 0.150; bell.radial_segments = 4; bell.rings = 3
+	var bmi := MeshKit.add(tv, bell, glassm, Vector3(-0.002, 0.259, tz - 0.075))
 	bmi.rotation = Vector3(-PI / 2, 0, 0); bmi.rotate_object_local(Vector3.UP, PI / 4)
-	PartsLab._cyl(tv, 0.0130, 0.056, MeshKit.mat(Color(0.75, 0.80, 0.78), 0.05, 0.0, {"alpha": 0.6, "clearcoat": 1.0, "normal": 0.0, "rough_tex": false}), Vector3(0, sy, fz - 0.137), Vector3(PI / 2, 0, 0), 24)
-	var yoke := CylinderMesh.new(); yoke.top_radius = 0.018; yoke.bottom_radius = 0.028; yoke.height = 0.024; yoke.radial_segments = 32
-	MeshKit.add(tv, yoke, MeshKit.mat(Color(0.62, 0.30, 0.12), 0.45, 0.7), Vector3(0, sy, fz - 0.112), Vector3(PI / 2, 0, 0))
-	PartsLab._box(tv, Vector3(0.045, 0.045, 0.003), MeshKit.m("fr4"), Vector3(0, sy, fz - 0.168), 0.0006)
-	PartsLab._cyl(tv, 0.010, 0.012, MeshKit.m("black_plastic"), Vector3(0, sy, fz - 0.162), Vector3(PI / 2, 0, 0), 20)
-	tube_anode = tv.position + Vector3(0, sy + 0.040, fz - 0.080).rotated(Vector3.UP, tv.rotation.y)
-	var cup := SphereMesh.new(); cup.radius = 0.010; cup.height = 0.010; cup.is_hemisphere = true; cup.radial_segments = 24; cup.rings = 8
-	MeshKit.add(tv, cup, MeshKit.mat(Color(0.62, 0.07, 0.05), 0.55), Vector3(0, sy + 0.040, fz - 0.080))
-	MeshKit.add(tv, MeshKit.rounded_box(Vector3(0.008, 0.050, 0.004), 0.001), MeshKit.mat(Color(0.70, 0.68, 0.64), 0.5, 1.0, {"normal": 0.6}), Vector3(0.048, sy + 0.008, fz - 0.050))   # the aquadag earth spring
-	# the rear hood (the lid): top, sides and back in one moulding, vents in the top and the back
-	var hood := Node3D.new(); lid.add_child(hood)
-	var hz := -0.020
-	MeshKit.add(hood, MeshKit.rounded_box(Vector3(W, 0.004, D - 0.026), 0.002), cab, Vector3(0, H * 0.5, hz))
-	for sx in [-1, 1]: MeshKit.add(hood, MeshKit.rounded_box(Vector3(0.004, H, D - 0.026), 0.002), cab, Vector3(sx * (W - 0.004) * 0.5, 0, hz))
-	MeshKit.add(hood, MeshKit.rounded_box(Vector3(W, H, 0.004), 0.002), cab, Vector3(0, 0, hz - (D - 0.026) * 0.5))
-	_slots(hood, Vector3(0, H * 0.5 + 0.0022, hz - 0.03), 9, 0.150, 0.008)
-	MeshKit.label(hood, "DANGER  HIGH VOLTAGE INSIDE", 0.000080, Vector3(0, 0.03, hz - (D - 0.026) * 0.5 - 0.0025), Color(0.9, 0.75, 0.15), false, Vector3(0, PI, 0))
-	var tvb := Transform3D(Basis(Vector3.UP, tv.rotation.y), tv.position)
-	_lid_closed = tvb * Transform3D(Basis(), Vector3(0, 0.012 + H * 0.5 - 0.001, -0.0))
-	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(90.0)), tv.position + Vector3(-0.26, 0.012 + H * 0.5 - 0.001, -0.06))   # set down well to the left, clear of the open set
+	bmi.scale = Vector3(1.0, 1.0, 0.76)   # the funnel follows the 4:3 face
+	var aqua := MeshKit.mat(Color(0.075, 0.075, 0.08), 0.55, 0.2, {"normal": 0.25})   # the outer coating (aquadag)
+	var bell2 := CylinderMesh.new(); bell2.top_radius = 0.030; bell2.bottom_radius = 0.120; bell2.height = 0.100; bell2.radial_segments = 24; bell2.rings = 2
+	MeshKit.add(tv, bell2, aqua, Vector3(-0.002, 0.259, tz - 0.105), Vector3(-PI / 2, 0, 0))
+	PartsLab._cyl(tv, 0.0145, 0.100, MeshKit.mat(Color(0.75, 0.80, 0.78), 0.05, 0.0, {"alpha": 0.55, "clearcoat": 1.0, "normal": 0.0, "rough_tex": false}), Vector3(-0.002, 0.259, tz - 0.205), Vector3(PI / 2, 0, 0), 24)
+	var yoke := CylinderMesh.new(); yoke.top_radius = 0.026; yoke.bottom_radius = 0.042; yoke.height = 0.040; yoke.radial_segments = 32
+	MeshKit.add(tv, yoke, MeshKit.mat(Color(0.62, 0.30, 0.12), 0.40, 0.75), Vector3(-0.002, 0.259, tz - 0.170), Vector3(PI / 2, 0, 0))
+	PartsLab._cyl(tv, 0.040, 0.008, MeshKit.m("black_plastic"), Vector3(-0.002, 0.259, tz - 0.150), Vector3(PI / 2, 0, 0), 32)   # the yoke's clamp ring
+	PartsLab._box(tv, Vector3(0.042, 0.042, 0.003), MeshKit.m("fr4"), Vector3(-0.002, 0.259, tz - 0.268), 0.0008)   # the neck board
+	PartsLab._cyl(tv, 0.016, 0.016, MeshKit.m("black_plastic"), Vector3(-0.002, 0.259, tz - 0.254), Vector3(PI / 2, 0, 0), 20)   # the tube socket
+	var cap_at := Vector3(-0.002, 0.259 + 0.088, tz - 0.090)
+	tube_anode = to_local(tv.to_global(cap_at))
+	var cup := SphereMesh.new(); cup.radius = 0.016; cup.height = 0.016; cup.is_hemisphere = true; cup.radial_segments = 24; cup.rings = 8
+	MeshKit.add(tv, cup, MeshKit.mat(Color(0.62, 0.07, 0.05), 0.55), cap_at)
+	# the earth braid on the coating, and the chassis frame under the tube
+	MeshKit.add(tv, MeshKit.rounded_box(Vector3(0.006, 0.120, 0.003), 0.001), MeshKit.mat(Color(0.70, 0.68, 0.64), 0.5, 1.0, {"normal": 0.6}), Vector3(0.090, 0.230, tz - 0.080), Vector3(0, 0, 0.5))
+	MeshKit.add(tv, MeshKit.rounded_box(Vector3(0.37, 0.006, 0.27), 0.002), MeshKit.mat(Color(0.10, 0.105, 0.11), 0.6, 0.6, {"normal": 0.3}), Vector3(0, 0.014, -0.070))
+	_yaw_front = body.rotation.y; _yaw_back = _yaw_front + deg_to_rad(122.0)   # opened, the set is turned round: its open back to the bench
+	_mirror()
 	_screen(0.0, 1.0, 0.0)
+	var a := to_local(tv.to_global(Vector3(0.150, 0.02, 0.0)))
+	var b := Vector3(-size.x * 0.5 + 0.004, Y_MAT + size.y, -size.z * 0.5 + 0.02)
+	ribbon = _flat_cable(_mat_path(a, b, size.y), 0.010, MeshKit.mat(Color(0.12, 0.12, 0.13), 0.6, 0.0, {"normal": 0.0}))
+	_mains_lead()
+
+## The bench mirror: a service technician turns the set round to work at its back and watches the picture in a mirror stood in front
+## of the screen. It stands on the mat right of the set, angled to the bench camera; its glass shows the picture flipped.
+func _mirror() -> void:
+	mirror = Node3D.new(); add_child(mirror)
+	mirror.position = body.position + Vector3(0.165, Y_MAT, 0.060)
+	mirror.rotation.y = deg_to_rad(-22.0)
+	mirror.set_meta(CableRoute.META_GROUP, true)
+	var frame := MeshKit.mat(Color(0.10, 0.10, 0.11), 0.5, 0.3)
+	var W := 0.130; var H := 0.098; var y0 := 0.014
+	for s in [-1, 1]: MeshKit.add(mirror, MeshKit.rounded_box(Vector3(0.008, H + 0.016, 0.010), 0.002), frame, Vector3(s * (W * 0.5 + 0.004), y0 + H * 0.5, 0))
+	for s in [-1, 1]: MeshKit.add(mirror, MeshKit.rounded_box(Vector3(W + 0.016, 0.008, 0.010), 0.002), frame, Vector3(0, y0 + H * 0.5 + s * (H * 0.5 + 0.004), 0))
+	MeshKit.add(mirror, MeshKit.rounded_box(Vector3(W, H, 0.004), 0.001), MeshKit.mat(Color(0.02, 0.02, 0.025), 0.4), Vector3(0, y0 + H * 0.5, -0.004))
+	var g := PlaneMesh.new(); g.size = Vector2(W, H); g.subdivide_width = 8; g.subdivide_depth = 6
+	mirror_mat = ShaderMaterial.new(); mirror_mat.shader = load("res://look2/repairs/crt_screen.gdshader")
+	mirror_mat.set_shader_parameter("mirror", true); mirror_mat.set_shader_parameter("bulge", 0.0)
+	var gm := MeshKit.add(mirror, g, null, Vector3(0, y0 + H * 0.5, 0.0), Vector3(PI / 2, 0, 0)); gm.material_override = mirror_mat
+	PartsLab._cyl(mirror, 0.006, y0, MeshKit.m("brushed_alu"), Vector3(0, y0 * 0.5, -0.004), Vector3.ZERO, 16)   # the stand
+	PartsLab._cyl(mirror, 0.040, 0.006, MeshKit.mat(Color(0.12, 0.12, 0.13), 0.5), Vector3(0, 0.003, -0.004), Vector3.ZERO, 32)
+	mirror.visible = false
+
+## the set's mains lead from its back, lying on the mat (unplugged: the plug lies at the end)
+func _mains_lead() -> void:
+	var a := to_local(tv.to_global(Vector3(0.12, 0.05, -0.226)))
+	var e := to_local(tv.to_global(Vector3(0.30, 0.0, -0.36)))
+	var pts := PackedVector3Array([a, a + Vector3(0, -0.01, -0.01), Vector3(lerpf(a.x, e.x, 0.5), Y_MAT + 0.003, lerpf(a.z, e.z, 0.5) - 0.02), Vector3(e.x, Y_MAT + 0.003, e.z)])
+	var lm := MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(pts, 0.03, 5), 0.0028, 10), MeshKit.mat(Color(0.12, 0.12, 0.13), 0.55))
+	lm.set_meta(CableRoute.META_NONE, true)
+	var plug := Node3D.new(); add_child(plug); plug.position = Vector3(e.x, Y_MAT + 0.007, e.z)
+	PartsLab._box(plug, Vector3(0.026, 0.014, 0.034), MeshKit.m("black_plastic"), Vector3.ZERO, 0.003)
+	for s in [-1, 1]: PartsLab._cyl(plug, 0.002, 0.018, MeshKit.m("brushed_alu"), Vector3(s * 0.0095, 0, -0.025), Vector3(PI / 2, 0, 0), 12)
+
+## Every surface of the model gets a ShaderMaterial copy of its PBR material that can discard what is behind (or in front of) the
+## cut: the set loses its hood without a second mesh.
+func _cut_materials(n: Node, hood: bool) -> void:
+	for c in n.get_children(): _cut_materials(c, hood)
+	if not (n is MeshInstance3D): return
+	var mi := n as MeshInstance3D
+	for s in mi.mesh.get_surface_count():
+		var src := mi.mesh.surface_get_material(s) as StandardMaterial3D
+		var sm := ShaderMaterial.new(); sm.shader = load("res://look2/repairs/cut_pbr.gdshader")
+		if src:
+			sm.set_shader_parameter("albedo_tex", src.albedo_texture); sm.set_shader_parameter("normal_tex", src.normal_texture)
+			sm.set_shader_parameter("orm_tex", src.roughness_texture)
+		sm.set_shader_parameter("cut_z", TV_CUT); sm.set_shader_parameter("keep_front", not hood); sm.set_shader_parameter("cut_on", hood)
+		mi.set_surface_override_material(s, sm)
+		if not hood: _tv_mats.append(sm)
+
+func _cut(on: bool) -> void:
+	for sm in _tv_mats: (sm as ShaderMaterial).set_shader_parameter("cut_on", on)
 
 func _screen(on: float, shrink: float, bars: float) -> void:
 	if screen_mat == null: return
 	screen_mat.set_shader_parameter("on", on); screen_mat.set_shader_parameter("shrink", shrink); screen_mat.set_shader_parameter("bars", bars)
 	screen_mat.set_shader_parameter("roll", _roll)
+	if mirror_mat:
+		for k in ["on", "shrink", "bars"]: mirror_mat.set_shader_parameter(k, {"on": on, "shrink": shrink, "bars": bars}[k])
+		mirror_mat.set_shader_parameter("roll", _roll)
 	shown["picture"] = {"on": on, "shrink": shrink, "bars": bars}
 
-## the red EHT lead from the anode cap on the board up and over to the anode button on the bell
+## the red EHT lead from the anode cap on the board, over the tray's back rim, across the mat and up into the set to the tube's anode
 func _crt_lead(cap_world: Vector3) -> void:
+	_lead_yaw = body.rotation.y
+	tube_anode = to_local(tv.to_global(Vector3(-0.002, 0.259 + 0.088, 0.010)))
 	var a := to_local(cap_world)
 	var b := tube_anode + Vector3(0, 0.004, 0)
-	# up out of the cap, down over the tray's back rim, along the mat, then up the bell to the anode: a heavy lead that lies, not a bow
 	var rim := Vector3(a.x - 0.01, Y_MAT + size.y + 0.006, -size.z * 0.5 - 0.002)
 	var mat_pt := Vector3(lerpf(a.x, b.x, 0.55), Y_MAT + 0.003, lerpf(rim.z, b.z, 0.5))
-	var foot := Vector3(b.x + 0.03, Y_MAT + 0.02, b.z + 0.05)
-	var ctrl := PackedVector3Array([a, a + Vector3(0, 0.012, -0.006), rim + Vector3(0, 0.004, 0), rim + Vector3(0, -0.008, -0.012), mat_pt, foot, b + Vector3(0.006, 0.01, 0.006), b])
+	var side := to_local(tv.to_global(Vector3(-0.20, 0.20, -0.02)))   # in over the set's open side
+	var ctrl := PackedVector3Array([a, a + Vector3(0, 0.012, -0.006), rim + Vector3(0, 0.004, 0), rim + Vector3(0, -0.008, -0.012), mat_pt, Vector3(side.x, Y_MAT + 0.02, side.z), side, b + Vector3(-0.01, 0.02, 0.0), b])
 	var pts := MeshKit.round_corners(ctrl, 0.012, 5)
 	hv_lead = MeshKit.add(self, MeshKit.tube(pts, 0.0022, 10), MeshKit.mat(Color(0.62, 0.07, 0.05), 0.55, 0.0, {"normal": 0.2}))
 	hv_lead.set_meta(CableRoute.META_NONE, true)   # a lead of the set, not an obstacle box (its box would span half the bench)
 
 ## ------------------------------------------------------------------------------------------------ after the board is drawn
 
-## The belt (tape) and the EHT lead (crt) join the gadget to the board's parts; called once their models exist.
+## The EHT lead (crt) joins the set to the board's anode cap; called once the board's part models exist.
 func attach(parts: Dictionary) -> void:
 	if _attached: return
-	match kind:
-		"tape":
-			var m: Part3D = parts.get("f1", null)
-			if m == null or not m.anim.has("pulley_local"): return
-			_tape_belt(m.to_global(m.anim.pulley_local))
-		"crt":
-			var t: Part3D = parts.get("f7", null)
-			if t == null or not t.anim.has("lead_end_local"): return
-			_crt_lead(t.to_global(t.anim.lead_end_local))
+	if kind == "crt":
+		var t: Part3D = parts.get("f7", null)
+		if t == null or not t.anim.has("lead_end_local"): return
+		_cap_world = t.to_global(t.anim.lead_end_local)
+		_crt_lead(_cap_world)
 	_attached = true
+
+## crt: the EHT lead is laid again when the set has been turned (it follows the anode button)
+func _follow_lead() -> void:
+	if not _attached or kind != "crt" or absf(body.rotation.y - _lead_yaw) < 0.002: return
+	if hv_lead and is_instance_valid(hv_lead): hv_lead.queue_free()
+	_crt_lead(_cap_world)
 
 ## ------------------------------------------------------------------------------------------------ live
 
@@ -338,9 +515,9 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 		"tape":
 			var rps := 1.1 * clampf(ratio, 0.0, 1.5)   # the take-up hub turns about once a second at speed
 			_tape_pos += rps * dt
-			for i in reels.size(): (reels[i] as Node3D).rotation.y = -_tape_pos * TAU * (0.62 if i == 0 else 1.0)
-			if flywheel: flywheel.rotation.y = -_tape_pos * TAU * 4.0
-			if capstan: capstan.rotation.y = -_tape_pos * TAU * 18.0
+			for i in reels.size(): (reels[i] as Node3D).rotation.z = -_tape_pos * TAU * (0.62 if i == 0 else 1.0)
+			if flywheel: flywheel.rotation.z = -_tape_pos * TAU * 4.0
+			if capstan: capstan.rotation.z = -_tape_pos * TAU * 18.0
 			if counter: counter.text = "%03d" % (int(_tape_pos * 2.0) % 1000)
 			shown["reel_rps"] = rps
 		"cd":
@@ -351,15 +528,18 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 			if not on: _set_lcd("")
 			elif spins: _set_lcd("01  %d:%02d" % [int(_disc_t) / 60, int(_disc_t) % 60])
 			else: _set_lcd("no disc" if fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.6 else "")
+			var lm: StandardMaterial3D = get_meta("cd_lens", null)
+			if lm: lm.emission_energy_multiplier = (clampf(float(g.get("extra", 0.0)) / 5.0, 0.0, 1.4) * 2.5) if on else 0.0
 			shown["disc_rps"] = rps
 			shown["lcd"] = lcd.text if lcd else ""
 		"crt":
+			_follow_lead()
 			_roll = fmod(_roll + dt * 0.35, 1.0)
 			if not on or float(g.get("value", 0.0)) <= 0.0 and float(g.get("amount", 0.0)) <= 0.0: _screen(0.0, 1.0, 0.0)
 			else:
 				var amount := float(g.get("amount", 0.0)); var ripple := float(g.get("extra", 0.0))
 				var shrink := 1.0 if works else lerpf(0.55, 0.92, clampf(amount, 0.0, 1.0))
-				var bars := clampf(ripple / 120.0, 0.0, 0.85)
+				var bars := 0.0 if works else clampf(ripple / 55.0, 0.0, 0.85)   # 26 V of ripple: dark bars plain to see; in spec: none
 				var flick := 1.0 if works else (0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.013)))
 				_screen(flick * (1.0 if works else 0.8), shrink, bars)
 	shown["works"] = works
