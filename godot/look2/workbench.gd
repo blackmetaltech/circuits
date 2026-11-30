@@ -873,19 +873,24 @@ func _probe_draw(ch: int) -> void:
 	# then it leans to the first side that is clear
 	var yaw := 0.0
 	if _rim.is_empty() and case_node != null and mode == "job": solids()   # the case's rim (the probe's tail stays inside it)
+	var best_margin := -1.0
 	for cand in [0.0, -0.7, 0.7, -1.4, 1.4, PI]:
 		var tail := top + Vector3(0.012, 0, 0.045).rotated(Vector3.UP, cand)
 		var clear := true
-		if not _rim.is_empty():   # 0.7 (W1): the probe's tail, where its cable starts, is over the board and not over the rim
+		var margin := 1.0
+		if not _rim.is_empty():   # 0.7 (W1): the probe's tail, where its cable starts, is over the board, well inside the rim (its cable has to climb it)
 			var inn: AABB = _rim.inner
-			if tail.x < inn.position.x + 0.008 or tail.x > inn.end.x - 0.008 or tail.z < inn.position.z + 0.008 or tail.z > inn.end.z - 0.008: clear = false
+			margin = minf(minf(tail.x - inn.position.x, inn.end.x - tail.x), minf(tail.z - inn.position.z, inn.end.z - tail.z))
+			if margin < 0.008: clear = false
 		for c in board.connectors:
 			var pp := board.pad_world(int(c.pad[0]), int(c.pad[1]))
 			if pp.distance_to(top) < 0.002: continue
 			var t := clampf((pp - top).dot(tail - top) / (tail - top).length_squared(), 0.0, 1.0)
 			var q := top.lerp(tail, t)
 			if Vector2(pp.x - q.x, pp.z - q.z).length() < 0.013: clear = false; break   # the post and its clip, with room for the ground lead
-		if clear: yaw = cand; break
+		if clear and margin > best_margin:   # the first way that leaves 3 cm to the rim, else the way that leaves the most
+			yaw = cand; best_margin = margin
+			if margin >= 0.03: break
 	node.rotation.y = yaw
 	var rot := func(v: Vector3) -> Vector3: return v.rotated(Vector3.UP, yaw)
 	_solids_at = -1   # the probe body was just made or moved this frame: the cached solids do not have it where it now is
@@ -1013,11 +1018,13 @@ func solids(skip: Array = [], _except_key := "") -> Array:
 var _rim := {}
 var _grid_out := {}
 var _grid_in := {}
+var _rim_sig := 0
 func _rim_colliders() -> void:
-	_rim = {}; _grid_out = {}; _grid_in = {}
+	_rim = {}; _grid_out = {}; _grid_in = {}; _rim_sig = 0
 	if case_node == null or not is_instance_valid(case_node) or mode != "job": return
 	_rim = case_node.rim_info()
 	if _rim.is_empty(): return
+	_rim_sig = hash([(_rim.outer as AABB).position, (_rim.outer as AABB).size, float(_rim.top)])
 	var sp := RimGuide.split(_rim, _static)
 	_grid_out = CableRoute.grid_of(sp[0]); _grid_in = CableRoute.grid_of(sp[1])
 
@@ -1086,7 +1093,7 @@ func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: fl
 	if _static_ok == false or _solids_at < 0:   # the rim colliders come with the bench's solids (collecting them is counted apart from the wire work)
 		var tcs := Time.get_ticks_usec(); solids(); _collect_acc += Time.get_ticks_usec() - tcs
 	var rank := _route_rank(key)
-	var hp := hash([key, snappedf(r, 1e-5), snappedf(slack, 1e-4), snappedf(lateral, 1e-5)])   # the leads laid before it are the rope's business (it keeps off them)
+	var hp := hash([key, snappedf(r, 1e-5), snappedf(slack, 1e-4), snappedf(lateral, 1e-5), _rim_sig])   # (the case's rim: a lead guided on another case, or on none, is laid again) the leads laid before it are the rope's business (it keeps off them)
 	var he := hash([a.snapped(Vector3.ONE * 1e-5), da.snapped(Vector3.ONE * 1e-4), b.snapped(Vector3.ONE * 1e-5), db.snapped(Vector3.ONE * 1e-4)])
 	var rp: Rope = _ropes.get(key, null)
 	if rp != null and (rp.hp != hp or not _rope_fresh(rp)): rp = null

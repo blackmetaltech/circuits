@@ -259,6 +259,7 @@ func retarget(a_: Vector3, da_: Vector3, b_: Vector3, db_: Vector3, near: Array)
 	if gi >= 0:
 		var ca := a.distance_to(pts[gi]); var cb := b.distance_to(pts[gi])
 		for i in n - 1:
+			if i >= gi - DENSE_N and i < gi + DENSE_N: continue   # the lip keeps its own spacing, the rest of the span follows the chord
 			var rt := (ca / maxf(ca0, 1e-4)) if i < gi else (cb / maxf(cb0, 1e-4))
 			segl[i] = clampf(segl[i] * rt, 0.5 * segb[i], 1.8 * segb[i])
 	else:
@@ -316,6 +317,7 @@ func work(count: int) -> void:
 			arrays = tube_arrays(line, r, sides)
 			return
 		if was_arc: arc = false   # no arc is clear: the rope is born from the first guess like any other
+		if g_wall >= 0 and (in_grid_out.is_empty() or in_grid_in.is_empty()): g_wall = -1   # the case is gone: a lead like any other
 		if g_wall >= 0:
 			var g := guide_at(g_s0)
 			var to_out := (g_n * 0.8 + Vector3.UP * 0.6).normalized()   # the first guess meets the guide from outside and above
@@ -362,7 +364,7 @@ func _try_arc() -> bool:
 
 ## the colliders of point i: the rope's own side of the rim
 func _grid_of(i: int) -> Dictionary:
-	if gi < 0: return in_grid
+	if gi < 0 or in_grid_out.is_empty() or in_grid_in.is_empty(): return in_grid   # (no rim any more: the case it was guided on is gone)
 	return in_grid_out if (i < gi) == a_out else in_grid_in
 
 ## `near`: the solids that may meet the rope; `segs`: [p, q, radius] of the leads laid before it, near it. Returns nothing; see `motion`.
@@ -683,10 +685,10 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 	for q in l: bbx = bbx.expand(q)
 	var near: Array
 	var near_o: Array = []; var near_i: Array = []   # a guided lead: each side of the guide has its own colliders
-	if gi >= 0:
+	if gi >= 0 and not in_grid_out.is_empty() and not in_grid_in.is_empty():
 		near_o = CableRoute.cands(in_grid_out, bbx.grow(r + MARGIN + 0.004)); near_i = CableRoute.cands(in_grid_in, bbx.grow(r + MARGIN + 0.004))
 		near = near_o + near_i
-	else: near = CableRoute.cands(grid, bbx.grow(r + MARGIN + 0.004))
+	else: near = CableRoute.cands(grid, bbx.grow(r + MARGIN + 0.004)) if not grid.is_empty() else []
 	var arc := PackedFloat32Array(); arc.resize(m)
 	for i in range(1, m): arc[i] = arc[i - 1] + l[i].distance_to(l[i - 1])
 	var total := arc[m - 1]
