@@ -550,11 +550,31 @@ func _work_centre() -> Vector3:
 	if pts.is_empty(): return board_centre()
 	return Vector3((lo.x + hi.x) * 0.5, board_centre().y, (lo.y + hi.y) * 0.5)
 
+var _inst_bb := {}   ## instrument instance id -> its box in its own frame (grown a little), for the camera guard
+## Q11: an orbit or zoom never puts the camera inside an instrument. If the line from the target to the camera enters a case, the
+## camera stops just in front of it (a spring arm); the goal pose is kept, so turning back restores the distance.
+func clear_of_instruments(from: Vector3, want: Vector3) -> Vector3:
+	var best := want
+	for inst in [scope, dmm, psu, fan]:
+		if inst == null or not is_instance_valid(inst) or not (inst as Node3D).is_visible_in_tree(): continue
+		var id := (inst as Node).get_instance_id()
+		if not _inst_bb.has(id): _inst_bb[id] = CableRoute.merged(inst, [], true).grow(0.012)
+		var bb: AABB = _inst_bb[id]
+		if bb.size == Vector3.ZERO: continue
+		var inv := (inst as Node3D).global_transform.affine_inverse()
+		var a := inv * from; var b := inv * best
+		if bb.has_point(a): continue   # the target itself is on the instrument (its own view): nothing to clear
+		var hit = bb.intersects_segment(a, b)
+		if hit == null: continue
+		var w: Vector3 = (inst as Node3D).global_transform * (hit as Vector3)
+		best = from + (w - from) * 0.96
+	return best
+
 func _update_camera(dt: float) -> void:
 	var k := 1.0 - exp(-dt * 6.0)
 	tgt = tgt.lerp(g_tgt, k); yaw = lerp_angle(yaw, g_yaw, k); pitch = lerpf(pitch, g_pitch, k); dist = lerpf(dist, g_dist, k)
 	var off := Vector3(0, 0, dist).rotated(Vector3.RIGHT, pitch).rotated(Vector3.UP, yaw)
-	cam.position = tgt + off
+	cam.position = clear_of_instruments(tgt, tgt + off)
 	cam.look_at(tgt)
 	cam_attr.dof_blur_far_distance = dist + 0.18; cam_attr.dof_blur_far_transition = maxf(0.3, dist * 0.8)
 	cam_attr.dof_blur_near_distance = maxf(0.05, dist - 0.2); cam_attr.dof_blur_near_transition = 0.1

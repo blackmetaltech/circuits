@@ -88,6 +88,38 @@ func _initialize() -> void:
 	move(e, e + Vector2(90, 50))
 	ok(same_pose(p0, pose()), "a left drag on the bench leaves the camera while it drags")
 	btn(MOUSE_BUTTON_LEFT, false, e + Vector2(90, 50))
+	await _orbit_never_inside()
 	print("camera_flow: %d checks, %d failed" % [checks, fails])
 	if fails == 0: print("OK")
 	quit(1 if fails > 0 else 0)
+
+## the instrument the camera is inside or that stands between the camera and what it looks at, or ""
+## (Q11: a 300 px right-drag orbit on 3-2 filled the whole view with the multimeter's case)
+func inside_instrument() -> String:
+	var p := wb.cam.global_position
+	for inst in [wb.scope, wb.dmm, wb.psu, wb.fan]:
+		if inst == null: continue
+		var bb := CableRoute.merged(inst, [], true)
+		var inv := (inst as Node3D).global_transform.affine_inverse()
+		if bb.has_point(inv * wb.tgt): continue   # looking at the instrument itself
+		if bb.has_point(inv * p) or bb.intersects_segment(inv * p, inv * wb.tgt) != null: return str((inst as Node).name)
+	return ""
+
+func settle() -> void:
+	for i in 40: wb._update_camera(0.1)
+
+## 6. Q11: orbit drags of every length and direction on 3-2, from the job's view and zoomed out, never leave the camera in a case
+func _orbit_never_inside() -> void:
+	wb.backend.unlock_through("3-2"); wb.start_job("3-2"); await _frames(5)
+	wb.backend.build_ref("3-2"); wb.sync_board(); await _frames(8)
+	var e := empty_spot()
+	var bad: Array = []; var n := 0
+	for zoom in [0, 4, 8]:
+		for d in [Vector2(300, 0), Vector2(-300, 0), Vector2(600, 0), Vector2(-600, 0), Vector2(300, -200), Vector2(-300, 200), Vector2(900, 0), Vector2(-900, -100), Vector2(-300, -300), Vector2(-280, -300), Vector2(-470, -300), Vector2(630, -300), Vector2(-630, -250)]:
+			wb.set_view(1); settle()
+			for z in zoom: btn(MOUSE_BUTTON_WHEEL_DOWN, true, e); btn(MOUSE_BUTTON_WHEEL_DOWN, false, e)
+			btn(MOUSE_BUTTON_RIGHT, true, e); move(e, e + d, 24); btn(MOUSE_BUTTON_RIGHT, false, e + d)
+			settle(); n += 1
+			var w := inside_instrument()
+			if w != "": bad.append("zoom %d drag %s: inside %s" % [zoom, str(d), w])
+	ok(bad.is_empty(), "3-2: %d orbit drags never put an instrument in front of the camera or the camera inside one (%s)" % [n, str(bad.slice(0, 4))])

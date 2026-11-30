@@ -1,6 +1,6 @@
 # minimum check count per flow (core/qa/run-flow.sh fails a flow that prints fewer). Raise only: RAISE=1 scripts/flows.sh after a green run.
 boot_flow 13
-camera_flow 12
+camera_flow 13
 ch1_engine_flow 164
 ch2_engine_flow 97
 ch3_engine_flow 62
