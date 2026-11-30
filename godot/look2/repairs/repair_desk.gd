@@ -7,7 +7,7 @@ extends Node
 ## engine's words and numbers. Presentation and input only: every number comes from the engine.
 
 const TOOL_TEXT := {"hv": "HV probe", "lead": "Discharge lead", "wire": "Bare wire"}
-const W_FRAC := 0.28
+const W_FRAC := 0.22   # art read: at most ~420 px at 1920, clear of the meter and the supply terminals
 var wb: Workbench
 var gadget: RepairGadget
 var layer: CanvasLayer
@@ -122,6 +122,7 @@ func pick(tool_id: String) -> void:
 ## the click on a pad with a tool in hand (Workbench._left calls this)
 func clip_at(pad: Vector2i) -> Dictionary:
 	if picked == "": return {"ok": false}
+	pad = _snap(pad)
 	var r := wb.backend._act("discharge", [[pad.x, pad.y], picked])
 	if bool(r.get("ok", false)):
 		var v := _stored_at(pad)
@@ -129,7 +130,9 @@ func clip_at(pad: Vector2i) -> Dictionary:
 		if picked == "wire": wb.note = str(r.get("message", wb.note)) if str(r.get("message", "")) != "" else "A bare wire: it discharged, but with a bang. Use the lead next time."
 		if v != "": wb.note += " " + v
 	else:
-		wb.note = str(r.get("message", "Refused."))
+		wb.note = str(r.get("message", "Refused.")) + " The tool is still in your hand."
+		wb.backend._refresh_live(); _refresh(true)
+		return r   # a refused touch keeps the tool in hand (hand play: a near miss on the anode cap dropped it)
 	picked = ""; wb.set_tool("select")
 	wb.backend._refresh_live(); _refresh(true)
 	return r
@@ -141,6 +144,18 @@ func unclip() -> void:
 
 func _stored_at(_pad: Vector2i) -> String:
 	return ""
+
+## A click within two holes of a charged part's leg lands on that leg: the anode cap's dome stands over its pad, so a click on
+## the cap meets the board a hole or two away (hand play 11-30).
+func _snap(pad: Vector2i) -> Vector2i:
+	var best := pad; var bd := 2.6
+	for cp in charge.get("parts", []):
+		for p in wb.backend.parts:
+			if str(p.uid) != str(cp.uid): continue
+			for pin in p.get("pins", []):
+				var d := Vector2(pad).distance_to(Vector2(float(pin[0]), float(pin[1])))
+				if d < bd: bd = d; best = Vector2i(int(pin[0]), int(pin[1]))
+	return best
 
 ## ------------------------------------------------------------------------------------------------ the tool on the board
 
@@ -160,7 +175,7 @@ func _tool_model() -> void:
 	var black := MeshKit.mat(Color(0.04, 0.04, 0.045), 0.6)
 	match id:
 		"hv":   # an insulated rod with a red handle, rising from the tip towards the player; its earth lead to the chassis
-			var top := tip + Vector3(-0.03, 0.16, 0.10)
+			var top := tip + Vector3(-0.04, 0.11, 0.13)   # towards the player: it hid the scope when it stood up
 			MeshKit.add(tool_node, MeshKit.tube(PackedVector3Array([tip, tip.lerp(top, 0.08)]), 0.0012, 10), MeshKit.m("steel"))
 			MeshKit.add(tool_node, MeshKit.tube(PackedVector3Array([tip.lerp(top, 0.08), tip.lerp(top, 0.7)]), 0.0045, 14), MeshKit.mat(Color(0.88, 0.86, 0.80), 0.4))
 			MeshKit.add(tool_node, MeshKit.tube(PackedVector3Array([tip.lerp(top, 0.7), top]), 0.0075, 16), MeshKit.mat(Color(0.70, 0.08, 0.06), 0.5))

@@ -153,7 +153,7 @@ func _tape() -> void:
 	MeshKit.add(door, MeshKit.rounded_box(Vector3(0.104, 0.0010, 0.056), 0.0035), MeshKit.mat(Color(0.30, 0.34, 0.38), 0.04, 0.0, {"alpha": 0.22, "clearcoat": 1.0, "normal": 0.0, "rough_tex": false}), Vector3(-0.012, 0.0022, dd * 0.5))
 
 	_door_open_deg = 35.0   # low: open wider, it hid the scope's CH1 input
-	var keys := [["STOP", Color(0.16, 0.16, 0.17)], ["PLAY", Color(0.75, 0.30, 0.10)], ["FF", Color(0.16, 0.16, 0.17)], ["REW", Color(0.16, 0.16, 0.17)]]
+	var keys := [["STOP", Color(0.16, 0.16, 0.17)], ["PLAY", Color(0.20, 0.20, 0.21)], ["FF", Color(0.16, 0.16, 0.17)], ["REW", Color(0.16, 0.16, 0.17)]]
 	for i in keys.size(): _key(lid, Vector3(-0.040 + i * 0.015, 0.0035, d * 0.5 - 0.012), keys[i][1], keys[i][0])
 	MeshKit.add(lid, MeshKit.rounded_box(Vector3(0.022, 0.0012, 0.009), 0.0010), MeshKit.mat(Color(0.03, 0.03, 0.035), 0.3), Vector3(0.045, 0.0026, d * 0.5 - 0.012))
 	counter = MeshKit.label(lid, "000", 0.000075, Vector3(0.045, 0.0034, d * 0.5 - 0.012), Color(0.92, 0.92, 0.88), true)
@@ -179,10 +179,10 @@ func _tape_belt(pulley_world: Vector3) -> void:
 
 func _cd() -> void:
 	var w := inner.x + 0.026; var d := inner.y + 0.026
-	var R := 0.070
+	var R := 0.066
 	var zb := -d * 0.5 - R + 0.010
 	size = Vector3(w, 0.024, d + 2.0 * R - 0.010)
-	var body := MeshKit.mat(Color(0.56, 0.58, 0.60), 0.38, 0.6, {"normal": 0.10, "clearcoat": 0.3})
+	var body := MeshKit.mat(Color(0.50, 0.52, 0.54), 0.62, 0.0, {"normal": 0.0, "rough_tex": false, "clearcoat": 0.15})   # flat matte plastic (the art read: no mottled finish)
 	_shell(w, d, 0.0, size.y, body)
 	var drum := CylinderMesh.new(); drum.top_radius = R; drum.bottom_radius = R; drum.height = size.y; drum.radial_segments = 64
 	MeshKit.add(self, drum, body, Vector3(0, Y_MAT + size.y * 0.5, zb))
@@ -202,7 +202,7 @@ func _cd() -> void:
 	MeshKit.add(disc, hub, MeshKit.m("black_plastic"), Vector3(0, 0.0012, 0))
 	MeshKit.label(disc, "MIX 1994", 0.000080, Vector3(0, 0.0009, 0.020), Color(0.92, 0.90, 0.84), false)
 	# the top: the round lid over the disc and the front panel over the board, one moulding; LCD and keys on the panel
-	var topm := MeshKit.mat(Color(0.62, 0.64, 0.66), 0.32, 0.7, {"clearcoat": 0.4})
+	var topm := MeshKit.mat(Color(0.66, 0.67, 0.69), 0.34, 0.85, {"aniso": 0.6, "normal": 0.0})   # brushed aluminium
 	var lidc := CylinderMesh.new(); lidc.top_radius = R + 0.001; lidc.bottom_radius = R + 0.001; lidc.height = 0.0050; lidc.radial_segments = 64
 	door = Node3D.new(); add_child(door); door.position = Vector3(0, Y_MAT + size.y + 0.0025, zb - R)   # the disc lid, hinged at its back
 	MeshKit.add(door, lidc, topm, Vector3(0, 0, R))
@@ -234,18 +234,20 @@ func _crt() -> void:
 	var steel := MeshKit.mat(Color(0.55, 0.56, 0.57), 0.42, 0.9, {"normal": 0.35})
 	_shell(w, d, 0.0, size.y, steel, 0.0015)
 	for sx in [-1, 1]: for sz in [-1, 1]: _screw(self, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
-	MeshKit.label(self, "CHASSIS IS LIVE WITHOUT ISOLATION", 0.000050, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0004), Color(0.85, 0.65, 0.10), false, Vector3.ZERO)
+	MeshKit.add(self, MeshKit.rounded_box(Vector3(w * 0.8, 0.010, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
+	MeshKit.label(self, "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER", 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
 	# the line output transformer on the tray, right of the board
 	var fb := Node3D.new(); add_child(fb); fb.position = Vector3(w * 0.5 + 0.026, Y_MAT, -0.010)
 	PartsLab._box(fb, Vector3(0.034, 0.004, 0.034), MeshKit.m("fr4"), Vector3(0, 0.002, 0), 0.0006)
-	PartsLab._box(fb, Vector3(0.026, 0.030, 0.026), MeshKit.m("black_epoxy"), Vector3(0, 0.019, 0), 0.0030)
-	PartsLab._cyl(fb, 0.0090, 0.008, MeshKit.m("black_epoxy"), Vector3(0, 0.038, 0), Vector3.ZERO, 24)
-	PartsLab._cyl(fb, 0.0045, 0.004, MeshKit.mat(Color(0.45, 0.47, 0.50), 0.4, 0.2), Vector3(0.006, 0.043, 0.004), Vector3.ZERO, 16)   # focus and screen knobs
-	PartsLab._cyl(fb, 0.0045, 0.004, MeshKit.mat(Color(0.45, 0.47, 0.50), 0.4, 0.2), Vector3(-0.006, 0.043, 0.004), Vector3.ZERO, 16)
-	MeshKit.label(fb, "LINE OUTPUT", 0.000050, Vector3(0, 0.020, 0.0132), Color(0.85, 0.85, 0.82), false, Vector3.ZERO)
+	PartsLab._cyl(fb, 0.0135, 0.030, MeshKit.m("black_epoxy"), Vector3(0, 0.019, 0), Vector3.ZERO, 32)
+	PartsLab._cyl(fb, 0.0100, 0.006, MeshKit.m("black_epoxy"), Vector3(0, 0.037, 0), Vector3.ZERO, 24)
+	PartsLab._cyl(fb, 0.0030, 0.010, MeshKit.mat(Color(0.62, 0.07, 0.05), 0.55), Vector3(0, 0.026, -0.012), Vector3(PI / 2, 0, 0), 14)   # the EHT exit
+	PartsLab._cyl(fb, 0.0022, 0.003, MeshKit.mat(Color(0.25, 0.26, 0.28), 0.5), Vector3(0.006, 0.041, 0.004), Vector3.ZERO, 12)   # focus and screen trimmers
+	PartsLab._cyl(fb, 0.0022, 0.003, MeshKit.mat(Color(0.25, 0.26, 0.28), 0.5), Vector3(-0.006, 0.041, 0.004), Vector3.ZERO, 12)
+	MeshKit.label(fb, "LINE OUTPUT", 0.000060, Vector3(0, 0.020, 0.0138), Color(0.85, 0.85, 0.82), false, Vector3.ZERO)
 	# the set: behind and left of the board, turned a little towards the player
 	tv = Node3D.new(); add_child(tv)
-	tv.position = Vector3(-0.215, Y_MAT, -0.235); tv.rotation.y = deg_to_rad(34.0)   # left of the scope, clear of its screen
+	tv.position = Vector3(-0.235, Y_MAT, -0.235); tv.rotation.y = deg_to_rad(48.0)   # left of the scope, clear of its screen
 	var cab := MeshKit.mat(Color(0.20, 0.21, 0.22), 0.55, 0.0, {"normal": 0.15})
 	var W := 0.200; var H := 0.172; var D := 0.190; var fz := D * 0.5
 	MeshKit.add(tv, MeshKit.rounded_box(Vector3(W, 0.012, D), 0.003), cab, Vector3(0, 0.006, 0))   # base
@@ -287,7 +289,7 @@ func _crt() -> void:
 	MeshKit.label(hood, "DANGER  HIGH VOLTAGE INSIDE", 0.000080, Vector3(0, 0.03, hz - (D - 0.026) * 0.5 - 0.0025), Color(0.9, 0.75, 0.15), false, Vector3(0, PI, 0))
 	var tvb := Transform3D(Basis(Vector3.UP, tv.rotation.y), tv.position)
 	_lid_closed = tvb * Transform3D(Basis(), Vector3(0, 0.012 + H * 0.5 - 0.001, -0.0))
-	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(60.0)), tv.position + Vector3(-0.17, 0.012 + H * 0.5 - 0.001, 0.12))
+	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(90.0)), tv.position + Vector3(-0.26, 0.012 + H * 0.5 - 0.001, -0.06))   # set down well to the left, clear of the open set
 	_screen(0.0, 1.0, 0.0)
 
 func _screen(on: float, shrink: float, bars: float) -> void:
