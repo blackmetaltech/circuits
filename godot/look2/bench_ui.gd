@@ -37,6 +37,28 @@ func _process(_dt: float) -> void:
 	if bench.mode != "title":
 		_refresh_live(); queue_redraw()
 		if bench.tool in ["wire", "red", "black", "probe"]: _place_tip()
+		var off := bin_off()
+		if off != _bin_was_off: _bin_was_off = off; _rebuild()
+
+## Q23: zoomed to the board, the parts bin can leave the screen (the part had to be taken first). While it is off the screen a
+## "Parts bin" key above the rail brings the work view back (the same as key 2), where the bin is in frame.
+var _bin_was_off := false
+func bin_off() -> bool:
+	if bench.mode != "job" or bench.handed or bench.sort_box == null or not bench.sort_box.visible or bench.cam == null: return false
+	var cam: Camera3D = bench.cam
+	var vr := get_viewport().get_visible_rect()
+	var tags: Array = bench.sort_box.tag_corners()
+	if tags.is_empty(): return false   # an empty bin: nothing to reach
+	for c in tags:   # the bin counts as on the screen while any of its tags is (a tag is what is clicked)
+		for p in c:
+			if not cam.is_position_behind(p) and vr.grow(-24.0).has_point(cam.unproject_position(p)): return false
+	return true
+
+func _bin_key() -> void:
+	if not _bin_was_off: return
+	var hb := HBoxContainer.new(); _root.add_child(hb); hb.name = "BinKey"
+	hb.position = Vector2(24.0, get_viewport().get_visible_rect().size.y - 170.0)   # bottom left, above the rail (the bin's own corner)
+	_key(hb, "Parts bin", func(): bench.set_view(2), "2", true)
 
 func toggle_schematic() -> void: schem = not schem; _rebuild()
 
@@ -325,6 +347,7 @@ func _rebuild() -> void:
 	if schem:
 		var sv := SchematicView.new(); sv.bench = bench; sv.ui = self; _root.add_child(sv); sv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_job_card()
+	_bin_key()
 	_tools()   # the parts tray is a sorting box on the bench and power/test are keys on the bench supply (phase C): no 2D panels
 
 ## Views 3 (scope) and 4 (device) are for looking: the tray goes away and the ticket folds to its heading, so nothing covers them.

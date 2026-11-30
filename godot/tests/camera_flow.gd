@@ -88,10 +88,32 @@ func _initialize() -> void:
 	move(e, e + Vector2(90, 50))
 	ok(same_pose(p0, pose()), "a left drag on the bench leaves the camera while it drags")
 	btn(MOUSE_BUTTON_LEFT, false, e + Vector2(90, 50))
+	await _bin_reachable()
 	await _orbit_never_inside()
 	print("camera_flow: %d checks, %d failed" % [checks, fails])
 	if fails == 0: print("OK")
 	quit(1 if fails > 0 else 0)
+
+## Q23 (hand play 11-30): zoomed to the board, the parts bin left the screen and the part had to be taken first. While no tag of the bin
+## is on the screen a "Parts bin" key shows; it brings back the work view, where the bin is in frame (and the key goes).
+func _bin_reachable() -> void:
+	if wb.case_closed(): wb.open_case(); await create_timer(1.2).timeout; await _frames(4)
+	wb.set_view(2, true); for i in 30: wb._update_camera(0.1)
+	await _frames(3)
+	var bk := func(): return wb.ui._root.get_node_or_null("BinKey")
+	ok(not wb.ui.bin_off() and bk.call() == null, "work view: the parts bin is on the screen, no Parts bin key")
+	var c: Vector2 = wb.cam.unproject_position(wb.board.global_position)
+	for i in 14:
+		btn(MOUSE_BUTTON_WHEEL_UP, true, c); btn(MOUSE_BUTTON_WHEEL_UP, false, c)
+	for i in 40: wb._update_camera(0.1)
+	await _frames(3)
+	ok(wb.ui.bin_off() and bk.call() != null, "zoomed to the board (%.3f m): the bin is off the screen and the Parts bin key shows" % wb.dist)
+	if bk.call() != null:
+		var b: Button = (bk.call() as Node).find_children("*", "Button", true, false)[0]
+		b.pressed.emit()
+		for i in 40: wb._update_camera(0.1)
+		await _frames(3)
+		ok(wb.view == 2 and not wb.ui.bin_off() and bk.call() == null, "the Parts bin key brings the work view back with the bin on the screen")
 
 ## the instrument the camera is inside or that stands between the camera and what it looks at, or ""
 ## (Q11: a 300 px right-drag orbit on 3-2 filled the whole view with the multimeter's case)
