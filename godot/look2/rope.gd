@@ -10,7 +10,7 @@ extends RefCounted
 
 const FLOOR := CableRoute.FLOOR
 const SEG := 0.016           ## rest spacing of the points, about (m)
-const LEN_SLACK := 1.03      ## the first guess is a tight path: the rope is a little longer, so that it can lie over a rim with the margin kept
+const LEN_SLACK := 1.0      ## the first guess is a tight path: the rope is a little longer, so that it can lie over a rim with the margin kept
 const MAX_STEP := 0.0025     ## the most a point moves in one iteration (m): less than the thinnest inflated wall, so no iteration carries a point through
 const ANNEAL_FROM := 48
 const ANNEAL_LEN := 96
