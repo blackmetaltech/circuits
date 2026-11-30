@@ -160,14 +160,14 @@ func p_box(r: Rect2) -> void:
 	var gx := bx + 26; var gy := by + bh * 0.5
 	pack(Vector2(gx, gy + 36), Vector2(gx, gy - 36), 2, false); res(Vector2(gx + 50, by + 30), Vector2(gx + 50, by + 90), pf("rSeries", 1000.0), 50.0); res(Vector2(gx + 110, by + 30), Vector2(gx + 110, by + 90), pf("rAcross", 1000.0), 50.0)
 	c.draw_rect(Rect2(bx + 8, by + 8, bw - 16, bh - 16), Color(1, 1, 1, 0.15), true)
-	txt(Vector2(bx + bw * 0.5, by + bh - 20), "(three resistors and a battery inside)", DIM, 16, 0)
+	txt(Vector2(bx + bw * 0.5, by + bh - 20), "(parts inside)", DIM, 16, 0)
 	var ax := r.position.x + r.size.x * 0.52
 	arrow(Vector2(ax, by + bh * 0.5), Vector2(ax + 70, by + bh * 0.5), INK, 5.0)
 	var ex := r.position.x + r.size.x * 0.66; var ey := by + bh * 0.5
 	pack(Vector2(ex, ey + 40), Vector2(ex, ey - 40), 1, false); res(Vector2(ex, ey - 40), Vector2(ex + 130, ey - 40), pf("rOut", 750.0), 70.0)
 	line(Vector2(ex, ey - 40), Vector2(ex, ey - 40), INK, 3.0); line(Vector2(ex, ey + 40), Vector2(ex + 130, ey + 40), INK, 3.0)
 	dot(Vector2(ex + 130, ey - 40), 7.0, INK); dot(Vector2(ex + 130, ey + 40), 7.0, INK)
-	txt(Vector2(ex + 70, ey - 70), "one battery + one resistor", INK, 16, 0, true); txt(Vector2(ex + 40, ey), "same two terminals", DIM, 16, 0)
+	txt(Vector2(ex + 70, ey - 70), "one battery + one resistor", INK, 16, 0, true); txt(Vector2(ex + 65, ey + 72), "same two terminals", DIM, 16, 0, true)
 
 func p_open_short(r: Rect2) -> void:
 	for k in 2:

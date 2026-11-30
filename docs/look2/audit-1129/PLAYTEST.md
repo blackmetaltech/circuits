@@ -50,3 +50,8 @@ Every step a click, key or wheel through `core/qa/desk.sh f`; stills in repairs/
 
 Verdict: R-3 can be finished by mouse alone, in order, and the safety holds every time. Three engine text items and one input
 glitch logged. Not done: R-1 and R-2 by mouse this pass, pad, touch, other resolutions.
+
+## QA bug hunt 11-30 (Bao Tran, desk slot f, 1920x1080 Xvfb, throwaway save)
+- 1-1 from the title (fresh): Jobs, idea cards 3x3 (numbers match the engine: 4.8 V / 750 ohm = 6.4 mA, 360 ohm 13.3 mA, 1.5 kohm 3.2 mA), Skip, Open the case. Fail 1: Test with the burnt LED = "This LED arrived burnt" (good). Fail 2: fresh LED straight on 9 V = "LED burnt: too much current, 604 mA vs 30 mA max", charred LED, glow. Undo restores a fresh LED, power off. Then a wire and Ctrl+Z turned the fresh LED black again: bug Q1 (fixed, test in repair.test.ts, replayed: LED stays pink). Wire end on an LED leg landed two rows low: Q6. Not finished: the 1-1 pass by mouse (resistor in series).
+- R-1 (LEVEL=R-1 opened it): Test first: "Measure it first"; Power, meter on MOT/GND 2.6 V, plays slow 80 %; Shift+wheel on the lower resistor three times 1.2 -> 1.8 kohm; Test: PASSED, paid $22.75 (flow pays $22.75), motor 2433 rpm (band 2328-2472), MOT 3.03 V.
+- Not hand played: 2-3, 3-2 (shots only), 4-1, 5-3, 6-2, R-2, R-3 this pass (R-2, R-3 by hand 11-30 earlier, above). Pad: look2_pad_flow 18/18, no hand play (desk cannot send pad events).
