@@ -17,6 +17,7 @@ var bench   ## Workbench
 var f_sans: Font
 var f_semi: Font
 var f_mono: Font
+signal resized_fonts   ## after a window resize re-applied fs() (Q12): cards with fs-derived sizes lay out again
 var schem := false
 var _root: Control
 var _drawer_box: VBoxContainer
@@ -27,6 +28,8 @@ func _ready() -> void:
 	f_sans = load("res://look2/assets/fonts/Inter-Regular.ttf"); f_semi = load("res://look2/assets/fonts/Inter-SemiBold.ttf"); f_mono = load("res://look2/assets/fonts/JetBrainsMono-Medium.ttf")
 	var th := Theme.new(); th.default_font = f_sans; th.default_font_size = 21; theme = th
 	bench.changed.connect(_rebuild)
+	_fit_w = _win_w()
+	get_viewport().size_changed.connect(_on_resize)
 	if OS.get_environment("CB_SCHEM") == "1": schem = true
 	_rebuild()
 
@@ -50,14 +53,48 @@ func _panel(pos: Vector2, size: Vector2, accent := Color(0, 0, 0, 0)) -> PanelCo
 	return p
 
 ## Canvas font size that lands at >= 16 real pixels in this window (the canvas stretches: at 1280x800 one canvas px is 0.67 px).
+var fs_win_w := 0   ## a flow sets this to stand for a window width (resize_flow); 0 = the real window
 func fs(n: int) -> int:
-	if DisplayServer.get_name() == "headless": return n   # no screen pixels to protect; the flows lay out at the design size
+	if fs_win_w <= 0 and DisplayServer.get_name() == "headless": return n   # no screen pixels to protect; the flows lay out at the design size
 	var vis := get_viewport().get_visible_rect().size
-	var k := float(DisplayServer.window_get_size().x) / maxf(vis.x, 1.0)
+	var k := float(_win_w()) / maxf(vis.x, 1.0)
 	return maxi(n, int(ceil(16.0 / maxf(k, 0.1))))
 
+## Sets a control's font size through fs() and remembers the design size, so a window resize can apply fs() again (Q12).
+func set_fs(c: Control, n: int) -> void:
+	c.set_meta("fs_n", n); c.add_theme_font_size_override("font_size", fs(n))
+
+## Q12: after a window resize the canvas scale changes but fonts were sized for the old window. Apply fs() again to every control
+## that was sized through set_fs, anywhere in the tree (bench UI, idea cards, repair cards).
+func refit_fonts(n: Node) -> int:
+	var k := 0
+	if n is Control and n.has_meta("fs_n"):
+		var want := fs(int(n.get_meta("fs_n")))
+		if (n as Control).get_theme_font_size("font_size") != want: (n as Control).add_theme_font_size_override("font_size", want); k += 1
+	for c in n.get_children(): k += refit_fonts(c)
+	return k
+
+var _resize_t: SceneTreeTimer = null
+var _fit_w := 0
+func _on_resize() -> void:
+	if _resize_t != null: return
+	_resize_t = get_tree().create_timer(0.15)   # a dragged window edge sends many sizes: settle first
+	await _resize_t.timeout
+	_resize_t = null
+	if _win_w() != _fit_w: refit()
+
+func _win_w() -> int: return fs_win_w if fs_win_w > 0 else DisplayServer.window_get_size().x
+
+## fonts for the window as it is now: every fs-sized control in the tree, then the bench UI and open cards lay out again
+func refit() -> int:
+	_fit_w = _win_w()
+	var k := refit_fonts(get_tree().root)
+	_rebuild()
+	resized_fonts.emit()
+	return k
+
 func _lab(parent: Node, text: String, size := 21, col := TXT, font: Font = null, wrap := false) -> Label:
-	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", fs(size)); l.add_theme_color_override("font_color", col)
+	var l := Label.new(); l.text = text; set_fs(l, size); l.add_theme_color_override("font_color", col)
 	l.add_theme_font_override("font", font if font else f_sans)
 	if wrap: l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(l)
@@ -65,7 +102,7 @@ func _lab(parent: Node, text: String, size := 21, col := TXT, font: Font = null,
 
 func _btn(parent: Node, text: String, cb: Callable, key := "", primary := false, active := false) -> Button:
 	var b := Button.new(); b.text = text; b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_override("font", f_semi); b.add_theme_font_size_override("font_size", fs(19))
+	b.add_theme_font_override("font", f_semi); set_fs(b, 19)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = (AMBER if primary else (Color(0.22, 0.24, 0.27) if active else BG2))
@@ -147,7 +184,7 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 	_fonts2()
 	var b := Button.new(); b.focus_mode = Control.FOCUS_ALL
 	b.text = text   # 0.6 (Sigrid): the shortcut is a small keycap inside the key, not a second word ("Power Space")
-	b.add_theme_font_override("font", f_semi); b.add_theme_font_size_override("font_size", fs(18))
+	b.add_theme_font_override("font", f_semi); set_fs(b, 18)
 	var cap_w := 0.0
 	var cap: PanelContainer = null
 	if key != "" and _caps:
@@ -159,7 +196,7 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 		csb.border_color = Color(0.55, 0.57, 0.60, 0.55) if not primary else Color(0.20, 0.14, 0.06, 0.6)
 		csb.content_margin_left = 5; csb.content_margin_right = 5; csb.content_margin_top = 0; csb.content_margin_bottom = 1
 		cap.add_theme_stylebox_override("panel", csb)
-		var kl := Label.new(); kl.text = key; kl.add_theme_font_override("font", f_mono if f_mono else f_sans); kl.add_theme_font_size_override("font_size", ks)
+		var kl := Label.new(); kl.text = key; kl.add_theme_font_override("font", f_mono if f_mono else f_sans); set_fs(kl, 16)
 		kl.add_theme_color_override("font_color", Color(0.62, 0.64, 0.67) if not primary else Color(0.22, 0.16, 0.08)); cap.add_child(kl)
 		var fnt: Font = f_mono if f_mono else f_sans
 		cap_w = fnt.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, ks).x + 12.0
@@ -542,7 +579,7 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 	for pr in preds:
 		_ink(v, str(pr.name).trim_prefix("Your prediction: "), 16, INK, f_sans)
 		var le := LineEdit.new(); le.placeholder_text = "a number in %s" % str(pr.get("unit", "")) if str(pr.get("unit", "")) != "" else "a number"
-		le.add_theme_font_override("font", f_type); le.add_theme_font_size_override("font_size", fs(18))
+		le.add_theme_font_override("font", f_type); set_fs(le, 18)
 		le.add_theme_color_override("font_color", INK); le.add_theme_color_override("font_placeholder_color", Color(0.38, 0.35, 0.31))
 		var sb := StyleBoxFlat.new(); sb.bg_color = Color(1.0, 0.99, 0.95); sb.border_color = Color(0.25, 0.22, 0.18); sb.set_border_width_all(2); sb.set_content_margin_all(6)
 		le.add_theme_stylebox_override("normal", sb); le.add_theme_stylebox_override("focus", sb)
@@ -630,9 +667,9 @@ func _drawer() -> void:
 		var val_txt := str(it.label).get_slice("  ", 0).replace(" ", "") if it.value != null else str(it.get("price_text", ""))
 		if items.size() > 1:
 			var k2 := key; var n := items.size()
-			var prev := Button.new(); prev.text = "‹"; prev.flat = true; prev.focus_mode = Control.FOCUS_NONE; prev.add_theme_font_size_override("font_size", fs(18))
+			var prev := Button.new(); prev.text = "‹"; prev.flat = true; prev.focus_mode = Control.FOCUS_NONE; set_fs(prev, 18)
 			prev.pressed.connect(func(): _fam_step(k2, items, posmod(idx - 1, n)))
-			var nx := Button.new(); nx.text = "›"; nx.flat = true; nx.focus_mode = Control.FOCUS_NONE; nx.add_theme_font_size_override("font_size", fs(18))
+			var nx := Button.new(); nx.text = "›"; nx.flat = true; nx.focus_mode = Control.FOCUS_NONE; set_fs(nx, 18)
 			nx.pressed.connect(func(): _fam_step(k2, items, posmod(idx + 1, n)))
 			under.add_child(prev); _lab(under, val_txt, 15, AMBER, f_mono); under.add_child(nx)
 		else:

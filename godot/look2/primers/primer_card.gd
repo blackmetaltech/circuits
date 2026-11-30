@@ -97,6 +97,7 @@ func _ready() -> void:
 	_layout(vs)
 	go(at)
 	get_viewport().size_changed.connect(func(): _layout(get_viewport().get_visible_rect().size); _reserve())
+	ui.resized_fonts.connect(func(): if is_inside_tree(): _layout(get_viewport().get_visible_rect().size); go(at))   # Q12: fonts changed size
 
 func card_width(vs: Vector2) -> float: return clampf(vs.x * 0.64, 640.0, 1200.0)
 
