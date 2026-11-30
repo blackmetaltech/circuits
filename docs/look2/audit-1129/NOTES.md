@@ -406,3 +406,22 @@ To do, not in this pass:
   half size) is faster than the Xvfb desk; keys need the window focused.
 - Open: W1 low, W2 medium (wires flow red), Q13 medium (R-3 safety card over the meter edge), A3, A5, R14 art; low Q4-Q7, Q14,
   Q16 (unconfirmed), R16, R17, P3. Chapters 7-8 not built. Art mean 5.1 against 7.
+
+## Night pass 12-01 (Ingrid, game lead): what changed, what did not
+
+Shipped on layer-0.7 (cfc5677..658dffc, pushed):
+- Q13 R-3 safety card: a centred modal over a dimmed bench until read (repairs flow 185 -> 188 with size and dim checks; GPU stills at
+  1280x800, 1920x1080, 2560x1440 in fixes/q13-*).
+- Q23 Parts bin key when the bin is off the screen (camera_flow 13 -> 16); Q24 role tips for test points, rails and mains pads; Q25 the repair
+  card says the bench passes by itself.
+- From hand play: Q27 chips and op-amps drawn in the schematic, Q28 R-3 ticket stops above the working card, Q29 the hand key says the action.
+- Hand play by input events on desk slot f: 2-3, 4-1, 5-3, 6-2, R-2, R-3 each to a pass (PLAYTEST.md, handplay3/). With 1-1, R-1, 3-2
+  before, nine jobs are hand-played to a pass.
+- Flows run tonight, all PASS: look2_repairs_flow 188, look2_ui_flow 702, look2_bench_frame_flow 562, resize_flow 12, camera_flow 16.
+  Not run: the full scripts/flows.sh, vitest, tsc (no engine change tonight).
+
+Not done (W2, medium, open): no rope change shipped. Wires flow 179 of 781 failed before, 180 after on the shipped head (rope code
+unchanged; the classes move by a few run to run). The fair-route experiment made it 184 and was parked on local branch
+w2-fair-route-experiment. Art read 3/10 on the shipped leads. Next, in order: the solver's thin-wall tunnelling (5-1 SortBox), the router
+going round low parts instead of over them, stubs that leave pins low and toward their way, a turn cost at the rim guide; then a second camera
+angle per case to separate "behind" from "through".

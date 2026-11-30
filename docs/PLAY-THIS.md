@@ -37,6 +37,9 @@ In a campaign the repairs open after chapter 6. To go straight to one: `make run
 - Idea cards before every job that brings in something new: chapters 1-6 and the repairs, with live demos from the engine.
 - Camera: the board fills more of the view; the wheel only zooms; one drag does one thing; the camera never ends up inside or
   behind an instrument.
+- The television's safety card is a centred card over a dimmed bench until you have read it. Zoomed in so far that the parts
+  bin leaves the screen, a Parts bin key (2) brings it back. Test points name themselves under the meter. The schematic (Tab)
+  draws chips and op-amps as boxes with named pins.
 - Cards: the ticket scrolls instead of shrinking and stops above the parts bin; the repair card stays clear of the
   instruments; text keeps its size when you resize the window; Next on the idea cards stays in one place.
 - Fixed wrong lines in the job texts (the LED line in 1-1, the base current in 5-1, the rails in 6-1 and 6-6), and hints no
@@ -44,14 +47,14 @@ In a campaign the repairs open after chapter 6. To go straight to one: `make run
 
 ## Known rough
 - Art: the look audit scores the jobs 5.1 of 10 on average against a target of 7; no job reaches 7. The repairs score 5-6.
-- Wires: the wire check still fails on small things: leads that touch a case by less than 1 mm, and a few visible loops (a loop
-  on the red lead at the case rim on 3-2, the red meter lead on the testbed board, a zigzag on the mat).
-- The television's safety card is tall and covers the edge of the meter until you have read it.
+- Wires: leads still look wrong near the board. Long runs lie well on the mat, but at the board they stand up off the clips,
+  bend sharply, knot on the case rim, and in some views seem to pass into a part or the case wall (3-2 button and back wall,
+  the 5-1 fan stand, R-3 a lead humped over the board). The wire check fails 180 of 781 checks. A fix was tried tonight and
+  made it worse, so it is not in this build.
 - On a long ticket the scrollbar sits over the price.
 - Chapters 7 and 8 are not built: the campaign goes from chapter 6 to the repairs.
-- Hand-played to a pass by mouse and key: 1-1, R-1 and 3-2. Not hand-played: the other jobs and repairs. The automatic flows
+- Hand-played to a pass by mouse and key: 1-1, R-1, 3-2, 2-3, 4-1, 5-3, 6-2, R-2 and R-3. Not hand-played: the other jobs. The automatic flows
   reach a pass on all 33 jobs and check every result against the engine. Pad and touch were not played by hand.
 - On 3-2 the idea card's demo uses 4.2 V, 2.1 V and 16 kohm; the job has 5 V, 2.5 V and 10 kohm. The first resistor on 3-2
-  lands behind the arcade button in the first view. Zoomed to the board, the parts bin can leave the screen (take the part
-  first). On R-1 the meter pins have no hover tip, and the repair passes without a Test press.
+  lands behind the arcade button in the first view. Some idea-card labels overlap their pictures (6-2 card 1, 2-3 card 2).
 - The title still says v0.6.0 (set at release).
