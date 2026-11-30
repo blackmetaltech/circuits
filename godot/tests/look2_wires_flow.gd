@@ -5,6 +5,9 @@ extends SceneTree
 ## end inside the jack, post or pad it plugs into. Wires are also tested against each other (two tubes may touch, not pass through).
 ## States per job: the arrived board, the reference build with the scope probe and both meter leads on it, and two drag states (a wire
 ## being drawn across the board, a scope probe moved to a far pad). The free bench's testbed devices are covered too.
+## The audits solve the ropes on the main thread, in the frame (Workbench.rope_sync), so a run gives the same lines every time; the budgets run
+## the worker threads and bound the main thread (see budget()). Quick runs: WIRES_JOBS=1-3,4-1 (a list of jobs), WIRES_VERBOSE=1 (every
+## failing line and rope), WIRES_PTS=lead2 (the rope's points round its guide), WIRES_DUMP=<dir> (the settled lines and solids as JSON).
 ##   godot --headless --path godot -s res://tests/look2_wires_flow.gd
 var fails := 0
 var checks := 0
@@ -77,6 +80,13 @@ func audit(tag: String) -> void:
 		for x in rs: if str(x[1]).begins_with("fr4"): nf += 1
 		print("    [%s] routing solids %d (fr4 %d, frame %d / cached at %d), check solids %d" % [tag, rs.size(), nf, Engine.get_process_frames(), wb._solids_at, solids.size()])
 	var ws := drawn()
+	if OS.get_environment("WIRES_PTS") != "" and wb._ropes.has(OS.get_environment("WIRES_PTS")):   # the rope's own points round its guide (debugging a lip)
+		var rq0: Rope = wb._ropes[OS.get_environment("WIRES_PTS")]
+		if rq0.gi >= 0:
+			for i in range(maxi(1, rq0.gi - 5), mini(rq0.n - 1, rq0.gi + 6)):
+				var u: Vector3 = rq0.pts[i] - rq0.pts[i - 1]; var v: Vector3 = rq0.pts[i + 1] - rq0.pts[i]
+				print("    [%s] pt %d%s %s seg %.1f turn %.0f deg (limit %.0f)" % [tag, i, "*" if i == rq0.gi else "", str((rq0.pts[i] * 1000.0).snapped(Vector3.ONE * 0.1)), u.length() * 1000.0, rad_to_deg(u.angle_to(v)), 0.0])
+	if OS.get_environment("WIRES_VERBOSE") != "": for k in wb._ropes: var rq: Rope = wb._ropes[k]; print("    [%s] rope %s n %d guide %d (wall %d, a_out %s) arc %s" % [tag, k, rq.n, rq.gi, rq.g_wall, str(rq.a_out), str(rq.arc)])
 	if OS.get_environment("WIRES_DUMP") != "":   # a look at the settled leads and the solids (plotted by hand while fixing), never in the suite
 		var js := {"tag": tag, "wires": [], "solids": []}
 		for w in ws: js.wires.append({"n": w[0], "r": w[2], "p": Array(w[1]).map(func(v): return [snappedf(v.x, 0.0001), snappedf(v.y, 0.0001), snappedf(v.z, 0.0001)])})
@@ -161,34 +171,51 @@ func probe_pins(want: int) -> Array:
 	return out
 
 ## 0.7 (W6, rope method; replaces the two budgets of the constructive router: "all leads routed cold in 5 ms" and "a moved probe
-## reroutes in 2 ms", which measured a method that is gone): the work is spread over frames, so what is bounded is the work of ONE frame.
-##   - a probe dragged (the nearest accepted pin, one frame per step, 12 steps): at most DRAG_BUDGET_MS of wire work in any frame
-##   - the job's leads laid from nothing (every lead of the job on the bench): at most SETTLE_BUDGET_MS in any frame, and every lead at
-##     rest within REST_FRAMES frames (0.6 s at 60 frames a second)
-## "Wire work" is everything the bench spends on leads in a frame: routing, rope iterations, lead meshes (Workbench.wire_us).
+## reroutes in 2 ms", which measured a method that is gone): the work is spread over frames and done on worker threads, so what is bounded is
+## the MAIN thread's wire work in ONE frame, and the main thread never waits for a rope thread.
+##   - sync (the audits' mode: the same batches solved on the main thread in the frame, so every run gives the same lines): the leads of
+##     the job laid from nothing are at rest within REST_FRAMES frames (0.6 s at 60 frames a second), none frozen by the iteration cap
+##   - threads (the game's mode): the same lay-out, then a probe dragged over up to 12 pins: at most DRAG_BUDGET_MS of main-thread wire
+##     work in any frame, at most SETTLE_BUDGET_MS while the leads settle, no blocking wait (Workbench.rope_blocking_waits stays 0)
+## "Wire work" is everything the bench spends on leads in a frame: routing, lead meshes, publishing (Workbench.wire_us); collecting the
+## bench's solids once per change of the bench is counted apart. In a headless run a frame takes microseconds, so "at rest" in threads
+## mode is waited for in time (REST_SECONDS), not in frames.
 const DRAG_BUDGET_MS := 2.0
 const SETTLE_BUDGET_MS := 3.0
 const REST_FRAMES := 36
+const REST_SECONDS := 20.0
 func budget(t: String) -> void:
-	wb.wire_max_us = 0; wb.wire_wait_max_us = 0
+	# 1. sync: deterministic, counted in frames
+	wb.rope_sync = true
 	wb.rope_reset_all()
 	var f := 0
 	while (f < 3 or wb.ropes_busy() > 0) and f < REST_CAP:
 		await process_frame; f += 1
-	var ms := float(wb.wire_max_us) / 1000.0
-	if OS.get_environment("WIRES_VERBOSE") != "": for k in wb._ropes: var rp: Rope = wb._ropes[k]; print("      rope %s n %d iters %d motion %.2f mm rest %s capped %s" % [k, rp.n, rp.iters, rp.motion * 1000.0, str(rp.rest), str(rp.capped)])
-	print("    [%s] leads laid from nothing: %d ropes at rest after %d frames, worst frame %.2f ms of wire work (+ %.2f ms waiting for the rope threads, which a frame of rendering hides in play)" % [t, wb._ropes.size(), f, ms, float(wb.wire_wait_max_us) / 1000.0])
+	if OS.get_environment("WIRES_VERBOSE") != "": for k in wb._ropes: var rp: Rope = wb._ropes[k]; print("      rope %s n %d guide %d arc %s iters %d motion %.2f mm rest %s capped %s" % [k, rp.n, rp.gi, str(rp.arc), rp.iters, rp.motion * 1000.0, str(rp.rest), str(rp.capped)])
 	var capped := 0
 	for k in wb._ropes: if (wb._ropes[k] as Rope).capped: capped += 1
+	print("    [%s] leads laid from nothing (sync): %d ropes at rest after %d frames" % [t, wb._ropes.size(), f])
 	ok(wb._ropes.size() > 0 and wb.ropes_busy() == 0 and f <= REST_FRAMES and capped == 0, "%s: %d leads at rest %d frames after they are laid (at most %d; %d frozen by the iteration cap)" % [t, wb._ropes.size(), f, REST_FRAMES, capped])
-	ok(ms < SETTLE_BUDGET_MS, "%s: worst frame while the leads settle %.2f ms (under %.0f ms)" % [t, ms, SETTLE_BUDGET_MS])
+	# 2. threads: the main thread's wire work, never a wait
+	wb.rope_sync = false
+	wb.rope_blocking_waits = 0
+	wb.wire_max_us = 0
+	wb.rope_reset_all()
+	var t0 := Time.get_ticks_msec()
+	var fr := 0
+	while (fr < 3 or wb.ropes_busy() > 0) and float(Time.get_ticks_msec() - t0) < REST_SECONDS * 1000.0:
+		await process_frame; fr += 1
+	var ms := float(wb.wire_max_us) / 1000.0
+	print("    [%s] leads laid from nothing (threads): at rest after %d frames, %d ms; worst frame %.2f ms of main-thread wire work" % [t, fr, Time.get_ticks_msec() - t0, ms])
+	ok(wb.ropes_busy() == 0, "%s: with the rope threads every lead comes to rest (within %.0f s)" % [t, REST_SECONDS])
+	ok(ms < SETTLE_BUDGET_MS, "%s: worst main-thread frame while the leads settle %.2f ms (under %.0f ms)" % [t, ms, SETTLE_BUDGET_MS])
 	await _frames(Workbench.SETTLE_FRAMES + 4)
 	# a probe dragged: each step is the nearest pin the engine accepts, so the cable follows in small moves
 	var cur = wb.backend.probes.get("ch1", null)
 	if cur == null:   # a job whose reference is not built: the probe goes on the first pin the engine accepts
 		var first_pin := probe_pins(1)
 		if not first_pin.is_empty(): wb.backend.set_probe("ch1", first_pin[0]); cur = first_pin[0]; await _frames(Workbench.SETTLE_FRAMES + 4)
-	if cur == null: ok(false, t + ": no pin the scope probe is accepted on, so nothing to drag"); return
+	if cur == null: ok(false, t + ": no pin the scope probe is accepted on, so nothing to drag"); wb.rope_sync = true; return
 	var pins: Array = []
 	for p in wb.backend.parts:
 		for pin in p.get("pins", []): pins.append([int(pin[0]), int(pin[1])])
@@ -209,8 +236,29 @@ func budget(t: String) -> void:
 		wb.backend.set_probe("ch1", [int(cur[0]), int(cur[1])]); steps += 1
 		await process_frame
 	var dms := float(wb.wire_max_us) / 1000.0
-	print("    [%s] probe dragged over %d pins: worst frame %.2f ms of wire work" % [t, steps, dms])
-	ok(steps >= 2 and dms < DRAG_BUDGET_MS, "%s: a probe dragged over %d pins: worst frame %.2f ms (under %.0f ms)" % [t, steps, dms, DRAG_BUDGET_MS])
+	print("    [%s] probe dragged over %d pins (threads): worst frame %.2f ms of main-thread wire work, %d blocking waits" % [t, steps, dms, wb.rope_blocking_waits])
+	ok(steps >= 2 and dms < DRAG_BUDGET_MS, "%s: a probe dragged over %d pins: worst main-thread frame %.2f ms (under %.0f ms)" % [t, steps, dms, DRAG_BUDGET_MS])
+	ok(wb.rope_blocking_waits == 0, "%s: the main thread waited for a rope thread %d times (none)" % [t, wb.rope_blocking_waits])
+	# the drag's batches finish on their own; the audits that follow solve in the frame again
+	var tw := Time.get_ticks_msec()
+	while wb.ropes_busy() > 0 and float(Time.get_ticks_msec() - tw) < REST_SECONDS * 1000.0: await process_frame
+	wb.rope_sync = true
+
+## The frame path never waits for the rope threads: the only calls that wait for a group task are in _rope_collect (after asking whether it is
+## complete) and _rope_finish, and _rope_finish is called by the teardown and the test hook only (this reads the source).
+func no_wait_on_the_frame_path() -> void:
+	var src := FileAccess.get_file_as_string("res://look2/workbench.gd")
+	var cur := ""
+	var waiters := {}; var finishers := {}
+	for ln in src.split("\n"):
+		if ln.begins_with("func "): cur = ln.substr(5).split("(")[0]
+		var code := ln.split("##")[0]
+		if code.find("wait_for_group_task_completion") >= 0: waiters[cur] = true
+		if code.find("_rope_finish()") >= 0 and not ln.begins_with("func "): finishers[cur] = true
+	var w := waiters.keys(); w.sort()
+	var fn := finishers.keys(); fn.sort()
+	ok(w == ["_rope_collect", "_rope_finish"], "wait_for_group_task_completion is called in %s only (_rope_collect after is_group_task_completed, and _rope_finish)" % str(w))
+	ok(fn == ["_exit_tree", "rope_reset_all"], "_rope_finish (the one blocking call) is made by %s only, none of them on the frame path" % str(fn))
 
 func _shape(l: PackedVector3Array, kinks := true) -> String:
 	var sm := _samples(l)
@@ -327,6 +375,8 @@ func _samples(l: PackedVector3Array) -> Array:
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
 	wb = Workbench.new(); root.add_child(wb)
+	no_wait_on_the_frame_path()
+	wb.rope_sync = true   # the audits solve the ropes on the main thread, in the frame, so a run gives the same lines every time (budget() runs the threads)
 	await _frames(20)
 	wb.start_job("1-1"); await _frames(5)   # starts the campaign (a new game), so the unlocks below are kept
 	var jobs: Array = Workbench.BENCH_JOBS
