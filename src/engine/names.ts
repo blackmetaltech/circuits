@@ -70,3 +70,11 @@ export function nameVars(board: Pick<Board, 'parts'>, vars: Record<string, strin
   const name = partName(board, uid);
   return { ...vars, part: name, Part: cap(name) };
 }
+
+/** A spec's probe expression as the player reads it ("the LED red", never `i(@led-red-5mm#1)`). A connector probe `v(out)` reads "the OUT point". */
+export function plainProbe(probe: string): string {
+  const tok = /@([a-z0-9-]+)#\d+/i.exec(probe);
+  if (tok) { const d = findPart(tok[1]!); if (d) { if (d.kind === 'LED') return say('name.led'); const nm = t(d.nameKey); return `the ${/^[A-Za-z]*\d/.test(nm) ? nm : nm.toLowerCase()}`; } }
+  const conn = /^\s*v\(\s*([a-z0-9_]+)\s*\)\s*$/i.exec(probe);
+  return conn ? `the ${conn[1]!.toUpperCase()} point` : 'the part it measures';
+}

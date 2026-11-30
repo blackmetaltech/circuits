@@ -11,7 +11,7 @@ import type { Pad } from '../sim/board/types';
 import { pinPads } from '../sim/board/footprints';
 import { checkRatings, ratingProbes } from '../sim/ratings';
 import { explainFailure, si, sig, type DebCtx, type ExplainContext, type LedLoop, type OaChannel } from '../sim/explain';
-import { nameVars, partNames } from './names';
+import { nameVars, partNames, plainProbe } from './names';
 import { elementPowers, thermalState } from '../sim/thermal';
 import { SCOPE_SCREEN_POINTS } from '../sim/live';
 import { makeProbe } from '../sim/mna/tran';
@@ -249,7 +249,10 @@ function thanksText(def: LevelDef, measured: Record<string, number> | undefined)
   if (!th || v === undefined) return '';
   return say(Math.abs(v - th.target) <= th.within * th.target ? th.exactKey : th.nearKey, { v: String(sig(v, 4)) });
 }
-export const explainedText = (f: { key: string; vars: Record<string, string | number> }, tk: TicketState | null, def: LevelDef | undefined, prior = 0): string => text(explainFailure(f, explainCtx(tk, def, prior)));
+/** Failure vars the player can read: a probe expression becomes a part name (audit A2: `i(@led-red-5mm#1)` was on screen). */
+const readable = (f: { key: string; vars: Record<string, string | number> }): { key: string; vars: Record<string, string | number> } =>
+  f.key === 'bench.part.missing' && typeof f.vars.probe === 'string' ? { key: f.key, vars: { ...f.vars, probe: plainProbe(f.vars.probe) } } : f;
+export const explainedText = (f: { key: string; vars: Record<string, string | number> }, tk: TicketState | null, def: LevelDef | undefined, prior = 0): string => text(explainFailure(readable(f), explainCtx(tk, def, prior)));
 
 /** Current into the part at each node (sum over its elements), from the saved solution. */
 function partPinCurrents(sol: Solution, uid: string): Record<number, number> {
@@ -482,7 +485,7 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       const raw = { key: f.kind, vars: f.vars }, up = explainFailure(raw, explainCtx(ctxTk?.tk ?? null, ctxTk?.def, s.progress.failureLog.filter((x) => x.ticket === f.ticket && x.id < f.id).length));
       return { id: f.id, ticket: f.ticket, tick: f.tick, key: up.key, vars: up.vars, text: text(up) };
     },
-    failureLog: (s) => s.progress.failureLog.map((f) => { const o = defOf(s); return { id: f.id, ticket: f.ticket, tick: f.tick, kind: f.kind, text: say(f.kind, o && o.tk.id === f.ticket ? nameVars(o.tk.board, f.vars) : f.vars) }; }),
+    failureLog: (s) => s.progress.failureLog.map((f) => { const o = defOf(s); return { id: f.id, ticket: f.ticket, tick: f.tick, kind: f.kind, text: say(f.kind, readable({ key: f.kind, vars: o && o.tk.id === f.ticket ? nameVars(o.tk.board, f.vars) : f.vars }).vars) }; }),
     /** The catalogue as the tray shows it: bin parts (default while a ticket is open) or all, with allowed values, variants and prices. */
     parts: (s, binOnly?: unknown) => {
       const o = defOf(s), only = binOnly === undefined ? !!o : binOnly === true, pack = REGIONS.get(s.region);

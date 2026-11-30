@@ -71,6 +71,9 @@ describe('ticket 0-0: open, build, bench, stars', () => {
     const e = fresh(); ok(e, 'runBench'); const b = e.q('benchResult') as any;
     expect(b.pass).toBe(false); expect(b.failures.map((f: any) => f.key)).toContain('bench.part.missing');
     expect(b.failures[0].text).toMatch(/not on the board yet/);
+    // audit A2: the player never reads a probe expression or a spec id
+    for (const f of b.failures) expect(f.text, f.text).not.toMatch(/@[a-z0-9-]+#\d|\w\(@|"led"/);
+    expect(b.failures[0].text).toMatch(/LED/);
   });
   it('editing the board clears the stale bench verdict (a pass belongs to the board that passed)', () => {
     const e = fresh(); for (const a of refActions(LEVEL_DEFS[0]!)) ok(e, a.name, ...(a.args ?? []));
