@@ -75,6 +75,7 @@ var total := 0.0
 var arc := false             ## a short lead (a probe's ground lead, 20 to 40 mm) is the router's one circular arc, kept as it is: a rope this short only zigzags
 var arc_job := false         ## the arc is made again (an end moved)
 var gi := -1
+var pub_pol := false         ## the last published line was the polished one
 var pubs := 0                ## how often the main thread published this rope
 var ver := 0                 ## counts the changes of what a batch reads (the ends, the guide's window); a batch that took an older one is dropped
 var in_ver := 0

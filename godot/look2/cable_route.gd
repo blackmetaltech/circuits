@@ -208,9 +208,9 @@ static func short_lead(a: Vector3, b: Vector3, body: Vector3, grid: Dictionary, 
 	for sl in cands_of(grid, b, pad0): if inside(sl, b, pad0): own.append([sl, 1])
 	var near := cands(grid, AABB(a, Vector3.ZERO).expand(b).grow(L * 0.75 + 0.01))   # every candidate arc lies in here
 	var best := PackedVector3Array(); var best_hits := 1 << 30
-	for k in 10:
-		var sag: float = L * [0.22, 0.32, 0.14, 0.42, 0.08][k % 5]
-		var pad := r + (SHORT_CLEAR if k < 5 else SHORT_CLEAR_MIN)   # the wide margin first, then the narrowest the flow's 1 mm rule allows
+	for k in 14:
+		var sag: float = L * [0.22, 0.32, 0.14, 0.42, 0.08, 0.55, 0.7][k % 7]   # the last two lift the lead over what lies under it
+		var pad := r + (SHORT_CLEAR if k < 7 else SHORT_CLEAR_MIN)   # the wide margin first, then the narrowest the flow's 1 mm rule allows
 		var R: float = (L * L * 0.25 + sag * sag) / (2.0 * sag)
 		if R < 0.009 and L >= 0.018: continue
 		for d in dirs:
