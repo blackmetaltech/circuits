@@ -140,7 +140,7 @@ function describeEdit(tk: TicketState, e: BoardSnapshot): string {
  * power-on, and the player was billed US$1.53 for a part they never placed (Noor, 0.5). */
 function freshenAfterBurn(tk: TicketState, def: LevelDef): boolean {
   const onBoard = new Set(tk.board.parts.map((p) => p.uid));
-  const arrived = faultSmoked(def).filter((u) => onBoard.has(u));
+  const arrived = faultSmoked(def).filter((u) => onBoard.has(u) && !(tk.freshened ?? []).includes(u));   // a part the player swapped fresh is no longer the customer's burnt one
   const healed = tk.live.smoked.filter((u) => !arrived.includes(u));
   tk.live.smoked = tk.live.smoked.filter((u) => arrived.includes(u));
   for (const u of arrived) if (!tk.live.smoked.includes(u)) tk.live.smoked.push(u);
@@ -747,6 +747,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const { tk, def } = open(s, defs); handsOn(tk, def); const id = str(uid, 'uid');
       if (!tk.board.parts.some((p) => p.uid === id)) refuseKey('err.part.none', { uid: id, have: tk.board.parts.map((x) => x.uid).join(', ') || '-' });
       if (!tk.live.smoked.includes(id)) refuseKey('err.smoked.none', nm(tk, id));
+      if (faultSmoked(def).includes(id) && !(tk.freshened ?? []).includes(id)) tk.freshened = [...(tk.freshened ?? []), id];
       tk.live.smoked = tk.live.smoked.filter((u) => u !== id); delete tk.live.temps[id]; if (tk.live.notes) delete tk.live.notes[id]; resetLive(tk.live); tk.lastBench = null;
       // the fresh part starts cold and the power goes OFF: it must not burn again until the player switches the power on
       tk.live.powered = false; tk.instruments.supply.on = false; tk.instruments.gen.on = false; delete tk.live.paused;

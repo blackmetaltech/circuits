@@ -52,6 +52,17 @@ describe('repair tickets arrive faulty', () => {
     ok(e, 'power', false); ok(e, 'addWire', [[12, 10], [14, 10]]); ok(e, 'undo');
     expect(tk(e).live.smoked).toEqual(['x1']);
   });
+  it('1-1 (QA 11-30): a LED the player replaced stays fresh through later undo and redo of other edits (it went back to burnt on any undo)', () => {
+    const e = open('1-1');
+    expect(tk(e).live.smoked).toEqual(['x1']);
+    ok(e, 'replaceSmoked', 'x1');
+    expect(tk(e).live.smoked).toEqual([]);
+    ok(e, 'addWire', [[12, 10], [14, 10]]);
+    ok(e, 'undo');
+    expect(tk(e).live.smoked).toEqual([]);                                  // the wire went; the fresh LED stays fresh
+    ok(e, 'redo');
+    expect(tk(e).live.smoked).toEqual([]);
+  });
   it('3-1: the flash timer arrives with a 22 uF timing capacitor: the ready-light comes on after about 0.22 s, not 1 s, and the bench says so', () => {
     const e = open('3-1'); ok(e, 'power', true); ok(e, 'advance', 4);
     const r = ok(e, 'runBench'); expect(r.pass).toBe(false);

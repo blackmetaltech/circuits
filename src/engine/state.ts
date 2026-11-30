@@ -175,6 +175,8 @@ export interface TicketState {
   probed?: boolean;
   /** A part has smoked at least once on this ticket (live or bench): the coach keeps pointing at what limits the current after an undo, instead of back at the power switch. */
   burned?: boolean;
+  /** Arrived-burnt parts the player has swapped for a fresh one (replaceSmoked): an undo or redo of any other edit must not burn them again. */
+  freshened?: PartUid[];
   /** Minor units: replacement price of every part the player burned on this ticket (a repair's arrived-burnt parts are free), and how much of it has come out of the pay so far. */
   burnCost?: number;
   /** The player's own bench tests (the TEST key) that failed on this ticket: each takes a share of the waiting customer's tip (0.5; 0.6: money.ts). */
