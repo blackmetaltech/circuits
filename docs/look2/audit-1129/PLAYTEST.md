@@ -78,3 +78,67 @@ the size sweep and the gate in this pass. No script errors in the log.
 **Not hand-played this pass:** 2-3, 3-2, 4-1, 5-3 and 6-2 to a pass, 1-1 to its pass, R-2 and R-3. The flows reach a pass on all
 33 jobs and check each result against the engine (look2_ch*_flow, look2_repairs_flow, tests/result_check.gd), but that is not
 hand play. The playtester's attempt on the Xvfb desk (section above) passed none: about a minute per desk command.
+
+## Hand play 11-30 night, pass 2 (playtester): 1-1, R-1 and 3-2 each to a pass, by input events on desk slot f
+
+Setup: `core/qa/desk.sh f` on Xvfb :266 at 1920x1080 (Compatibility renderer on llvmpipe, so not the Forward+ look), throwaway data
+folder under the QA runtime dir, no save of the owner touched. Every part was taken from the bin, placed, wired, powered and tested
+by mouse and key events. Shift+wheel was sent with raw `xdotool keydown shift` + wheel click, because `desk.sh wheel` holds no Shift.
+I read the level files (`1-1.ts`, `3-2.ts`) to plan the input list; no hook placed anything. R-1 and 3-2 were opened with the LEVEL
+hook (`CB_L2=job CB_L2_TICKET=...`), so those two did not come through the campaign. Stills: `docs/look2/audit-1129/handplay2/`.
+No SCRIPT ERROR in the game log of any run. Each desk command itself took well under a second; the cost was the tool round trip.
+
+| Job | Result | Inputs | Wall time | Final reading |
+|---|---|---|---|---|
+| 1-1 Torch (fresh save, title, Jobs, 3 idea cards) | PASSED, paid $6.25, "Collected by Lio" | about 35 (7 of them my own camera/view exploration) | about 4.5 min | LED 15.0 mA (band 10-20) |
+| R-1 Cassette Player (LEVEL=R-1) | PASSED, paid $22.75 | 11 | about 2.5 min | motor 2433 rpm, MOT 3.03 V |
+| 3-2 Debounce (LEVEL=3-2) | PASSED, paid $15.25 (2 stars, $3.25 tip) | about 32 | about 4 min | all four specs ticked |
+
+**1-1 as played.** Title: Jobs (1 click). Idea cards: 8 Next clicks across 3 cards and 9 steps; I also clicked the 750 ohm demo button
+(card 2 showed 6.4 mA, matching the text). "Start the job", then "Open the case" on the ticket. The burnt LED sat on the board with a
+wire to the battery plus. Right-click on it: "Fresh part in the same holes, wires kept. The power is off." (14). Right-click on the wire
+from the hole to the LED A leg: removed (hover tip named it exactly). Bin: click "220 ohm", the wheel zoomed while it was in hand,
+click on the hole by the VP pad placed it. Shift+wheel on the placed part: 220 -> 470 -> 1 k -> (clamped); one Shift+wheel down gave
+"Value of the 470 ohm 1/4 W resistor set." Wire tool (W): click the resistor's right leg, click the LED's A leg: "Wire added." Esc, Space:
+the LED glowed, ticket "15.0 mA". Enter: PASSED, "Close up and hand back" led to "Collected by Lio. Paid $6.25" and a Next job button.
+
+**R-1 as played.** Three Next clicks, "Start the repair", Space: "Plays slow: 80.1 % ... Motor 1922 rpm", "Open the case": door up, board on
+the service tray. Wheel zoomed to the board; M, click the motor-side ring, click the GND ring: "Meter 2.6 V". Shift+wheel up on the
+lower resistor (the tip said 1.3 kohm; 1.5 kohm gave 2152 rpm, 90 %); two more notches, 1.8 kohm: the bench passed by itself with no
+Test press, card "Plays at speed: 2433 rpm (101 %)", PASSED $22.75 with the $4.75 tip.
+
+**3-2 as played.** Two idea cards (4 steps), "Start the job", "Open the case". Plan from the ref: R from SW to OUT, C from OUT to GND.
+Bin 220 k, placed, then Shift+wheel down 6 times to 68 k; bin 220 nF placed beside the OUT pad. Wire tool for the rest. Schematic
+(Tab) showed SW - 68 k - OUT and 220 nF from OUT to GND before I tested. Enter: PASSED, "OUT falls through 2.5 V exactly once... 1.0 V,
+bounce pattern 1 test", all four ticks, $15.25.
+
+### Where I was confused or the game did not do what a player expects
+1. **3-2, idea card 2 of 2 is drawn far too tall** (blank area under the text, runs below the screen edge over the toolbar). The Start
+   button is reachable at y 720 but the card looks broken. `3-2-32-card2-tall.jpg`. New, medium (layout).
+2. **3-2, the first resistor is hidden behind the arcade button** in the default work view; I could not see the leg to wire. I had to
+   rotate (right-drag), pan (middle-drag) and zoom (wheel) before I could click the pin rings (the first right-drag went the wrong way
+   and lowered the camera to the case rim: `3-2-34-resistor-behind-button.jpg`, `3-2-35-topdown.jpg`). Nothing on the ticket says
+   how to see the board from above. Medium.
+3. **Wires are barely visible from above** at that zoom; I only trusted them after the Tab schematic (`3-2-36-schematic.jpg`), which is
+   the best thing in the game for this. A player would press it; it is easy to miss that it is there.
+4. **Zooming to the board pushes the bin out of the screen** (1-1 and 3-2: the bin is cut off at the left or bottom). I had to take the
+   part first (key 2 for the work view), then zoom with it in hand, or click the sliver of bin at the screen edge (worked, by luck).
+5. **1-1: the LED A leg is under the LED dome.** I clicked a spot beside the dome that the pin ring showed; it worked, but the ring is
+   what made it possible, not the picture. Also the wire to remove runs under the resistor's target holes: I had to know to remove it
+   (nothing on the ticket says so; the hover tip "Wire from a hole to Red LED 5 mm, A + leg: right-click removes it" is what told me).
+6. **1-1: the only resistors are 100/220/470/1k and I took 220 first**; the in-hand tip says "wheel changes the value" but the wheel
+   zooms in hand (Shift+wheel on the placed part is the real way). The 4th notch past 1 k did nothing. I only knew Shift+wheel from
+   PLAY-THIS.md. Medium for a first-time player.
+7. **R-1: no tip on meter pins**, so I picked the motor-side ring by guess (it gave 2.6 V, as in earlier notes). The first value tip read
+   1.3 kohm where Bao's log says 1.2; I cannot tell which is right from the picture, the engine's own notes were not checked.
+8. **R-1 passes the moment the value is right, with no Test press** (the bench runs by itself while powered). Good, but a player who
+   waits to press Test is told nothing first; the card turns green and PASSED appears. Fine, not a defect.
+9. **3-2 idea card demo uses other numbers than the job**: card says rail 4.2 V, half the rail 2.1 V, pull-up 16 kohm; the ticket has 5 V,
+   2.5 V and 10 kohm. A player copying the card's number gets confused. Low.
+10. **1-1: the bench supply on the right still reads 12.00 V and 0.015 A** while the ticket says the torch has a 9 V battery. The current
+    on the supply display is the LED current. I did not find out whether the supply is feeding the circuit or only mirroring it. Low.
+11. Desk stills are Compatibility/llvmpipe (log has "VK_KHR_surface not found" at start, then a GL fallback); the GPU look was not seen here.
+
+### Not done
+Pad and touch; other window sizes; the Test key on R-1 (passed without it); the fail paths in this pass (burn, too-small resistor, wrong
+value); resume mid-job; 1-1 and 3-2 only reached by the title/LEVEL as described, 3-2 and R-1 not through the campaign order.
