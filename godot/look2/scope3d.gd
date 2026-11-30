@@ -11,6 +11,12 @@ const CY := FOOT + H * 0.5   ## body centre height
 const Z0 := D * 0.5 + 0.002  ## front panel face
 const SCREEN_C := Vector3(-0.062, CY + 0.008, Z0 + 0.0036)
 
+## World corners of the cabinet (frame checks: where its top edge lands on screen; the probe lead is not part of it).
+func body_corners() -> Array:
+	var out: Array = []
+	for i in 8: out.append(to_global(Vector3(W * 0.5 * (1 if i & 1 else -1), (FOOT + H) * (1 if i & 2 else 0), D * 0.5 * (1 if i & 4 else -1))))
+	return out
+
 var _screen: Screen
 var _screen_quad: MeshInstance3D
 var _probe: Node3D

@@ -483,10 +483,27 @@ func set_view(v: int, snap := false) -> void:
 
 ## View 2's camera goal for a window aspect: [target, yaw, pitch, distance] (look2_frame_flow measures the case with it).
 func work_pose(aspect: float) -> Array:
-	# Sigrid's re-score: the case in the lower half and the scope and supply screens in the top third (the 3-1 curve is the proof)
-	var d := 0.43 * (1.6 / clampf(aspect, 1.25, 2.4))
-	# 0.7 (Sigrid): the scope's top line (time/div, volts/div) sat half above the frame on every chapter 6 job: aimed 1.4 cm higher, 6 % further back (the frame flow holds the case above the rail)
-	return [board_centre() + Vector3(-0.115 * d, 0.024, -0.04), deg_to_rad(8.0), deg_to_rad(-29.0), d * 1.10]
+	# 0.7 (audit A5, Sigrid): one framing per job. The distance is the one at which the scope's top edge is on screen (y >= 40 at 1080p),
+	# the meter's display sits on the mat at x 1400-1860 and every bin tag is inside the frame (look2_bench_frame_flow holds all
+	# three, with the numbers). The aim leans toward the job's working area: the pads its ticket wires and the parts on them.
+	var d := 0.65 * sqrt(1.78 / clampf(aspect, 1.3, 2.4))
+	var lean := 0.0
+	if board != null:
+		var wa := _work_centre()
+		lean = clampf((wa.x - board_centre().x) * 0.4, -0.012, 0.012)
+	return [board_centre() + Vector3(0.02 + lean, 0.02, -0.14), deg_to_rad(8.0), deg_to_rad(-27.0), d]
+
+## World centre of what the job is about on the board: its connectors and the parts placed on them (pads, on the board's plane).
+func _work_centre() -> Vector3:
+	if board == null: return Vector3.ZERO
+	var lo := Vector2(INF, INF); var hi := Vector2(-INF, -INF)
+	var pts: Array = []
+	for c in board.connectors: pts.append(c.pad)
+	for p in backend.parts: for q in p.pins: pts.append(q)
+	for q in pts:
+		var w := board.pad_world(int(q[0]), int(q[1])); lo = lo.min(Vector2(w.x, w.z)); hi = hi.max(Vector2(w.x, w.z))
+	if pts.is_empty(): return board_centre()
+	return Vector3((lo.x + hi.x) * 0.5, board_centre().y, (lo.y + hi.y) * 0.5)
 
 func _update_camera(dt: float) -> void:
 	var k := 1.0 - exp(-dt * 6.0)
@@ -2285,7 +2302,7 @@ func _end_name(pad: Vector2i) -> String:
 
 ## ------------------------------------------------------------------------------------------------ the sorting box (the parts tray)
 
-const SORT_BOX_AT := Vector3(-0.205, 0.0, 0.125)   ## front left of the case, below the ticket at 1280x800
+const SORT_BOX_AT := Vector3(-0.17, 0.0, 0.127)   ## front left of the case, below the ticket at 1280x800
 var sort_box: SortBox
 var tray_idx := {}          ## family key -> value index shown in its compartment
 var _tray_sig := ""
@@ -2618,6 +2635,16 @@ func set_condition(id: String) -> void:
 	changed.emit()
 
 ## The meter's own LCD text, or what to do to get one.
+## Is the meter's glass inside the window and turned toward the camera (so its reading can be read on the meter)?
+func meter_display_in_view() -> bool:
+	if cam == null or dmm == null or not dmm.is_visible_in_tree() or not dmm.has_method("lcd_corners"): return false
+	var vr := get_viewport().get_visible_rect().size
+	for q: Vector3 in dmm.lcd_corners():
+		if cam.is_position_behind(q): return false
+		var p := cam.unproject_position(q)
+		if p.x < 0.0 or p.y < 0.0 or p.x > vr.x or p.y > vr.y - 80.0: return false
+	return dmm.jack_dir().dot((cam.global_position - dmm.lcd_centre()).normalized()) > 0.3
+
 func meter_text() -> String:
 	var d: Dictionary = backend.dmm()
 	if str(d.get("mode", "OFF")) == "OFF": return "off  (M for leads)"

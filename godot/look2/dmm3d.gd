@@ -14,6 +14,11 @@ var _mode := "OFF"
 var _jack_z := 0.028
 ## 0.7: jack k (0 V Ω mA, 1 COM) where a lead plugs in (world), and the face's outward direction.
 func jack_world(k: int) -> Vector3: return _tilt.to_global(Vector3(-0.02 if k == 0 else 0.02, -0.076, _jack_z))
+## World corners of the LCD's glass (frame checks: is the reading on screen, facing the camera).
+func lcd_corners() -> Array:
+	var z := 0.0217
+	return [_tilt.to_global(Vector3(-0.031, 0.0642, z)), _tilt.to_global(Vector3(0.031, 0.0642, z)), _tilt.to_global(Vector3(0.031, 0.0358, z)), _tilt.to_global(Vector3(-0.031, 0.0358, z))]
+func lcd_centre() -> Vector3: return _tilt.to_global(Vector3(0, 0.05, 0.0217))
 func jack_dir() -> Vector3: return _tilt.global_transform.basis.z.normalized()
 
 func _init() -> void:

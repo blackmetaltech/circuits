@@ -8,17 +8,21 @@ extends Node3D
 
 const COLS := 2            ## across (x): the box stands beside the case, long side front to back
 const ROWS := 4            ## front to back (z)
-const CW := 0.046          ## compartment width (m)
-const CD := 0.048          ## compartment depth
+const CW := 0.040          ## compartment width (m)
+const CD := 0.044          ## compartment depth
 const WALL := 0.002
 const H := 0.022
-const SAMPLE_SCALE := 1.7  ## a sample is drawn a little larger than life so a 6 mm resistor reads at the bench distance
+const FRONT_Z := 0.135    ## world z of the box's front edge (the parent is the bench origin)
+const TAG_H := 0.0125     ## the paper tag's height: a small tag, 18 to 20 px type at the work view (audit A5)
+const TAG_PX := 0.000100  ## metres per font pixel of the tag's text
+const SAMPLE_SCALE := 1.0  ## 0.7 (audit A5): a sample is the same size as the part on the board (it was 1.7x: the LED read twice its board size)
 
 var slots: Array = []      ## [{fam, item, cell: Node3D}] for the visible page
 var page := 0
 var pages := 1
 var _content: Node3D
 var _labels: Array = []
+var _tabs: Array = []      ## the paper tags (Node3D), for the frame checks
 var _rims: Array = []
 
 var _shell_root: Node3D
@@ -42,7 +46,7 @@ func _shell(n_rows: int) -> void:
 ## Lay the families out: `fams` from Workbench.tray_families(), `idx_of(fam) -> int` the value shown for each, `held` the item in hand.
 func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 	for c in _content.get_children(): c.queue_free()
-	_labels.clear(); _rims.clear(); slots.clear()
+	_labels.clear(); _rims.clear(); slots.clear(); _tabs.clear()
 	# 0.7 (Mina, 1-3): three boxes all read "47 Ω" while they held 1/4, 1/2 and 1 W parts. When the drawer holds a value in more
 	# than one rating, each resistor tab names its rating too.
 	var rated := {}
@@ -63,6 +67,7 @@ func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 	var shown := mini(per, fams.size() - page * per)
 	rows = clampi(int(ceil(float(shown) / float(COLS))), 1, ROWS)   # 0.4.1 (Sigrid): no empty bins; a two-part ticket gets one row
 	_shell(rows)
+	position.z = FRONT_Z - (rows * CD + WALL) * 0.5   # the front edge stays put; a tall box grows toward the back, off the camera's lower edge
 	var w := COLS * CW + WALL; var d := rows * CD + WALL
 	for s in per:
 		var fi := page * per + s
@@ -85,15 +90,15 @@ func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 		# 0.4.1 (Sigrid): a printed paper tab on the compartment's front wall, tilted up to the bench camera, instead of a label floating
 		# beside the box. The value is large (7 mm: about 16 px cap at 1280x800 in view 1); the name and the price are on the hover tip
 		# (0.5: a price line small enough to fit the tab was 8 px on screen, under the 16 px floor).
-		var tab := Node3D.new(); tab.position = Vector3(0, H + 0.001, CD * 0.5 - WALL * 0.2); tab.rotation_degrees.x = -45.0; cell.add_child(tab)
-		MeshKit.add(tab, MeshKit.rounded_box(Vector3(CW - WALL * 1.6, 0.0135, 0.0006), 0.0008, 1), MeshKit.mat(Color(0.93, 0.90, 0.80), 0.85, 0.0, {"normal": 0.0}), Vector3(0, 0.0, 0))
+		var tab := Node3D.new(); tab.position = Vector3(0, H + 0.001, CD * 0.5 - WALL * 0.2); tab.rotation_degrees.x = -45.0; cell.add_child(tab); _tabs.append(tab)
+		MeshKit.add(tab, MeshKit.rounded_box(Vector3(CW - WALL * 1.6, TAG_H, 0.0006), 0.0008, 1), MeshKit.mat(Color(0.93, 0.90, 0.80), 0.85, 0.0, {"normal": 0.0}), Vector3(0, 0.0, 0))
 		var big := Label3D.new(); big.text = _tab_value(fam, it); big.font = load(Instruments3D.FONT_UI)
-		big.font_size = 64; big.pixel_size = 0.00011; big.modulate = Color(0.08, 0.08, 0.09); big.outline_size = 0
+		big.font_size = 64; big.pixel_size = TAG_PX; big.modulate = Color(0.08, 0.08, 0.09); big.outline_size = 0
 		big.position = Vector3(0, 0.0022, 0.0005); big.double_sided = false; tab.add_child(big); _labels.append(big)
 		var longest := 0
 		for ln in big.text.split("\n"): longest = maxi(longest, ln.length())
-		if big.text.contains("\n"): big.pixel_size = 0.000075; big.line_spacing = -8.0   # value and rating on two lines
-		if longest > 7: big.pixel_size = big.pixel_size * 7.0 / float(longest)   # a rating on the tab: shrink to fit its width
+		if longest > 8: big.pixel_size = TAG_PX * maxf(0.92, 8.0 / float(longest))   # long text shrinks a little, never under 92 % (about 16 px)   # a rating on the tab: shrink to fit its width
+		big.pixel_size *= 1.0 + 0.06 * float(s / COLS)   # a row further back is a little further from the camera: same size on screen
 		Instruments3D.hit(cell, "tray:%d" % s, Vector3(CW - WALL, H, CD - WALL), Vector3(0, H * 0.5, 0))
 	if pages > 1:
 		var tab := Node3D.new(); tab.position = Vector3(0, 0, d * 0.5 + 0.016); _content.add_child(tab)
@@ -121,12 +126,12 @@ var _show_watts := false
 var _show_volts := false
 func _tab_value(fam: Dictionary, it: Dictionary) -> String:
 	if it.get("value", null) != null:
-		var v := str(it.label).get_slice("  ", 0)
+		var v := str(it.label).get_slice("  ", 0).replace("Textbook ", "").replace("Ideal ", "")
 		var vr := str(it.get("variant", ""))
 		if _show_watts and str(it.partId).begins_with("res") and vr.ends_with("W"):
 			v += "  " + str({"0.25W": "¼ W", "0.5W": "½ W", "0.167W": "⅙ W"}.get(vr, vr.trim_suffix("W") + " W"))
 		if _show_volts and str(it.partId).begins_with("cap") and vr.ends_with("V"):
-			v += "\n" + vr.trim_suffix("V") + " V"
+			v += "  " + vr.trim_suffix("V") + " V"   # one line: a two-line tag shrank the type below 14 px
 		return v
 	return _short_name(fam, it)
 
@@ -139,3 +144,12 @@ func _value_line(it: Dictionary, n: int) -> String:
 ## The slot under a hit id "tray:<n>", or -1.
 static func slot_of(hit_id: String) -> int:
 	return int(hit_id.get_slice(":", 1)) if hit_id.begins_with("tray:") else -1
+
+## World corners of each paper tag (4 points per tag): where it lands on screen.
+func tag_corners() -> Array:
+	var out: Array = []
+	for t: Node3D in _tabs:
+		if not is_instance_valid(t) or not t.is_inside_tree(): continue
+		var hw := (CW - WALL * 1.6) * 0.5; var hh := TAG_H * 0.5
+		out.append([t.to_global(Vector3(-hw, -hh, 0)), t.to_global(Vector3(hw, -hh, 0)), t.to_global(Vector3(hw, hh, 0)), t.to_global(Vector3(-hw, hh, 0))])
+	return out

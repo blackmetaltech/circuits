@@ -762,10 +762,9 @@ func _tools_row() -> void:
 	_place_tip()
 
 ## The meter's reading as a small line above the rail, only while it has one (audit 11-30: "METER V LEADS NOT PLACED" said nothing).
-## Hook for the 3D pass: set METER_CHIP false once the meter's own LCD is in frame at every job.
-const METER_CHIP := true
+## 0.7 (audit A5): the meter's own display carries the reading while it is on screen; the chip is for the views where it is not.
 func _meter_tip() -> String:
-	if not METER_CHIP: return ""
+	if bench.meter_display_in_view(): return ""
 	var t: String = bench.meter_text()
 	if t.contains("leads not placed") or t.begins_with("off"): return ""
 	return "Meter  " + t
@@ -792,6 +791,8 @@ func _refresh_live() -> void:
 		_tip_label.text = _meter_tip(); _tip_plate.visible = true; _place_tip()
 	elif _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and bench.thermal:
 		_tip_label.text = bench.thermal_text(); _tip_plate.visible = true; _place_tip()
+	elif _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and _tip_label.text.begins_with("Meter  ") and _tip_plate.visible:
+		_tip_label.text = ""; _tip_plate.visible = false   # the meter's own display is on screen now: the chip goes
 	if _status and is_instance_valid(_status): _status.text = "Power %s" % ("on" if b.powered else "off")
 	if _readout and is_instance_valid(_readout): _readout.text = bench.readout_text()
 	if _meter and is_instance_valid(_meter): _meter.text = "Meter  " + bench.meter_text()
