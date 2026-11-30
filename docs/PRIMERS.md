@@ -211,7 +211,7 @@ Step 1, pic `series`: "In a row, one current"
 - Text: "Parts in a row, one after another, are in series. There is only one path, so the same current flows through every part: clip the meter
   anywhere in the row and it reads {i} mA. The push is shared out along the row: each LED takes its {vled} V or so and the resistor takes what is
   left."
-- Engine: `solveOp`, 4.8 V, `res-cf` 91 Ω, two `led-red-5mm` in series. Expect i 11.2, vled 1.89.
+- Engine: `solveOp`, 4.8 V, `res-cf` 91 Ω, two `led-red-5mm` in series. Built: i 11.1 mA (hand value 11.2: the engine wins), vled 1.89.
 
 Step 2, pic `parallel`: "Side by side, the currents add"
 - Picture: the pack; two branches side by side, each a 360 Ω resistor and an LED; both branch tops on one amber wire, both bottoms on the slate GND
@@ -244,7 +244,7 @@ Step 2, pic `margin`: "A big share for the resistor keeps the current steady"
 - Text: "The LEDs keep their voltage when the battery sags, so the whole loss lands on the resistor. One LED with {r1} Ω: the current goes from
   {a1} to {b1} mA, {p1} % less. Two LEDs in a row with {r2} Ω, which leaves the resistor only a little of the push: from {a2} to {b2} mA, {p2} %
   less. The smaller the resistor's share, the more a tired battery moves the current."
-- Expect: one LED 4.04 to 3.51 mA (13 %); two LEDs 11.2 to 7.9 mA (30 %).
+- Built: one LED 4.04 to 3.52 mA (12.8 %); two LEDs 11.1 to 7.86 mA (29.5 %) (hand values 13 % and 30 %: the engine wins).
 
 Terms introduced: series, in a row, parallel, side by side, branch, fresh, tired, share of the push.
 
@@ -324,11 +324,11 @@ Step 2, pic `sag`: "Draw current and the voltage sags"
 - Picture: the same pack with a load resistor across the terminals; cyan dots; the amber bracket at the terminals shorter than the EMF bar, the
   missing piece drawn across the inside resistor. Plot: terminal voltage (V, amber) against current (A, cyan x axis), a falling straight line that
   starts at the EMF.
-- Demo: the player picks the load: 9.1, 3.6, 2.4, 1.6 or 1.1 Ω. Readouts: current, terminal voltage, volts lost inside. Engine: `solveOp`.
+- Demo: the player picks the load: 9.1, 3.9, 2.4, 1.6 or 1.2 Ω (3.6 and 1.1 Ω equalled 6-5's 3.6 kΩ and 2-3's 1.1 kΩ in the clash test). Readouts: current, terminal voltage, volts lost inside. Engine: `solveOp`.
 - Text: "Connect a load, the part the battery is there to power, and current flows through the inside resistance too. That takes some of the push
   before it reaches the terminals, so the terminal voltage sags: {v1} V at {i1} A, {v2} V at {i2} A. The volts lost divided by the current is the
   inside resistance, here {r} Ω."
-- Expect: 9.1 Ω 4.08 V at 0.449 A; 1.1 Ω 1.96 V at 1.78 A; r 1.6.
+- Built: 9.1 Ω 4.08 V at 0.449 A; 1.2 Ω 2.06 V at 1.71 A; r 1.6.
 
 Step 3, pic `max_power`: "The most power"
 - Picture: plot of the power into the load (W, magenta) against load resistance (Ω, brass x axis), 0.5 to 10 Ω, a hump with its top marked
@@ -337,7 +337,7 @@ Step 3, pic `max_power`: "The most power"
   voltage times its current, is biggest in between: with this pack, {pmax} W when the load matches the {r} Ω inside, and less on either side. At
   that point the battery heats itself as much as it heats the load."
 - Formula: `r = (EMF − V) / I`
-- Engine: `solveOp` per load, loads 0.5, 0.75, 1.1, 1.6, 2.4, 3.6, 5.1, 7.5, 10 Ω for the plot only (not in the demo picker). Expect pmax 3.6 W.
+- Engine: `solveOp` per load, loads 0.5, 0.75, 1.2, 1.6, 2.4, 3.9, 5.1, 7.5, 10 Ω for the plot only (not in the demo picker). Expect pmax 3.6 W.
 
 Terms introduced: EMF, electromotive force, open-circuit voltage, inside (internal) resistance, terminal, terminal voltage, load, sag, most power.
 
@@ -1449,7 +1449,7 @@ Every demo value on these cards, for the clash test (`clash()` in `primer.test.t
 learner values, the exam answers, the spec limits.
 
 Voltages: 1.2, 2.4, 3.6, 4.8, 4.4, 9.6, 14.4, 18 (rms), 36 (rms and charged), 0.6, 1.8, 0.2 (logic low), 0.36 (sensor), 1.1, 1.60 to 2.20 (LED
-slider). Resistors: 1.1, 1.6, 2.4, 3.6, 9.1, 16, 62, 91, 130, 160, 320, 360, 620, 750, 910, 1500, 1600, 3600, 6200, 7500, 16k, 36k, 75k, 91k, 160k,
+slider). Resistors: 1.2, 1.6, 2.4, 3.9, 9.1, 16, 62, 91, 130, 160, 320, 360, 620, 750, 910, 1500, 1600, 3600, 6200, 7500, 16k, 36k, 75k, 91k, 160k,
 360k, 750k, 3.6M (ohms); 0.36 (inside), 0.9/1.8/3.6 (wire). Capacitors: 0.68, 3.3, 6.8, 33, 68, 330, 470, 2200 µF; 33 nF. Coil: 33 mH.
 Currents: 0.36 mA (source and resting), 1.6, 3.6 mA (resting), 9.1, 16, 60 mA (loads), 37.5, 75 mA. Frequencies: 400 Hz, 1.6, 16, 36 kHz. Gains: 100,
 200, 300 (the current gain spread is the transistor's datasheet range, the same as 5-4's conditions; it is a property of the part, not an answer).
@@ -1555,5 +1555,22 @@ Chapter 6
   ticket keeps a "concepts" button that reopens the job's cards.
 - Text keys: `primer.<card id>.title`, `primer.<pic>.title`, `primer.<pic>.text`, `primer.<pic>.formula`, plot axes `primer.axis.*`, marks
   `primer.mark.*`, in a new `src/locales/primers.en.ts` spread into `en.ts`.
+
+---
+
+## 10. As built (engine, 11-30): where the solver replaced the hand values
+
+Code and contract: `docs/API-PRIMERS.md`. 46 cards, 115 steps (some of the steps above were merged), 39 demos. The engine wins; the clash test (every demo value against every value of the same chapter's jobs and the
+answers of all jobs) moved many values. Where a value below differs from the text above, the value below is the built one.
+
+- Section 7 level text fixes: all done (1-1 brief and nudge, 3-1, 3-2, 4-1, 4-4 hints, 5-1 brief and formula hint, 6-1, 6-6), plus the player wiki's 1-1 line. Test: `src/engine/level-text-fixes.test.ts`.
+- Chapter 6 (game lead's decision: harder diagnoses): the last sentence of `c6.integrator` step 2 and the feedback demo and sentence of `c6.comparator` step 2 are dropped; the chatter demo varies the noise instead.
+- Test table (section 5): "junction" counts for `c4.regheat` only as "junction temperature / limit" or Tj (it is also a point of the 2-2 bridge); "chatter" is taught by `c3.logic` (3-2 uses it for a bouncing contact); job titles are names and are not scanned; variable names in `{braces}` are not words.
+- Chapter 1: series 11.1 mA (hand 11.2); tired 4.04 to 3.52 mA, 12.8 % and 11.1 to 7.86 mA, 29.5 %; sag loads 9.1, 3.9, 2.4, 1.6, 1.2 Ω.
+- Chapter 2: divider 9.1 k over 3.9 k (1.44 V, 0.369 mA) and ten times bigger 91 k / 39 k; small bottom resistor 3.9 k (parallel pair 3.52 k); demo wire 6.2 Ω at 30, 60, 90 cm; black box 3.9 k / 9.1 k (Vopen 3.36 V, Rth 3.64 k); null still at 63.7 cm (jockey grid 0.5 cm); pot: rheostat 2.7 Ω, 3.9 Ω across the cell, gradient 0.0184 V/cm, balances 64.8 and 59.4 cm.
+- Chapter 3: fill 39, 62, 430 µF (4.62 and 0.419 V at 0.5 s); probe pair 3.9 MΩ, OUT 2.40 to 2.01 V; debounce redesigned: with 0.68 µF the 16 k pull-up refills the capacitor so slowly that OUT crossed once for every R, so the card uses 6.8 nF with R 1.6 k, 39 k, 160 k (9, 5 and 1 crossings, tau 0.011, 0.265, 1.09 ms) on a 4.2 V rail; coil 39 mH (tau 0.244, 0.122, 0.081 ms); bank 2.7 µF (10.3 V and 4.09 V); sharing 2.7 µF at 36 V through 2.7, 16, 160 Ω (10.2 V, 1.75 to 0.50 mJ, 1.25 mJ heat).
+- Chapter 4: 1N4007 0.63 V at 10 mA, 0.89 V at 1 A; Zener card title "A diode that holds a voltage"; ripple about 20 % under I / (2 f C), reservoirs 680, 820, 2700 µF; adjustable regulator 2.54, 3.92, 6.94 V; heatsink path 14 °C/W.
+- Chapter 5: saturation 0.148 V; collector resistor 2.7 k (gain 15.6 and 4.25; nothing under the emitter 164, 26 % distortion); one-resistor bias 2.05, 3.85, 5.25 mA (third saturated), divider spread about 5 %; diode AND low 0.78 V on a 3.9 V rail; gm 3 % above I / 25.85 mV; flyback: 39 mH with a 120 pF stray capacitance (assumed) peaks at 1620 V without the diode, 15.2 V with it.
+- Chapter 6: rails +/-14 V in the open-loop demo (output stops 1.57 V short); inverting gains 2.25, 4.69, 22.5; follower and non-inverting 0.36, 1.17, 2.05 V; gbw Rin 3.9 k (gains 4.1, 19.2, 41; corners 137, 34.6, 16.6 kHz); NTC marks at 0, 40, 80 degrees (33.6, 5.33, 1.27 k); slew input 1.2 V peak (0.039, 0.39, 0.88 V/us against 0.3); integrator offsets 0, 14, 36 mV (68.2 V/s at 36 mV).
 
 Naledi Dlamini, Educator
