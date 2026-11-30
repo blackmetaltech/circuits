@@ -62,6 +62,7 @@ export const LR_1: LevelDef = {
   gadget: { kind: 'tape', probe: 'v(mot)', part: 'f1', lo: 2328, hi: 2472 },
   measureFirst: true,
   measureFirstKey: 'bench.measureFirst.repair',
+  measureArrived: true,
   ref: {
     parts: [
       { partId: 'res-cf', value: 680, variant: '0.25W', x: 8, y: 3, rot: 1, flip: false },

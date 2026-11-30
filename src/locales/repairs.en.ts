@@ -3,7 +3,8 @@
 export const repairsEn: Record<string, string> = {
   'chapter.9.title': 'Repairs',
   'chapter.9.blurb': "{mentor}'s repair shelf: old gadgets people still love. A cassette player, a CD player and a television, each with one fault. Measure before you replace anything.",
-  'bench.measureFirst.repair': 'Measure it first. On a repair you find the fault with the meter or the scope before you change parts: put the leads on the board, read, then decide.',
+  'bench.measureFirst.repair': 'Measure it first. On a repair you find the fault with the meter or the scope before you change parts: switch it on, put the leads on two different points of the board, read, then decide.',
+  'bench.measureFirst.repair.edited': 'Measure the fault first: undo your change and take a reading on the board as it came in.',
   // ---- R-1 Cassette Player
   'ticket.R-1.title': 'Cassette Player',
   'ticket.R-1.brief': "{customer}'s old cassette player plays slow and low: voices sound tired and the songs drag. The capstan motor should turn at 2400 rpm. Find out why it does not, and fix it.",

@@ -73,6 +73,7 @@ export const LR_3: LevelDef = {
   explain: 'repair',
   measureFirst: true,
   measureFirstKey: 'bench.measureFirst.repair',
+  measureArrived: true,
   gadget: { kind: 'crt', probe: 'v(bplus)', part: 'f7', lo: 0, hi: 20, level: 250 },
   charge: {
     parts: [{ uid: 'f7', v0: 25000 }, { uid: 'x1', v0: 300 }],

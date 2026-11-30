@@ -27,6 +27,7 @@ import { refuse, refuseKey, say } from './text';
 import { danglingEnds, padWhat, shortAcross, wireContacts } from './touch';
 import { advanceUnplugged, captureStored, handsOff, meterCheck, padVolts, shortOut, volts } from './charge';
 import { capFirst, nameVars, partName } from './names';
+import { measureFirstRefusal, noteReading } from './measure';
 
 type Defs = readonly LevelDef[];
 const SANDBOX_PARTS = 80, CAMPAIGN_PARTS = 40;
@@ -419,7 +420,8 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (!nodeAt(tk, p)) refuseKey('err.probe.nothing', { pad: `${p[0]},${p[1]}` });
       leadRange(tk, def, p, say('charge.what.scope'));
       tk.board.probes = tk.board.probes.filter((x) => x.ch !== c); tk.board.probes.push({ ch: c as 1 | 2, pad: p }); tk.board.probes.sort((a, b) => a.ch - b.ch);
-      tk.live.scope = { ch1: [], ch2: [], t0: 0, dt: 0 }; tk.probed = true;
+      tk.live.scope = { ch1: [], ch2: [], t0: 0, dt: 0 };
+      if (def.measureArrived) noteReading(def, tk); else tk.probed = true;
       return ok(say('probe.attached', { ch: c, what: padWhat(tk.board, p).text }));
     },
     detachProbe: (s, ch: unknown) => {
@@ -442,7 +444,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if ((mode === 'dca' || mode === 'ohm') && ps.length < 2) refuseKey('err.meter.twoLeads', { mode: mode as string });
       if (ps.length === 2 && conn.nodeOfPad(ps[0]!) === conn.nodeOfPad(ps[1]!)) refuseKey('err.meter.sameNode', { mode: mode as string });
       tk.board.meter = { mode: mode as 'dcv' | 'dca' | 'ohm' | 'acv', pads: ps, red: ps[0] ?? null, black: ps[1] ?? null };
-      meterCheck(tk, open(s, defs).def);
+      meterCheck(tk, open(s, defs).def); noteReading(open(s, defs).def, tk);
       return ok(say('meter.set', { mode: mode as string }));
     },
     /** Drag one DMM lead ('red' | 'black') onto a pad, or take it off the board (pad null). The first lead turns the dial from off to volts. */
@@ -453,9 +455,10 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (pad === null || pad === undefined) m[key] = null;
       else { const p = validPad(tk, pad, 'pad'); if (!nodeAt(tk, p)) refuseKey('err.probe.nothing', { pad: `${p[0]},${p[1]}` }); leadRange(tk, open(s, defs).def, p, say('charge.what.meter')); m[key] = p; }
       m.pads = m.red && m.black ? [m.red, m.black] : [];
-      if (m.pads.length === 2) tk.probed = true;
+      const ld = open(s, defs).def;
+      if (m.pads.length === 2 && !ld.measureArrived) tk.probed = true;
       if (m.mode === 'off' && (m.red || m.black)) m.mode = 'dcv';
-      meterCheck(tk, open(s, defs).def);
+      meterCheck(tk, ld); noteReading(ld, tk);
       return ok(say(m[key] ? 'meter.lead.set' : 'meter.lead.off', { lead: key, what: m[key] ? padWhat(tk.board, m[key]!).text : '-' }));
     },
     /** Turn the DMM dial: 'off' | 'dcv' (V) | 'dca' (mA) | 'ohm'. Leads stay where they are. */
@@ -464,7 +467,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const MODES = ['off', 'dcv', 'dca', 'ohm'];
       if (typeof mode !== 'string' || !MODES.includes(mode)) refuseKey('err.meter.dial', { mode: String(mode), modes: MODES.join(', ') });
       tk.board.meter.mode = mode as 'off' | 'dcv' | 'dca' | 'ohm';
-      meterCheck(tk, open(s, defs).def);
+      meterCheck(tk, open(s, defs).def); noteReading(open(s, defs).def, tk);
       return ok(say('meter.dial', { mode: mode as string }));
     },
     setSupply: (s, v: unknown, ilim?: unknown) => {
@@ -540,7 +543,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
         if (on === false && tk.live.powered) captureStored(tk, def);
       }
       tk.live.powered = on as boolean; tk.instruments.supply.on = on as boolean; tk.instruments.gen.on = on as boolean;
-      delete tk.live.paused; resetLive(tk.live);
+      delete tk.live.paused; resetLive(tk.live); noteReading(def, tk);
       return ok(say(on ? (def.charge ? 'power.on.plug' : 'power.on') : (def.charge ? 'power.off.unplug' : 'power.off')));
     },
     /** Chapter 4: move one of the ticket's live switches (the mains tolerance, the load) to position `index`. The live circuit starts again from power-on; the bench still runs every condition. */
@@ -612,6 +615,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const n = frames === undefined ? 1 : int(frames, 'frames');
       if (n < 1 || n > 8) refuseKey('err.advance.frames', { frames: n });
       if (tk.live.paused) return ok(say('run.paused'), { frames: 0, smoked: [], status: tk.live.status, paused: true });
+      noteReading(def, tk);
       const live = tk.live, onBoard = new Set(tk.board.parts.map((p) => p.uid));
       if (def.trace) { const key = sweepKey(tk); if (live.sweep !== key) { resetLive(live); live.sweep = key; } }   // a changed circuit, probe or time knob starts the sweep again
       live.smoked = live.smoked.filter((u) => onBoard.has(u));
@@ -641,7 +645,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const player = coached === true || coached === 'auto';
       const { tk, def } = open(s, defs);
       if (def.mains === true && !tk.safetyRead) refuseKey('safety.unread');
-      if (player && def.measureFirst && !tk.probed) refuseKey(def.measureFirstKey ?? 'bench.measureFirst');
+      if (player && def.measureFirst && !tk.probed) refuseKey(measureFirstRefusal(def, tk));
       // the player's own bench button with the power switch OFF: switch it on (the click and the toast say so) rather than testing a dark bench
       const autoPower = coached === true && !tk.live.powered;
       if (autoPower && def.charge && tk.tool) refuseKey('charge.tool.on');

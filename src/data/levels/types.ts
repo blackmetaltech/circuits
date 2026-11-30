@@ -266,6 +266,9 @@ export interface LevelDef {
   measureFirst?: boolean;
   /** i18n key of the refusal when `measureFirst` is unmet (default 'bench.measureFirst', the 1-4 text). */
   measureFirstKey?: string;
+  /** Chapter 9 (bug R7): with `measureFirst`, a reading counts only on the board as it arrived, with the leads on two different nodes (or a scope probe off
+   *  ground) and the set switched on or the meter on ohms (src/engine/measure.ts). Editing first gets 'bench.measureFirst.repair.edited'. */
+  measureArrived?: boolean;
   gauge?: GaugeDef;
   /** A null-detector ticket (2-2, 2-4): the slide wire `wire` (fixed part uid) is swept end to end on a copy of the board; a bench pass needs a real sign change of the gauge probe
    * (a dead bridge reads about zero everywhere and must not pass). `faults` are tried in order for the diagnosis: `need` are coach atoms `link:a~b` / `shared:ref`; the first unmet one names the fault (key + `where`). */

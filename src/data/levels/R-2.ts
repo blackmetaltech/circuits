@@ -58,6 +58,7 @@ export const LR_2: LevelDef = {
   gadget: { kind: 'cd', probe: 'i(@laser-cd#1)', part: 'f1', lo: 0.04, hi: 0.05 },
   measureFirst: true,
   measureFirstKey: 'bench.measureFirst.repair',
+  measureArrived: true,
   ref: {
     parts: [
       { partId: 'res-cf', value: 5.1e3, variant: '0.25W', x: 10, y: 3, rot: 1, flip: false },
