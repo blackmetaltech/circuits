@@ -84,6 +84,65 @@ only (299.990 V after one frame). Lead: tau = 2199.5 Ω (the lead, the meter's 1
 `300 x (1 / (1 + h / tau))^(64 k)` to 0.05 %, and the first frame is within 2 % of the exact exponential (66.1 V against 65.0 V). Bare wire: 0.445 J and up to 14.9 A
 from the capacitor (300 V over 0.1 Ω of wire plus the dried part's ESR, 20.1 Ω), 0.313 J from the tube. The lead: 300 V / (2200 + 20.1) Ω = 0.135 A.
 
+## "Measure it first" on the repairs (bug R7)
+
+`LevelDef.measureArrived` (R-1, R-2, R-3, with `measureFirst`): `src/engine/measure.ts`. A reading sets `TicketState.probed` only when
+
+- the meter's two leads are on two different nodes (one lead: against GND), or a scope probe is on a node other than ground;
+- the board's parts and wires equal the ticket's start board (no edit since open; an undo back to it, or a part moved away and back, counts as arrived);
+- the set is switched on, or the meter is on ohms. Volts on a switched-off board and the R-3 stored-charge check across the capacitor are not readings of the fault.
+
+It is checked on `setMeter`, `dmmLead`, `dmmDial`, `attachProbe`, `power` and every `advance`. The player's TEST (`runBench(true)` or `'auto'`) refuses with
+`bench.measureFirst.repair` when nothing was read, and with `bench.measureFirst.repair.edited` when the board has been changed: "Measure the fault first: undo
+your change and take a reading on the board as it came in." Other chapters keep the old rule (leads or a probe on the board once). Tests:
+`src/engine/repairs-measure.test.ts`.
+
+## Concept cards (query `primer`)
+
+`engine.q('primer', [ticketId])`: the theory card a repair ticket shows before its work starts (R-3: before the safety card). Null for any ticket that is not
+R-1 .. R-3. No ticket needs to be open. Code: `src/engine/primer.ts`; text: `primer.*` in `src/locales/repairs.en.ts`; tests: `src/engine/primer.test.ts`.
+
+```ts
+{ id: 'primer.R-1' | 'primer.R-2' | 'primer.R-3', title: string,
+  steps: Array<{ pic: string, title: string, text: string, formula?: string,
+                 plot?: { xLabel: string, yLabel: string, x: number[], y: number[], marks?: Array<{ x: number, y: number, label: string }> },
+                 values?: Record<string, number> }> }
+```
+
+| card | pic | numbers from | demo values (the job's in brackets) | formula |
+|---|---|---|---|---|
+| R-1 | `capstan` | `TAPE_CMS` (4.76 cm/s) | none | |
+| R-1 | `motor_speed` | `motorRpm()`, the gadget's motor law on the `motor-capstan` model; plot rpm against volts, a mark at the 1.0 V stall | 1.4, 1.8, 2.2, 3.4, 3.8 V (2.60, 3.00 V) | |
+| R-1 | `follower` | operating point of the 2N2222A model, base on an ideal source, load from the emitter | 9 V collector, base 2 / 4.5 V, loads 270 / 2700 Ω (6 V, 680 / 1300 Ω, an 80 mA motor) | Ve ≈ Vb − 0.65 V |
+| R-2 | `laser_iv` | the `laser-cd` diode model driven by a current source, 2 .. 60 mA; marks at the threshold (`Ith`, 30 mA) and the maximum (`IFAV`, 55 mA) | the part's own curve | |
+| R-2 | `sink` | operating point of the 2N3904 model with an emitter resistor, collector at three voltages | base 2.2 V, Re 68 Ω, collector 2.5 / 3.5 / 4.5 V (1.44 V, 15 Ω) | I = (Vb − Vbe) / Re |
+| R-3 | `rectifier` | transient of the level's own mains (230 V, 50 Hz, floating) through four 1N4007 and a 10 Ω resistor into the job's load model (`load-cc`); the plot is the rail with no reservoir, the text gives the 120 µF case | 100 mA, 10 Ω (150 mA, 4.7 Ω) | |
+| R-3 | `ripple` | the same transient for three reservoirs (`cap-el-hv`), ripple over the last two cycles, with the I / (2 f C) estimate beside it | 68, 120, 470 µF at 100 mA (220 µF, 9.9 µF, 150 mA) | ripple ≈ I / (2 f C) |
+| R-3 | `stored_charge` | the 470 µF demo at its solved mean rail: ½CV², the model's 100 MΩ leakage and a demo bleeder, V(t) = V0 exp(−t / RC); the tube's `eht` | 470 µF, 330 kΩ bleeder (no bleeder in the set; the arrived 300 V) | E = ½ C V²     t = R C ln(V / 50 V) |
+
+Rules the tests hold: the pics in this order; 2 to 4 steps; every number finite; no demo value equals any job resistor, capacitor, drifted value, fixture value,
+supply or stored voltage (in Ω, µF, V or mA: 220 Ω, 150 µF and 220 kΩ were moved because they read like the job's 220 µF and 150 mA); the text never names a
+dried, drifted or cracked part, a replacement, or a job value; sentence case titles; no symbols (=, ≈, ², ½, Vb) in `text`, only in `formula`; none of the banned
+words or brand names. The card is computed once per ticket (R-3 about 0.2 s, three transients) and returned as a copy. Example (R-3, the 401-point plot cut):
+
+```json
+{ "id": "primer.R-3", "title": "How a mains supply stores its charge", "steps": [
+  { "pic": "rectifier", "title": "From mains to a steady rail",
+    "text": "The mains swings 230 V either way, 50 times a second, with peaks of 325 V. Four diodes in a bridge flip the negative half up, so the output is a row of one-way pulses that reach about 323 V. A big capacitor, the reservoir, fills at each peak and feeds the set between them: with 120 µF and a 100 mA load the rail only moves between 310 V and 317 V.",
+    "plot": { "xLabel": "time (ms)", "yLabel": "rail voltage (V)", "x": [0, 0.1, 0.2, "... 401 points"], "y": [2.73, 12.94, 23.14, "..."] },
+    "values": { "mainsVrms": 230, "mainsHz": 50, "mainsPeak": 325.3, "pulsePeak": 322.7, "loadMa": 100, "demoUf": 120, "demoMin": 309.9, "demoMax": 317 } },
+  { "pic": "ripple", "title": "The dip between peaks is the ripple",
+    "text": "Between two peaks only the capacitor feeds the load, and its voltage sinks until the next peak fills it again. That dip is the ripple. A bigger capacitor or a smaller load gives less: at 100 mA, 68 µF dips 12.4 V and 470 µF only 1.8 V. The bridge gives two peaks per mains cycle, so the capacitor waits at most half a cycle.",
+    "formula": "ripple ≈ I / (2 f C)",
+    "plot": { "xLabel": "reservoir capacitor (µF)", "yLabel": "ripple, peak to peak (V)", "x": [68, 120, 470], "y": [12.35, 7.022, 1.802] },
+    "values": { "loadMa": 100, "mainsHz": 50, "uf1": 68, "ripple1": 12.35, "estimate1": 14.71, "uf2": 120, "ripple2": 7.022, "estimate2": 8.333, "uf3": 470, "ripple3": 1.802, "estimate3": 2.128 } },
+  { "pic": "stored_charge", "title": "Unplugged is not empty",
+    "text": "Pull the plug and the reservoir keeps its charge until something drains it. A 470 µF capacitor at 314 V holds 23.2 J. With nothing across it but its own leakage it stays above 50 V for about 24 hours; a 330 kΩ bleeder resistor would bring it under 50 V in about 285 s, if the set has one and it has not failed. A picture tube holds its 25 kV the same way.",
+    "formula": "E = ½ C V²     t = R C ln(V / 50 V)",
+    "plot": { "xLabel": "time after unplugging (hours)", "yLabel": "capacitor voltage (V)", "x": [0, 2, 4, 8, 12, 24], "y": [313.9, 269.3, 231.1, 170.1, 125.2, 49.94], "marks": [{ "x": 23.98, "y": 50, "label": "under 50 V" }] },
+    "values": { "uf": 470, "volts": 313.9, "joules": 23.16, "leakMohm": 100, "hoursToSafe": 23.98, "bleederKohm": 330, "secondsToSafe": 284.9, "safeV": 50, "tubeKv": 25 } } ] }
+```
+
 ## Explainers
 
 `explain: 'repair'`, keys `explain.rep.*`: tape stopped, slow and fast, with rpm and per cent from the measured voltage; cd none, dark, dim and hot; crt dried,

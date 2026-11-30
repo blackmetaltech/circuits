@@ -36,6 +36,7 @@ import { hasTool } from './money';
 import { makeUiQueries, scopeTarget, shoebox } from './ui';
 import { gadgetOf } from './gadget';
 import { chargeView } from './charge';
+import { primerOf } from './primer';
 
 const regionString = (region: string, key: string): string => { const v = REGIONS.get(region).strings[key]; if (v === undefined) throw new Error(`Region '${region}' has no string '${key}'.`); return v; };
 
@@ -443,6 +444,8 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
     gadget: (s) => { const o = defOf(s); return o && o.def.gadget ? gadgetOf(o.def, o.tk) : null; },
     /** Chapter 9 (R-3): stored charge, the discharge tool and whether the board may be touched (null on other tickets). */
     charge: (s) => { const o = defOf(s); return o && o.def.charge ? chargeView(o.def, o.tk, say) : null; },
+    /** Chapter 9: the concept card shown before a repair ticket's work (args [ticketId]; null for any other ticket). Numbers from the solver and the catalogue. */
+    primer: (_s, id?: unknown) => primerOf(defs, id),
     liveStatus: (s) => {
       const o = defOf(s); if (!o) return null;
       const l = o.tk.live;

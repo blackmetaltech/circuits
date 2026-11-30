@@ -32,6 +32,9 @@ const r4 = (x: number): number => (Number.isFinite(x) ? Math.round(x * 1e4) / 1e
 /** Nominal tape speed, cm/s (the compact cassette standard, 1 7/8 inch per second). */
 export const TAPE_CMS = 4.76;
 
+/** The capstan motor at a steady load (src/data/parts/repairs.ts): rpm = (V - I0 Ra) / ke, and nothing below the stall voltage I0 Ra. */
+export const motorRpm = (m: Record<string, number>, v: number): number => Math.max(0, (v - (m.i ?? 0) * (m.Ra ?? 0)) / (m.ke ?? 1));
+
 export function gadgetOf(def: LevelDef, tk: TicketState): Gadget | null {
   const g = def.gadget; if (!g) return null;
   const part = tk.board.parts.find((p) => p.uid === g.part), m = part ? getDef(part.partId)?.model ?? {} : {};
@@ -41,7 +44,7 @@ export function gadgetOf(def: LevelDef, tk: TicketState): Gadget | null {
   const [lo, hi, mean, frac] = w as [number, number, number, number];
   if (g.kind === 'tape') {
     // the capstan motor at a steady load: rpm = (V - I0 Ra) / ke, and nothing below the stall voltage I0 Ra (src/data/parts/repairs.ts)
-    const vStall = (m.i ?? 0) * (m.Ra ?? 0), rpm = Math.max(0, (mean - vStall) / (m.ke ?? 1)), nom = m.rpm ?? 1, ratio = rpm / nom;
+    const rpm = motorRpm(m, mean), nom = m.rpm ?? 1, ratio = rpm / nom;
     const works = rpm >= g.lo && rpm <= g.hi;
     const note = say(rpm <= 0 ? 'gadget.tape.stopped' : works ? 'gadget.tape.ok' : rpm < g.lo ? 'gadget.tape.slow' : 'gadget.tape.fast', { pct: sig(ratio * 100, 3) });
     return { kind: 'tape', works, amount: r4(clamp01(ratio)), ratio: r4(ratio), value: sig(rpm, 4), unit: 'rpm', lo: g.lo, hi: g.hi, note, extra: sig(TAPE_CMS * ratio, 3) };
