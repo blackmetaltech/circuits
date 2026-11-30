@@ -13,7 +13,7 @@ const CORNER := 0.010     ## a guide stays this far from the end of a wall's edg
 const FAR := 0.5          ## how far the slabs and the block reach beyond the case (m)
 const SAMPLES := 48
 const IN_WEIGHT := 1.3
-const LIP_D := 0.0032     ## the block and the slabs reach this far past the wall's faces: their edge fillets (Rope.EDGE_R, 9.5 mm, centred 5.2 mm inside a face for a 1.1 to 1.3 mm lead) are then ONE circle round the wall's top centre line, which is the lip a lead bends over
+const LIP_D := 0.0070     ## the block and the slabs reach this far past the wall's faces: a lead goes up and over the wall on two legs 2 + this + its radius + 3 mm margin from the wall's centre, about 13 mm, so the bend over the top can be 10 mm radius and more (the flow wants 8 mm, and no 60 degrees in 10 mm). Rope.polish fairs the curve there
 
 ## the four wall edges: {a: start on the wall's top centre line, u: unit direction along it, len, n: outward}
 static func walls(rim: Dictionary) -> Array:

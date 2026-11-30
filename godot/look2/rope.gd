@@ -89,6 +89,8 @@ var g_top := 0.0
 var g_n := Vector3.ZERO      ## the wall's outward direction
 var g_s0 := 0.0              ## where the guide is first put (the ideal)
 var g_line := -1             ## index of the guide in the drawn line
+var lip_a := -1              ## the samples lip_a to lip_b of the drawn line are the lip's arc and its straight pieces (polish leaves them alone)
+var lip_b := -1
 var in_grid_out: Dictionary = {}
 var in_grid_in: Dictionary = {}
 var hist: Array = []         ## the points after each of the last calls (a rope that only trembles is at rest)
@@ -400,15 +402,17 @@ func step(count: int, grid: Dictionary, segs: Array, sig := 0) -> void:
 	motion = 0.0
 	for i in n: motion = maxf(motion, pts[i].distance_to(p0[i]))
 	iters += count
-	if motion < REST_MOVE: calm += 1
+	var scale := float(count) / 6.0   # the rest tests are per iteration: a call of 12 iterations may move twice as far as one of 6
+	if motion < REST_MOVE * scale: calm += 1
 	else: calm = 0; moves += 1
 	if calm >= 2: rest = true
 	else:
 		# a rope that only trembles (two constraints that trade a fraction of a millimetre) is at rest too: the last HIST calls
 		# stay within TREMOR of each other, so it is put at their mean and frozen
+		var hn := maxi(2, int(round(float(HIST * 6) / float(count))))   # the last 36 iterations, whatever the calls' size
 		hist.append(pts.duplicate())
-		if hist.size() > HIST: hist.pop_front()
-		if hist.size() == HIST and _trembles(): rest = true
+		while hist.size() > hn: hist.pop_front()
+		if hist.size() == hn and _trembles(): rest = true
 		elif iters >= MAX_ITERS: rest = true; capped = true
 	if rest and calm < 2 and not capped: _snap_to_mean()
 	_bounds()
@@ -680,6 +684,7 @@ func _apart() -> void:
 const POLISH_R := 0.012
 const POLISH_ROUNDS := 12
 func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
+	if gi >= 0 and g_line >= 0: l_in = _lip_arc(l_in)   # the lip is one smooth piece (see there)
 	var m := l_in.size()
 	if m < 8 or (grid.is_empty() and gi < 0): return l_in
 	var l := l_in.duplicate()
@@ -727,6 +732,7 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 		for i in range(lo, hi + 1):   # who needs attention
 			var q := l[i]
 			var worse := false
+			if i >= lip_a and i <= lip_b and lip_a >= 0: continue   # the lip is an arc made to fit
 			if q.y < fl - 0.0001: worse = true
 			if not worse:
 				for sl in cs[i]:
@@ -742,7 +748,7 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 			var near_bad := false
 			for j in range(maxi(lo, i - 2), mini(hi, i + 2) + 1): if bad[j] != 0: near_bad = true; break
 			if not near_bad: continue
-			if i == g_line: continue   # the guide stays on the rim
+			if i == g_line or (lip_a >= 0 and i >= lip_a and i <= lip_b): continue   # the guide stays on the rim, the lip is as made
 			var q := l[i]
 			if i > lo and i < hi and not _at_lip(i):   # round off a tight bend: towards the middle of the neighbours
 				var a := l[i - 1]; var c2 := l[i + 1]
@@ -810,7 +816,152 @@ func drawn() -> PackedVector3Array:
 	out.append(pts[n - 1])
 	var fl := FLOOR + r
 	for i in out.size(): if out[i].y < fl and i > 0 and i < out.size() - 1: out[i].y = fl   # the curve overshoots between two points on the mat
+	lip_a = -1; lip_b = -1
 	return out
+
+## The lip. A rope's points are 4 mm apart, and the drawn curve over a 4 mm wall bends at 6 to 8 mm radius where the points are not on a
+## clean arc. At rest (in polish) the curve within D of the guide is resampled every 2.5 mm and faired: a smoothing spline (the points held
+## near where the rope put them, the second differences held small), the two samples at each end pinned so the piece joins the curve with its
+## direction. The smoothing is raised until the bend is gentle enough, as long as the faired piece stays within LIP_DEV of the rope's own
+## (which is clear of everything by its margin) and over the wall's top and clear of its face and band.
+const LIP_D_TRY := [0.016, 0.024, 0.034]
+const LIP_LAMBDA := [1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0]   ## how much a bend costs against moving a point (smoothing over about lam^(1/4) points)
+const LIP_H := 0.0025
+const LIP_LIFT := [0.0, 0.002, 0.004, 0.006]   ## the faired piece may be wanted this much higher over the guide (a bump of that height, 9 mm each side)
+const LIP_BUMP := 0.010
+const LIP_DEV := 0.0022
+const LIP_R_GOOD := 0.0108               ## a faired piece this gentle is taken at once
+
+## smallest bend radius (3 points) of a polyline
+static func _min_radius(pl: PackedVector3Array) -> float:
+	var best := 1.0
+	for i in range(1, pl.size() - 1):
+		var a := pl[i - 1]; var b := pl[i]; var c := pl[i + 1]
+		var cr := (b - a).cross(c - a).length()
+		if cr < 1e-12: continue
+		var rr := (a.distance_to(b) * b.distance_to(c) * c.distance_to(a)) / (2.0 * cr)
+		if rr < best: best = rr
+	return best
+
+## the polyline every 3 mm (as the flow measures it), then its smallest bend radius
+static func _chain_radius(chain: PackedVector3Array) -> float:
+	var rs := PackedVector3Array([chain[0]]); var ac := 0.0
+	for q in range(1, chain.size()):
+		ac += chain[q].distance_to(chain[q - 1])
+		if ac >= 0.003: rs.append(chain[q]); ac = 0.0
+	return _min_radius(rs)
+
+## distance from the wire's centre to the wall, in the plane across it: the wall's box and the band on its face (0.8 mm proud, 2 to 6 mm under the top)
+func _wall_gap(q: Vector3, gp: Vector3) -> float:
+	var nn := absf((q - gp).dot(g_n)); var y := q.y
+	var hx := DeviceCase.WALL_T * 0.5
+	var top := g_top
+	var gap := 0.0
+	if y > top and nn > hx: gap = Vector2(nn - hx, y - top).length()
+	elif y <= top and nn > hx: gap = nn - hx
+	elif y > top and nn <= hx: gap = y - top
+	var gb := maxf(nn - (hx + 0.0008), 0.0)
+	var yb := 0.0
+	if y > top - 0.002: yb = y - (top - 0.002)
+	elif y < top - 0.006: yb = (top - 0.006) - y
+	return minf(gap, Vector2(gb, yb).length())
+
+## min (I w + lam D2'D2) x = w x0 by banded elimination (bandwidth 2); pinned points have weight 1e6
+static func _fair(x0: PackedVector3Array, pin: PackedByteArray, lam: float) -> PackedVector3Array:
+	var n_ := x0.size()
+	var A: Array = []
+	for i in n_: A.append(PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0]))   # row i: columns i-2 .. i+2 stored at 0..4
+	var bv := PackedVector3Array(); bv.resize(n_)
+	for i in n_:
+		var w := 1.0e6 if pin[i] != 0 else 1.0
+		A[i][2] += w; bv[i] = x0[i] * w
+	for i in range(1, n_ - 1):   # the row of D2 at i: x[i-1] - 2 x[i] + x[i+1]
+		var cols := [i - 1, i, i + 1]; var cf := [1.0, -2.0, 1.0]
+		for a in 3:
+			for b in 3:
+				A[cols[a]][cols[b] - cols[a] + 2] += lam * cf[a] * cf[b]
+	for k in n_:
+		var pv: float = A[k][2]
+		for i in range(k + 1, mini(k + 3, n_)):
+			var f: float = A[i][k - i + 2] / pv
+			if f == 0.0: continue
+			for j in range(k, mini(k + 3, n_)): A[i][j - i + 2] -= f * A[k][j - k + 2]
+			bv[i] -= bv[k] * f
+	var x := PackedVector3Array(); x.resize(n_)
+	for i in range(n_ - 1, -1, -1):
+		var acc := bv[i]
+		for j in range(i + 1, mini(i + 3, n_)): acc -= x[j] * float(A[i][j - i + 2])
+		x[i] = acc / float(A[i][2])
+	return x
+
+func _lip_arc(out: PackedVector3Array) -> PackedVector3Array:
+	var m := out.size()
+	if g_line < 0 or g_line >= m: return out
+	var gp := out[g_line]
+	var need := r + 0.0004
+	var best := PackedVector3Array(); var best_rmin := 0.0; var best_ap := -1; var best_a := 0; var best_b := 0
+	for D in LIP_D_TRY:
+		var i0 := g_line; var acc := 0.0
+		while i0 > 1 and acc < D: acc += out[i0].distance_to(out[i0 - 1]); i0 -= 1
+		var i1 := g_line; acc = 0.0
+		while i1 < m - 2 and acc < D: acc += out[i1].distance_to(out[i1 + 1]); i1 += 1
+		if g_line - i0 < 2 or i1 - g_line < 2 or i0 <= 3 or i1 >= m - 4: continue   # the stub out of a terminal is not touched
+		# resample i0..i1 every LIP_H
+		var rs := PackedVector3Array([out[i0]]); var gi_rs := -1
+		var seg_acc := 0.0; var nxt := LIP_H
+		var gdist := 0.0
+		for q in range(i0, g_line): gdist += out[q].distance_to(out[q + 1])
+		var tot := 0.0
+		for q in range(i0, i1): tot += out[q].distance_to(out[q + 1])
+		var kk := maxi(8, int(round(tot / LIP_H)))
+		var step := tot / float(kk)
+		var cum := 0.0; var qi := i0
+		rs = PackedVector3Array([out[i0]])
+		for z in range(1, kk + 1):
+			var target := step * float(z)
+			while qi < i1 - 1 and cum + out[qi].distance_to(out[qi + 1]) < target:
+				cum += out[qi].distance_to(out[qi + 1]); qi += 1
+			var L := out[qi].distance_to(out[qi + 1])
+			rs.append(out[qi].lerp(out[qi + 1], clampf((target - cum) / maxf(L, 1e-9), 0.0, 1.0)))
+		var np_ := rs.size()
+		var pin := PackedByteArray(); pin.resize(np_)
+		for z in np_: pin[z] = 1 if (z < 2 or z >= np_ - 2) else 0
+		rs[np_ - 1] = out[i1]
+		var before := out.slice(maxi(0, i0 - 2), i0); var after := out.slice(i1 + 1, mini(m, i1 + 3))
+		var gz := 0
+		for z in np_: if rs[z].distance_to(gp) < rs[gz].distance_to(gp): gz = z
+		var arcz := PackedFloat32Array(); arcz.resize(np_)
+		for z in range(1, np_): arcz[z] = arcz[z - 1] + rs[z].distance_to(rs[z - 1])
+		for lift in LIP_LIFT:
+			var want := rs.duplicate()
+			for z in range(2, np_ - 2):
+				var dz := absf(arcz[z] - arcz[gz])
+				if dz < LIP_BUMP * 1.6: want[z].y += float(lift) * pow(cos(clampf(dz / (LIP_BUMP * 1.6), 0.0, 1.0) * PI * 0.5), 2.0)
+			for lam in LIP_LAMBDA:
+				var f := _fair(want, pin, float(lam))
+				var ok_ := true
+				for z in range(2, np_ - 2):
+					var dv := f[z] - rs[z]
+					if dv.y > float(lift) + LIP_DEV: ok_ = false; break
+					dv.y = maxf(dv.y, 0.0) if dv.y > 0.0 else dv.y
+					if (dv.y if dv.y < 0.0 else 0.0) < -LIP_DEV or Vector2(dv.x, dv.z).length() > LIP_DEV or _wall_gap(f[z], gp) < need: ok_ = false; break
+				if not ok_: continue
+				var chain := PackedVector3Array(); chain.append_array(before); chain.append_array(f); chain.append_array(after)
+				var rm := _chain_radius(chain) - float(lift) * 0.02
+				if best.is_empty() or rm > best_rmin + 0.0002:
+					var cand := out.slice(0, i0)
+					var ap := 0; var dmin := 1.0
+					for z in np_:
+						if f[z].distance_to(gp) < dmin: dmin = f[z].distance_to(gp); ap = cand.size()
+						cand.append(f[z])
+					var ib := cand.size()
+					cand.append_array(out.slice(i1 + 1))
+					best = cand; best_rmin = rm; best_ap = ap; best_a = i0; best_b = ib - 1
+		if best_rmin >= LIP_R_GOOD: break
+	if best.is_empty(): return out
+	g_line = best_ap
+	lip_a = best_a; lip_b = best_b
+	return best
 
 ## a tube along `line` (a rope's drawn line) as packed arrays: much cheaper than SurfaceTool, since a lead is redrawn while it settles.
 ## The centre line is kept in the mesh's meta for the wire check (tests/look2_wires_flow.gd).
