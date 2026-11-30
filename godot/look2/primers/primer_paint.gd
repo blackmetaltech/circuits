@@ -342,7 +342,7 @@ func plot(r: Rect2, d: Dictionary, marker := {}) -> void:
 	if xs.size() < 2 or ys.size() != xs.size(): return
 	var lx := bool(d.get("logX", false)); var ly := bool(d.get("logY", false))
 	var z := fsz(16)
-	var a := Rect2(r.position + Vector2(z * 3.4, z * 1.7), r.size - Vector2(z * 3.4 + 12.0, z * 1.7 + z * 2.4))
+	var a := Rect2(r.position + Vector2(z * 4.6, z * 1.7), r.size - Vector2(z * 4.6 + 12.0, z * 1.7 + z * 2.4))
 	var allx: Array = []; var ally: Array = []
 	for q in xs: allx.append(float(q))
 	for q in ys: ally.append(float(q))
@@ -390,7 +390,7 @@ func plot(r: Rect2, d: Dictionary, marker := {}) -> void:
 		c.draw_line(Vector2(q2.x, a.end.y), q2, Color(col, 0.5), 2.0); c.draw_line(Vector2(a.position.x, q2.y), q2, Color(col, 0.5), 2.0)
 		dot(q2, 8.0, col); dot(q2, 4.0, PAPER)
 	txt(Vector2(a.get_center().x, r.end.y - z * 0.7), str(d.get("xLabel", "")), DIM, 16)
-	txt(Vector2(a.position.x - z * 3.0, r.position.y + z * 0.6), str(d.get("yLabel", "")), DIM, 16, -1)
+	txt(Vector2(r.position.x + 2.0, r.position.y + z * 0.6), str(d.get("yLabel", "")), DIM, 16, -1)
 	txt(Vector2(a.position.x, a.end.y + z * 0.95), num(x0), DIM, 16, -1 if true else 0); txt(Vector2(a.end.x, a.end.y + z * 0.95), num(x1), DIM, 16, 1)
 	txt(Vector2(a.position.x - 6.0, a.position.y + 2.0), num(y1), DIM, 16, 1); txt(Vector2(a.position.x - 6.0, a.end.y - 2.0), num(y0), DIM, 16, 1)
 

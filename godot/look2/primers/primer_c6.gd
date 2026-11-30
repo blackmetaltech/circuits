@@ -26,7 +26,7 @@ func p_open_loop(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.40; var cy := r.get_center().y
 	var P := amp_with_rails(Vector2(cx, cy), 50.0, rail)
 	line(P.inn, P.inn + Vector2(-40, 0), INK, 3.0); line(P.inp, P.inp + Vector2(-40, 0), INK, 3.0)
-	tag(P.inp + Vector2(-110, -4), "+ is %s µV above −" % num(diff), QCOL.voltage.darkened(0.3), 16, 1)
+	tag(Vector2(r.position.x + 150, r.position.y + 24), "+ is %s µV above −" % num(diff), QCOL.voltage.darkened(0.3), 16)
 	var bx: Variant = P.out.x + 60; var top: Variant = cy - 130; var h: Variant = 260.0
 	c.draw_rect(Rect2(bx - 22, top, 44, h), Color(0.86, 0.82, 0.74), true); c.draw_rect(Rect2(bx - 22, top, 44, h), INK, false, 2.0)
 	var y: float = cy - out / rail * h * 0.5
@@ -45,13 +45,13 @@ func p_neg_fb(r: Rect2) -> void:
 	var P := opamp(Vector2(cx, cy), 56.0)
 	line(P.inp, P.inp + Vector2(-50, 0), INK, 3.0); gnd(P.inp + Vector2(-50, 0)); _fb_loop(P, cy - 120.0)
 	line(P.inn, P.inn, INK, 3.0)
-	var ring := Vector2(cx + 70, cy - 60)
+	var ring := Vector2(cx + 230, cy - 30)
 	for k in 3:
 		var a := -PI * 0.5 + k * TAU / 3.0
 		var p0 := ring + Vector2(cos(a), sin(a)) * 40.0; var p1 := ring + Vector2(cos(a + 1.5), sin(a + 1.5)) * 40.0
 		arrow(p0, p1, QCOL.voltage, 3.0, 9.0)
 	var words := ["output up", "− input up", "output brought down"]
-	txt(ring + Vector2(0, -62), words[0], INK, 16, 0, true); txt(ring + Vector2(80, 44), words[1], INK, 16, -1, true); txt(ring + Vector2(-80, 44), words[2], INK, 16, 1, true)
+	txt(ring + Vector2(60, -40), "1  " + words[0], INK, 16, -1, true); txt(ring + Vector2(60, 0), "2  " + words[1], INK, 16, -1, true); txt(ring + Vector2(60, 40), "3  " + words[2], INK, 16, -1, true)
 	txt(Vector2(cx - 150, r.end.y - 20), "the output corrects itself until − matches +", DIM, 16, 0)
 
 func _inv(r: Rect2, rin: float, rfv: float, cap_instead := false, hl := true) -> Dictionary:

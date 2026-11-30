@@ -15,15 +15,15 @@ func p_npn(r: Rect2) -> void:
 	for i in 3:
 		var x := cx - 40 + 40 * i; line(Vector2(x, cy + 20), Vector2(x, cy + 90), INK, 4.0); txt(Vector2(x, cy + 112), ["E", "B", "C"][i], INK, 18, 0, true)
 	var sx := r.position.x + r.size.x * 0.60; var sy := cy
-	var T := npn(Vector2(sx, sy), 30.0)
+	var T := npn(Vector2(sx, sy), 38.0)
 	txt(T.b + Vector2(-14, 0), "B", INK, 16, 1, true); txt(T.c + Vector2(16, 0), "C", INK, 16, -1, true); txt(T.e + Vector2(16, 0), "E", INK, 16, -1, true)
-	arrow(T.b + Vector2(-44, -22), T.b + Vector2(-4, -22), QCOL.current, 3.0, 9.0); txt(T.b + Vector2(-30, -44), "small", QCOL.current.darkened(0.25), 16, 0, true)
-	arrow(T.c + Vector2(-26, 8), T.e + Vector2(-26, -8), QCOL.current, 8.0, 16.0); txt(Vector2(T.c.x - 44, sy), "big", QCOL.current.darkened(0.25), 16, 1, true)
+	arrow(T.b + Vector2(-70, -26), T.b + Vector2(-10, -26), QCOL.current, 3.0, 9.0); txt(T.b + Vector2(-40, -50), "small", QCOL.current.darkened(0.25), 16, 0, true)
+	arrow(T.c + Vector2(-26, 8), T.e + Vector2(-26, -8), QCOL.current, 8.0, 16.0); txt(Vector2(T.c.x - 50, sy + 10), "big", QCOL.current.darkened(0.25), 16, 1, true)
 
 func p_saturation(r: Rect2) -> void:
 	var rb := cf("rb", 16000.0); var ib := rf("ib", 0.1); var ic := rf("ic", 20.0); var vce := rf("vce", 6.0)
 	var sat: bool = flags.has("saturated")
-	var cx := r.position.x + r.size.x * 0.40; var cy := r.get_center().y + 20
+	var cx := r.position.x + r.size.x * 0.52; var cy := r.get_center().y + 20
 	var T := npn(Vector2(cx, cy), 28.0)
 	var top: Vector2 = T.c + Vector2(0, -60); line(T.c, top, INK, 3.0)
 	line(top, Vector2(top.x, top.y - 12), QCOL.voltage, 3.0); vres(top.x, top.y - 12, top.y - 94, pf("rLoad", 160.0), false, 54.0); txt(Vector2(top.x + 44, top.y - 52), "load " + ohm(pf("rLoad", 160.0)), QCOL.resistance.darkened(0.1), 16, -1, true)
@@ -66,7 +66,7 @@ func p_kick(r: Rect2) -> void:
 	var lo := log(1.0); var hi := log(maxf(vf("peakNoDiode", 1620.0) * 1.2, 100.0))
 	var frac := (log(maxf(peak, 1.0)) - lo) / (hi - lo)
 	vbar(Vector2(bx, y1), h, frac, QCOL.voltage if not dio else QCOL.voltage.lightened(0.1), 56)
-	txt(Vector2(bx, y1 - h - 22), "peak at switch-off", INK, 16, 0, true); tag(Vector2(bx, y1 - h * clampf(frac, 0.0, 1.0) - 24), "%s V" % num(peak), QCOL.voltage.darkened(0.3), 18)
+	txt(Vector2(bx, y1 - h - 50), "peak at switch-off", INK, 16, 0, true); tag(Vector2(bx, y1 - h * clampf(frac, 0.0, 1.0) - 22), "%s V" % num(peak), QCOL.voltage.darkened(0.3), 18)
 	txt(Vector2(bx, y1 + 26), "(bar on a log scale)", DIM, 16, 0)
 
 func p_flyback_loop(r: Rect2) -> void:
@@ -113,7 +113,7 @@ func p_fet_range(r: Rect2) -> void:
 		for i in 61: var f := i / 60.0; var gv := f * 5.0; pts.append(Vector2(lerpf(x0, x1, f), yb - (yb - yt) * clampf(1.0 / (1.0 + exp(-(gv - vt[k]) * 3.5)), 0.0, 1.0)))
 		poly(pts, cols[k], 3.5)
 		var xt: float = lerpf(x0, x1, vt[k] / 5.0); line(Vector2(xt, yb), Vector2(xt, yb + 8), INK, 2.0); txt(Vector2(xt, yb + 26), "%s V" % num(vt[k]), INK, 16, 0)
-		txt(Vector2(lerpf(x1 - 20, x1, 0.0), yt + 20 + k * 22), "%s: %s V" % [names[k], num(vt[k])], cols[k].darkened(0.2), 16, 1, true)
+		txt(Vector2(x0 + 14, yt + 10 + k * 24), "%s: %s V" % [names[k], num(vt[k])], cols[k].darkened(0.2), 16, -1, true)
 	txt(Vector2((x0 + x1) * 0.5, yb + 56), "gate voltage", DIM, 16, 0); txt(Vector2(x0 + 6, yt - 14), "current", DIM, 16, -1)
 	var gx := r.position.x + r.size.x * 0.78; var gy := r.get_center().y
 	var T: Variant = nmos(Vector2(gx, gy), 24.0); line(T.g, T.g + Vector2(-50, 0), INK, 3.0); res(T.g + Vector2(-50, 0), T.g + Vector2(-50, 70), 0.0, 40.0); gnd(T.g + Vector2(-50, 76)); txt(Vector2(gx, gy + 100), "a gate with a resistor to GND", DIM, 16, 0)
@@ -244,9 +244,9 @@ func p_re_gain(r: Rect2) -> void:
 	var pts := PackedVector2Array()
 	for i in 61: var yy := sin(float(i) / 60.0 * TAU * 1.5 + 0.5) * amp; pts.append(Vector2(top.x + 110.0 + 200.0 * i / 60.0, top.y - clampf(yy, -40.0, 40.0) if clip else top.y - yy))
 	poly(pts, QCOL.voltage, 3.5)
-	var bx := r.position.x + r.size.x * 0.74
-	tag(Vector2(bx, r.position.y + 70), "gain × %s" % num(gain), QCOL.gain.darkened(0.15), 20); tag(Vector2(bx, r.position.y + 116), "distortion %s %%" % num(thd), DIM, 16)
-	if clip: txt(Vector2(bx, r.position.y + 162), "clipped", RED_C, 18, 0, true)
+	var bx := r.position.x + r.size.x * 0.76
+	tag(Vector2(bx, r.end.y - 120), "gain × %s" % num(gain), QCOL.gain.darkened(0.15), 20); tag(Vector2(bx, r.end.y - 78), "distortion %s %%" % num(thd), DIM, 16)
+	if clip: txt(Vector2(bx, r.end.y - 40), "clipped", RED_C, 18, 0, true)
 
 func p_input_r(r: Rect2) -> void:
 	var x0 := r.position.x + r.size.x * 0.06; var cy := r.get_center().y - 20
@@ -273,7 +273,7 @@ func p_labels(r: Rect2) -> void:
 
 func p_gm(r: Rect2) -> void:
 	var gmv := rf("gm", 50.0); var ic := cf("ic", 1.6)
-	var x0 := r.position.x + r.size.x * 0.40; var x1 := r.end.x - r.size.x * 0.04; var yb := r.end.y - 50; var yt := r.position.y + 40
+	var x0 := r.position.x + r.size.x * 0.46; var x1 := r.end.x - r.size.x * 0.04; var yb := r.end.y - 50; var yt := r.position.y + 40
 	line(Vector2(x0, yb), Vector2(x1, yb), DIM, 2.0); line(Vector2(x0, yb), Vector2(x0, yt), DIM, 2.0)
 	var pts := PackedVector2Array(); var f := func(u: float) -> float: return exp((u - 1.0) * 5.0)
 	for i in 61: var u := i / 60.0; pts.append(Vector2(lerpf(x0, x1, u), yb - (yb - yt) * f.call(u)))
@@ -284,7 +284,7 @@ func p_gm(r: Rect2) -> void:
 	var d := Vector2(1.0, -slope).normalized() * 90.0; line(p - d, p + d, QCOL.gain, 3.5)
 	txt(Vector2(x0 + 6, yt - 12), "collector current", DIM, 16, -1); txt(Vector2((x0 + x1) * 0.5, yb + 30), "base-emitter voltage", DIM, 16, 0)
 	tag(p + Vector2(-20, -40), "gm %s mA/V" % num(gmv) if gmv < 1000.0 else "gm %s" % num(gmv), QCOL.gain.darkened(0.15), 17, 1)
-	var cx := r.position.x + r.size.x * 0.17; var cy := r.get_center().y
+	var cx := r.position.x + r.size.x * 0.24; var cy := r.get_center().y
 	var T: Variant = npn(Vector2(cx, cy), 28.0); line(T.c, T.c + Vector2(0, -34), INK, 3.0); line(T.e, T.e + Vector2(0, 30), SLATE, 3.0); gnd(T.e + Vector2(0, 30))
-	poly(sine_pts(T.b.x - 110, T.b.x - 40, T.b.y, 8.0, 1.5, 0.0, 24), QCOL.voltage, 3.0); line(T.b + Vector2(-40, 0), T.b, INK, 3.0); txt(T.b + Vector2(-74, 28), "a small wiggle", DIM, 16, 0, true)
-	txt(Vector2(cx + 60, cy - 70), "rests at %s mA" % num(ic), QCOL.current.darkened(0.25), 16, 0, true)
+	poly(sine_pts(T.b.x - 90, T.b.x - 40, T.b.y, 8.0, 1.0, 0.0, 24), QCOL.voltage, 3.0); line(T.b + Vector2(-40, 0), T.b, INK, 3.0); txt(T.b + Vector2(-40, 36), "a small wiggle", DIM, 16, 0, true)
+	txt(Vector2(cx + 20, cy - 90), "rests at %s mA" % num(ic), QCOL.current.darkened(0.25), 16, 0, true)

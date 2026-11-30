@@ -65,7 +65,7 @@ func p_loaded_divider(r: Rect2) -> void:
 	for k in 2:
 		var cx := r.position.x + r.size.x * (0.14 + 0.50 * k); var rr := rbig if k == 0 else rsm
 		var d := dstack(cx, y0, y1, rr, rr, "", ld, false)
-		vlab(Vector2(cx + 52, (y0 + y1) * 0.5), "2 × " + ohm(rr))
+		vlab(Vector2(cx + 70, y0 + 40), "2 × " + ohm(rr))
 		var vo := rf("outBig", 2.4) if k == 0 else rf("outSmall", 2.4)
 		var m := meter(Vector2(cx - 80, d.out.y), "%s V" % num(vo), "voltage", 17); leads(m, d.out + Vector2(-6, 0), Vector2(cx - 6, y1 - 4))
 		var hh := y1 - y0 - 60
@@ -86,13 +86,13 @@ func p_wire_length(r: Rect2) -> void:
 		c.draw_rect(Rect2(x - 5, y - 14, 10, 14), Color(0.30, 0.31, 0.34), true)
 		tag(Vector2(x, y - 34 - 0.0 * k), "%s Ω" % num(vf("r%d" % int(cm))), QCOL.resistance.darkened(0.1), 17)
 	# a two-core cable with a short, and the loop the current takes
-	var cy := r.end.y - 80.0
+	var cy := r.end.y - 100.0
 	line(Vector2(x0, cy - 12), Vector2(x1 - 140, cy - 12), INK, 5.0); line(Vector2(x0, cy + 12), Vector2(x1 - 140, cy + 12), INK, 5.0)
 	var sx := x1 - 140.0
 	line(Vector2(sx, cy - 12), Vector2(sx, cy + 12), Color(0.8, 0.15, 0.1), 5.0)
 	for k in 6: c.draw_line(Vector2(sx, cy) + Vector2(cos(k * 1.05), sin(k * 1.05)) * 12.0, Vector2(sx, cy) + Vector2(cos(k * 1.05), sin(k * 1.05)) * 26.0, QCOL.power, 2.0)
 	arrow(Vector2(x0 + 60, cy - 28), Vector2(x0 + 200, cy - 28), QCOL.current, 4.0); arrow(Vector2(x0 + 200, cy + 30), Vector2(x0 + 60, cy + 30), QCOL.current, 4.0)
-	txt(Vector2(x0 + 260, cy), "the cable's two cores touch at a spot: out along one, back along the other", DIM, 16, -1)
+	txt(Vector2(x0 + 20, cy + 50), "the cable's two cores touch at a spot: out along one, back along the other", DIM, 16, -1)
 
 func p_per_metre(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.34; var cy := r.get_center().y
@@ -115,7 +115,7 @@ func galv(pt: Vector2, needle: float, label := "") -> void:
 
 func _bridge(r: Rect2, jock_cm: float, needle: float, show_ratio := false) -> Dictionary:
 	var x0 := r.position.x + r.size.x * 0.10; var x1 := r.end.x - r.size.x * 0.10; var yw := r.end.y - 50; var w := x1 - x0
-	var yt := r.position.y + 54
+	var yt := r.position.y + 84
 	c.draw_rect(Rect2(x0, yw - 4, w, 8), QCOL.resistance, true); txt(Vector2(x0, yw + 26), "A", INK, 16, 0, true); txt(Vector2(x1, yw + 26), "B", INK, 16, 0, true); txt(Vector2(x0 + w * 0.5, yw + 26), "100 cm wire", DIM, 16, 0)
 	var xc := x0 + w * 0.5
 	line(Vector2(x0, yw), Vector2(x0, yt), INK, 3.0); line(Vector2(x1, yw), Vector2(x1, yt), INK, 3.0)

@@ -56,9 +56,9 @@ func p_electrolytic(r: Rect2) -> void:
 			txt(Vector2(cx, top + 172), "too much voltage: it bulges and splits", Color(0.72, 0.14, 0.08), 16, 0, true)
 		else:
 			txt(Vector2(cx - 12, top + 76), "%s V" % num(pf("ratedV", 35.0)), Color(0.92, 0.92, 0.95), 18, 0, true)
-			txt(Vector2(cx, top + 172), "rated %s V: never more" % num(pf("ratedV", 35.0)), INK, 16, 0, true)
+			txt(Vector2(cx, top + 176), "rated %s V: never more" % num(pf("ratedV", 35.0)), INK, 16, 0, true)
 		line(Vector2(cx - 22, top + 140), Vector2(cx - 22, top + 160 + (14 if not bulge else 14)), INK, 3.0); line(Vector2(cx + 22, top + 140), Vector2(cx + 22, top + 150), INK, 3.0)
-		if not bulge: txt(Vector2(cx - 30, top + 190), "+ long leg", INK, 16, 1); txt(Vector2(cx + 30, top + 190), "short leg −", INK, 16, -1)
+		if not bulge: txt(Vector2(cx - 30, top + 206), "+ long leg", INK, 16, 1); txt(Vector2(cx + 30, top + 206), "short leg −", INK, 16, -1)
 
 ## source, R, OUT, C to ground, drawn as a stack at cx; returns the OUT point
 func rc_stack(cx: float, y0: float, y1: float, rr: float, cf_uf: float, vin_label := "", flow := 1.0) -> Vector2:
@@ -96,7 +96,7 @@ func p_tau(r: Rect2) -> void:
 
 func p_probe(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.44; var cy := r.get_center().y
-	line(Vector2(r.position.x + r.size.x * 0.10, cy), Vector2(cx - 90, cy), QCOL.voltage, 4.0); dot(Vector2(cx - 90, cy), 7.0, QCOL.voltage); txt(Vector2(cx - 90, cy - 26), "OUT", INK, 16, 0, true)
+	line(Vector2(r.position.x + r.size.x * 0.10, cy), Vector2(cx - 90, cy), QCOL.voltage, 4.0); dot(Vector2(cx - 90, cy), 7.0, QCOL.voltage); txt(Vector2(cx - 120, cy - 26), "OUT", INK, 16, 0, true)
 	rrect(Rect2(cx - 80, cy - 46, 200, 92), Color(0.20, 0.22, 0.25), INK, 3.0, 10.0); txt(Vector2(cx + 20, cy - 70), "scope clip", INK, 16, 0, true)
 	res(Vector2(cx - 50, cy), Vector2(cx + 100, cy), 0.0, 90.0)
 	line(Vector2(cx + 120, cy), Vector2(cx + 190, cy), DIM, 3.0); gnd(Vector2(cx + 190, cy))
@@ -113,9 +113,9 @@ func p_probe_load(r: Rect2) -> void:
 	var x0 := r.position.x + r.size.x * 0.66
 	var w := rf("off", 2.4); var won := rf("on", 2.0)
 	var vm := maxf(w, 0.1) * 1.15; var h := y1 - y0 - 40
-	vbar(Vector2(x0, y1), h, w / vm, QCOL.voltage, 36); vbar(Vector2(x0 + 90, y1), h, won / vm, QCOL.voltage, 36)
-	txt(Vector2(x0, y1 + 26), "probe off", INK, 16, 0, true); txt(Vector2(x0 + 90, y1 + 26), "probe on", INK, 16, 0, true)
-	txt(Vector2(x0, y1 - h - 18), "%s V" % num(w), QCOL.voltage.darkened(0.3), 17, 0, true); txt(Vector2(x0 + 90, y1 - h * won / vm - 18), "%s V" % num(won), QCOL.voltage.darkened(0.3), 17, 0, true)
+	vbar(Vector2(x0, y1), h, w / vm, QCOL.voltage, 36); vbar(Vector2(x0 + 130, y1), h, won / vm, QCOL.voltage, 36)
+	txt(Vector2(x0, y1 + 26), "probe off", INK, 16, 0, true); txt(Vector2(x0 + 130, y1 + 26), "probe on", INK, 16, 0, true)
+	txt(Vector2(x0, y1 - h - 18), "%s V" % num(w), QCOL.voltage.darkened(0.3), 17, 0, true); txt(Vector2(x0 + 130, y1 - h * won / vm - 18), "%s V" % num(won), QCOL.voltage.darkened(0.3), 17, 0, true)
 
 func p_threshold(r: Rect2) -> void:
 	var x0 := r.position.x + r.size.x * 0.10; var x1 := r.position.x + r.size.x * 0.78; var yb := r.end.y - 50; var yt := r.position.y + 40
@@ -131,7 +131,7 @@ func p_threshold(r: Rect2) -> void:
 		var v := 0.5 + 0.42 * sin(ph) * cos(ph * 0.43 + 1.0)
 		pts.append(Vector2(lerpf(x0, x1, f), yb - (yb - yt) * clampf(v, 0.05, 0.97)))
 	poly(pts, QCOL.voltage, 4.0)
-	txt(Vector2(x1 + 16, yth), "half the rail: %s V" % num(th), INK, 16, -1)
+	txt(Vector2(x1 - 8, yth - 20), "half the rail: %s V" % num(th), INK, 16, 1)
 	txt(Vector2(x0 + 60, (yt + yth) * 0.5), "high: 1", OKC, 18, 0, true); txt(Vector2(x0 + 60, (yth + yb) * 0.5), "low: 0", RED_C, 18, 0, true)
 	rrect(Rect2(x1 + 50, yth - 36, 70, 72), Color(0.20, 0.22, 0.25), INK, 3.0, 6.0); txt(Vector2(x1 + 85, yth), "chip", Color(0.9, 0.9, 0.92), 16, 0, true)
 const RED_C := Color(0.72, 0.14, 0.08)
@@ -223,7 +223,7 @@ func p_rl_rise(r: Rect2) -> void:
 	var lp: Vector2 = L.at.l
 	for k in 3: c.draw_arc(lp + Vector2(0, 10), 40.0 + k * 14.0, 0.2, PI - 0.2, 16, Color(QCOL.field, clampf(ifin / 40.0, 0.2, 0.8)), 2.5, true)
 	txt(lp + Vector2(0, -34), "%s mH" % num(pf("lMh", 100.0)), QCOL.field.darkened(0.0), 16, 0, true)
-	txt(L.at.ra + Vector2(0, 32), "winding %s" % ohm(pf("rWinding", 160.0)), QCOL.resistance.darkened(0.1), 16, 0, true)
+	txt(lp + Vector2(0, 80), "winding %s" % ohm(pf("rWinding", 160.0)), QCOL.resistance.darkened(0.1), 16, 0, true)
 	ring(lp, 60.0, QCOL.power)
 	if rf("rAdd", 0.0) > 0.0: txt(L.at.ra + Vector2(0, -26), "+ %s in series" % ohm(rf("rAdd", 0.0)), QCOL.resistance.darkened(0.1), 16, 0, true)
 	txt(Vector2(lr.get_center().x, lr.end.y + 36), "the field builds slowly: current rises to %s mA" % num(ifin), DIM, 16, 0)
@@ -256,7 +256,6 @@ func p_cap_series(r: Rect2) -> void:
 	var h1 := (ym - y0 - 30) ; var h2 := (y1 - ym - 30)
 	bracket(Vector2(x - 90, y0 + 20), Vector2(x - 90, ym - 6), QCOL.voltage, "%s V" % num(vf("v1", 10.0)), -1)
 	bracket(Vector2(x - 90, ym + 6), Vector2(x - 90, y1 - 20), QCOL.voltage, "%s V" % num(vf("v2", 4.0)), -1)
-	for k in 2: for i in 3: txt(Vector2(x + 150 + i * 28, (y0 + ym) * 0.5 + (0 if k == 0 else (ym - y0)) + 0.0), "+" if i < 0 else "±", QCOL.charge, 18, 0, true)
 	txt(Vector2(x + 220, ym), "the same charge on each the smaller capacitor takes the bigger share", DIM, 16, -1)
 	txt(Vector2(x - 130, y0 - 6), "%s V" % num(vin), QCOL.voltage.darkened(0.3), 16, 1, true)
 

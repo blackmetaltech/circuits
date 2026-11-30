@@ -192,7 +192,7 @@ func p_theta(r: Rect2) -> void:
 			for i in fins + 2: c.draw_rect(Rect2(cx - 45 - fins * 4 + i * (90 + fins * 8) / (fins + 1.0) - 3, cy + 34, 6, 28 + fins * 3), Color(0.62, 0.64, 0.68), true)
 		rrect(Rect2(cx - 36, cy - 30, 72, 50), Color(0.18, 0.19, 0.22), INK, 2.0, 6.0)
 		if on: glow(Vector2(cx, cy - 6), 40.0, QCOL.temperature, clampf((tc - air) / 140.0, 0.0, 1.0))
-		txt(Vector2(cx, cy + 96), names[k], INK, 16, 0, true); txt(Vector2(cx, cy + 122), "%s °C/W" % num(float(ths[k])), QCOL.resistance.darkened(0.1), 16, 0, true)
+		txt(Vector2(cx, cy + 100), names[k], INK, 16, 0, true); txt(Vector2(cx, cy + 128), "%s °C/W" % num(float(ths[k])), QCOL.resistance.darkened(0.1), 16, 0, true)
 		thermo(Vector2(cx + 70, cy + 40), 110.0, (clampf(tc, air, tmax) - air) / (tmax - air) if on else 0.05)
 	tag(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 24), "chip %s °C in %s °C air" % [num(tc), num(air)], QCOL.temperature.darkened(0.15), 18)
 
