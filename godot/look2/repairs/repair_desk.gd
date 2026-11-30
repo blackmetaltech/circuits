@@ -352,7 +352,9 @@ func _status() -> Array:
 		"crt": nums = "DC rail lowest %d V, ripple %s V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), EngineBench._g(float(g.get("extra", 0.0)), 3), roundi(float(g.hi))]
 	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"]}
 	var hk: Array = head.get(gadget.kind, ["Works", "Does not work"])
-	return [str(hk[0] if works else hk[1]), "%s %s" % [str(g.get("note", "")), nums], works]
+	# Q25: the bench runs its test by itself once the gadget holds its range (EngineBench auto_bench); say so before it happens
+	var auto := "" if works or wb.backend.passed else " Once it is right, the bench passes it by itself."
+	return [str(hk[0] if works else hk[1]), "%s %s%s" % [str(g.get("note", "")), nums, auto], works]
 
 func _tick(ok: bool) -> String: return "[x] " if ok else "[  ] "
 
