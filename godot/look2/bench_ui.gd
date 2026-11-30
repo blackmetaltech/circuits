@@ -742,7 +742,11 @@ func _refresh_live() -> void:
 	for id in _spec_vals:
 		var mark: Label = _spec_vals[id][0]; var val: Label = _spec_vals[id][1]
 		var txt := str(live.get(id, ""))
-		if txt == "" and meas.has(id): txt = bench.spec_text(id, float(meas[id]))
+		if txt == "" and meas.has(id):
+			txt = bench.spec_text(id, float(meas[id]))
+			# R10 (11-30): the engine reports the worst condition's value; say which test it is from, so it is not read against the live card
+			var m_in: Dictionary = res.get("measuredIn", {})
+			if m_in.has(id): txt += ", %s test" % str(m_in[id])
 		val.text = txt if txt != "" else "—"
 		if specs.has(id):
 			var ok: bool = bool(specs[id].get("pass", false))

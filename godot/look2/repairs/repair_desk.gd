@@ -287,7 +287,8 @@ func _status() -> Array:
 	match str(g.get("kind", "")):
 		"tape": nums = "Motor %d rpm (%d %% of speed); it should turn %d to %d rpm." % [roundi(float(g.value)), roundi(float(g.ratio) * 100.0), roundi(float(g.lo)), roundi(float(g.hi))]
 		"cd": nums = "Laser %.1f mA; it reads the disc from %d to %d mA." % [float(g.value), roundi(float(g.lo)), roundi(float(g.hi))]
-		"crt": nums = "DC rail lowest %d V, ripple %d V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), roundi(float(g.get("extra", 0.0))), roundi(float(g.hi))]
+		# R10 (11-30): the ripple to three digits, as the engine's test rows give it ("5.83 V", was "6 V")
+		"crt": nums = "DC rail lowest %d V, ripple %s V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), EngineBench._g(float(g.get("extra", 0.0)), 3), roundi(float(g.hi))]
 	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"]}
 	var hk: Array = head.get(gadget.kind, ["Works", "Does not work"])
 	return [str(hk[0] if works else hk[1]), "%s %s" % [str(g.get("note", "")), nums], works]

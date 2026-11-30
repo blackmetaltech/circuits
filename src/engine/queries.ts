@@ -32,7 +32,7 @@ import { liveRig } from './ticket-run';
 import { balanceFormula, rSide } from './nullcheck';
 import { say } from './text';
 import { buildDebrief, starsRule } from './debrief';
-import { hasTool } from './money';
+import { condLabel, hasTool } from './money';
 import { makeUiQueries, scopeTarget, shoebox } from './ui';
 import { gadgetOf } from './gadget';
 import { chargeView } from './charge';
@@ -459,7 +459,7 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       const b = o.tk.lastBench, pack = REGIONS.get(s.region);
       return {
         pass: b.pass, stars: b.stars, metrics: b.metrics, costText: formatMinor(b.metrics.cost, pack), smoked: b.smoked, badSamples: b.badSamples,
-        pay: b.pay ?? 0, payText: b.pay ? formatMinor(b.pay, pack) : '', measured: b.measured ?? {}, thanks: b.pass ? thanksText(o.def, b.measured) : '',
+        pay: b.pay ?? 0, payText: b.pay ? formatMinor(b.pay, pack) : '', measured: b.measured ?? {}, measuredIn: Object.fromEntries(Object.entries(b.measuredIn ?? {}).map(([k, c]) => [k, condLabel(c)])), thanks: b.pass ? thanksText(o.def, b.measured) : '',
         /** An exam stamped FIXED at fewer than 3 stars can be sat again: predict again, bench again (the `retryExam` action). */
         retry: b.pass && o.def.eb === true && b.stars < 3,
         predictions: b.predictions.map((p) => ({ ...p, name: o.def.bench.names[p.id] ? t(o.def.bench.names[p.id]!) : p.id, gradeText: t(PREDICT_GRADE[p.grade] ?? 'bench.predict.miss'), gap: p.truth === 0 ? 0 : sig(((p.entered - p.truth) / Math.abs(p.truth)) * 100, 3) })),

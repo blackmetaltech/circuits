@@ -1,6 +1,6 @@
 // Ticket R-3 "Television" (chapter 9 "Repairs", docs/API-REPAIRS.md). An old colour television: the picture shrinks, rolls and drops out. The low-voltage side:
 // mains (through the bench's isolation transformer, 1:1, behind the keep-out) -> a 4.7 Ω surge resistor -> a 1N4007 bridge -> the main filter capacitor
-// (220 µF 400 V) -> the rectified DC rail (about 315 V, on BPLUS). Not "B+": in a set like this B+ is the regulated line supply (110 .. 150 V) the regulator
+// (220 µF 400 V) -> the rectified DC rail (about 315 V, on the connector RAIL). Not "B+" (nor "BPLUS", the id it had until R11, 11-30): in a set like this B+ is the regulated line supply (110 .. 150 V) the regulator
 // makes FROM this rail. The regulator and line stage are modelled as one constant-current load of 150 mA on the rail (fixture load-cc: the same current
 // whatever the rail's voltage, as a regulator feeding a fixed load draws), and the regulator drops out (the picture fails) when the rail falls under 250 V
 // (the gadget's `level`). The tube (fixture crt-tube, 1 nF) holds the flyback's 25 kV on its anode, on a node of its own (the flyback is not simulated).
@@ -13,7 +13,7 @@
 //   ripple, arrived: 0.15 A x 10 ms / 9.9 µF = 152 V by the same bound; the solver gives 106 V because with a sag that deep the diodes conduct again after
 //            about 7 ms (C dV / I = 9.9 µF x 106 V / 0.15 A = 7.0 ms). The rail swings 217 .. 323 V; at 207 V mains it averages 244 V: fails ripple and mean.
 //   the picture (gadget): the regulator needs the rail >= 250 V; arrived it drops below that for part of every cycle; the healthy rail never leaves 312 .. 318 V.
-//   find it: the scope on BPLUS: 106 V peak to peak against 5.8 V. The explainer turns the ripple back into capacitance: C <= I t / dV = 1.5 mC / 106 V = 14 µF.
+//   find it: the scope on RAIL: 106 V peak to peak against 5.8 V. The explainer turns the ripple back into capacitance: C <= I t / dV = 1.5 mC / 106 V = 14 µF.
 //   naive fixes: a 250 V part sees 351 V at 253 V mains and vents (rating); a 47 µF part ripples 26.9 V; 100 µF and up pass.
 // STORED CHARGE (the safety half of the job; numbers asserted in repairs.test.ts):
 //   the set arrives with the tube at 25 kV (1/2 C V^2 = 0.5 x 1 nF x 25 kV^2 = 0.3125 J) and the capacitor at 300 V (0.5 x 9.9 µF x 300^2 = 0.446 J).
@@ -31,7 +31,7 @@ export const LR_3: LevelDef = {
   board: {
     w: 24, h: 16,
     connectors: [
-      { id: 'L', pad: [2, 2], role: 'mains' }, { id: 'N', pad: [2, 6], role: 'mains' }, { id: 'BPLUS', pad: [22, 2], role: 'probe' }, { id: 'GND', pad: [22, 14], role: 'ground' },
+      { id: 'L', pad: [2, 2], role: 'mains' }, { id: 'N', pad: [2, 6], role: 'mains' }, { id: 'RAIL', pad: [22, 2], role: 'probe' }, { id: 'GND', pad: [22, 14], role: 'ground' },
     ],
     keepOut: [{ x: 0, y: 0, w: 12, h: 14 }],
   },
@@ -62,8 +62,8 @@ export const LR_3: LevelDef = {
     h: 1e-4, settle: 0.2, window: 0.1, ic: 'zero', ambientC: 25,
     conditions: [{ id: '230 V', set: mains(230) }, { id: '207 V', set: mains(207) }, { id: '253 V', set: mains(253) }],
     specs: [
-      { kind: 'metric', id: 'ripple', probe: 'v(bplus)', metric: 'vpp', lo: -1, hi: 20 },
-      { kind: 'metric', id: 'mean', probe: 'v(bplus)', metric: 'mean', lo: 270, hi: 1e4 },
+      { kind: 'metric', id: 'ripple', probe: 'v(rail)', metric: 'vpp', lo: -1e4, hi: 20 },
+      { kind: 'metric', id: 'mean', probe: 'v(rail)', metric: 'mean', lo: 270, hi: 1e4 },
       { kind: 'rating', id: 'ratings' },
     ],
     names: { ripple: 'ticket.R-3.spec.ripple', mean: 'ticket.R-3.spec.mean' },
@@ -74,7 +74,7 @@ export const LR_3: LevelDef = {
   measureFirst: true,
   measureFirstKey: 'bench.measureFirst.repair',
   measureArrived: true,
-  gadget: { kind: 'crt', probe: 'v(bplus)', part: 'f7', lo: 0, hi: 20, level: 250 },
+  gadget: { kind: 'crt', probe: 'v(rail)', part: 'f7', lo: 0, hi: 20, level: 250 },
   charge: {
     parts: [{ uid: 'f7', v0: 25000 }, { uid: 'x1', v0: 300 }],
     safeV: 50, meterMax: 1000,

@@ -133,7 +133,7 @@ describe('R-3 television: the B+ filter capacitor and the stored charge', () => 
     const why = b.failures.map((f: any) => f.text).join(' | ');
     expect(why).toMatch(/dried out/); expect(why).toMatch(/marked 220 µF/);
   });
-  it('findable with the scope on BPLUS: 106 V of ripple and the picture dropping out, against 5.8 V and a steady picture once fixed', () => {
+  it('findable with the scope on RAIL: 106 V of ripple and the picture dropping out, against 5.8 V and a steady picture once fixed', () => {
     const e = open('R-3'); ok(e, 'readSafety'); ok(e, 'attachProbe', 1, [22, 2]); ok(e, 'power', true); ok(e, 'advance', 8); ok(e, 'advance', 7);
     const w = tk(e).live.watch!; expect(w[1]! - w[0]!).toBeGreaterThan(95); expect(w[3]!).toBeLessThan(0.999);
     const g = q(e, 'gadget'); expect(g.works).toBe(false); expect(g.note).toMatch(/drops out/);
@@ -190,7 +190,9 @@ describe('R-3 television: the B+ filter capacitor and the stored charge', () => 
   });
   it('the ref (discharge, check, a new 220 µF 400 V) passes at all three mains voltages; a 250 V part vents at 253 V; a 47 µF part ripples over 20 V', () => {
     const e = fixed('R-3'); const b = q(e, 'benchResult'); expect(b.pass).toBe(true);
-    expect(b.measured.ripple).toBeLessThan(6); expect(b.measured.mean).toBeGreaterThan(340);
+    expect(b.measured.ripple).toBeLessThan(6); expect(b.measuredIn.ripple).toBe('253 V');
+    // R10: the row quotes the worst case, 207 V mains (283 V, header of R-3.ts), not the last test run (253 V, 348 V)
+    expect(b.measuredIn.mean).toBe('207 V'); expect(Math.abs(b.measured.mean - 283)).toBeLessThan(1.5);
     const lowV = open('R-3'); discharge(lowV); ok(lowV, 'swapVariant', 'x1', '250V'); ok(lowV, 'setValue', 'x1', 220e-6);
     const bl = bench(lowV); expect(bl.pass).toBe(false); expect(bl.failures.map((f: any) => f.text).join(' ')).toMatch(/250 V\) saw 351 V/);
     const small = open('R-3'); discharge(small); ok(small, 'setValue', 'x1', 47e-6);

@@ -141,7 +141,7 @@ export function benchTicketRaw(s: NodeState, def: LevelDef): BenchOut {
     failures: failuresAll.map((f) => richer(f, out.causes)).sort((a, b) => Number(b.key.startsWith('smoke.')) - Number(a.key.startsWith('smoke.'))).slice(0, BENCH_FAILURE_CAP).map((f) => ({ key: f.key, vars: { ...f.vars } })),
     stars, smoked: out.smoked,
     predictions: out.predictions.map((p) => ({ id: p.id, entered: p.entered, truth: p.truth, grade: p.grade })),
-    badSamples: out.badSamples, measured: out.values,
+    badSamples: out.badSamples, measured: out.values, ...(Object.keys(out.valuesIn).length > 0 ? { measuredIn: out.valuesIn } : {}),
   };
   return { result, causes: out.causes };
 }

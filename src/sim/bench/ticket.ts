@@ -36,8 +36,11 @@ export interface TicketBenchOut {
   causes: BenchFailure[];
   predictions: { id: string; entered: number; truth: number; grade: string }[];
   badSamples: Record<string, number[]>;
-  /** What the bench measured for each level / metric spec (the last condition that measured it). */
+  /** What the bench measured for each level / metric spec: the value in the condition that sets the spec's margin (the worst case, the first such condition on a
+   *  tie), so the number shown beside a row is the one that decides it. Was "the last condition" (R10, 11-30): R-3's row showed the 253 V average, 348 V. */
   values: Record<string, number>;
+  /** The condition id each `values` entry was measured in (present for every entry of a bench with more than one condition). */
+  valuesIn: Record<string, string>;
 }
 
 const BIG = 1e30;
@@ -49,7 +52,7 @@ const nodesOf = (probe: string): string[] => {
 export function runTicketBench(inp: TicketBenchInput): TicketBenchOut {
   const { plan } = inp;
   const failures: BenchFailure[] = [], badSamples: Record<string, number[]> = {}, predictions: TicketBenchOut['predictions'] = [];
-  const marginOf = new Map<string, number>(), values: Record<string, number> = {};
+  const marginOf = new Map<string, number>(), values: Record<string, number> = {}, valuesIn: Record<string, string> = {}, valueMargin = new Map<string, number>();
   const failedIds = new Set<string>();
   const specIds: string[] = [...plan.specs.map((s) => s.id)];
   if (!specIds.includes('ratings')) specIds.push('ratings');
@@ -60,7 +63,7 @@ export function runTicketBench(inp: TicketBenchInput): TicketBenchOut {
   const burnt = refuseSmoked({ smoked: [...inp.smoked] }, inp.board.parts.map((p) => p.uid));
   if (burnt.length > 0) {
     for (const f of burnt) failures.push(f);
-    return { pass: false, failures, rows: specIds.map((id) => ({ id, pass: false, margin: -1 })), supplyPowerW: 0, smoked: burnt.map((b) => String(b.vars.part)), causes, predictions, badSamples, values };
+    return { pass: false, failures, rows: specIds.map((id) => ({ id, pass: false, margin: -1 })), supplyPowerW: 0, smoked: burnt.map((b) => String(b.vars.part)), causes, predictions, badSamples, values, valuesIn: plan.conditions.length > 1 ? valuesIn : {} };
   }
 
   // cheap precondition: does every spec probe resolve on this board, in every condition? (netlist only, no simulation)
@@ -151,9 +154,12 @@ export function runTicketBench(inp: TicketBenchInput): TicketBenchOut {
     if (r.failures.length > 0 && r.failures.every((f) => f.vars.id === undefined)) for (const id of specIds) failedIds.add(id);   // a whole-bench failure (cost gate, no convergence)
     for (const s of specs) {
       const v = r.metrics[s.id]; if (v === undefined) continue;
-      if ((s.kind === 'level' || s.kind === 'metric') && Number.isFinite(v)) values[s.id] = v;
       let m = 0;
       if (s.kind === 'level' || s.kind === 'metric') m = Number.isNaN(v) ? -1 : Math.min(v - s.lo, s.hi - v);
+      if ((s.kind === 'level' || s.kind === 'metric') && Number.isFinite(v)) {
+        const vm = valueMargin.get(s.id);
+        if (vm === undefined || m < vm) { values[s.id] = v; valuesIn[s.id] = cond.id; valueMargin.set(s.id, m); }
+      }
       else if (s.kind === 'band') m = -v;
       else if (s.kind === 'match') m = Number.isNaN(v) ? -1 : v;
       else if (s.kind === 'mask') m = v;
@@ -171,5 +177,5 @@ export function runTicketBench(inp: TicketBenchInput): TicketBenchOut {
   const worst = new Map<string, number>();
   causes.forEach((c, k) => { if (!c.key.startsWith('rating.')) return; const id = `${c.key}|${String(c.vars.part)}`, w = worst.get(id); const ratio = (x: number): number => Number(causes[x]!.vars.value) / Math.max(1e-12, Number(causes[x]!.vars.limit)); if (w === undefined || ratio(k) > ratio(w)) worst.set(id, k); });
   const keep = causes.filter((c, k) => !c.key.startsWith('rating.') || worst.get(`${c.key}|${String(c.vars.part)}`) === k);
-  return { pass: failures.length === 0, failures, rows, supplyPowerW: conds > 0 ? powerSum / conds : 0, smoked: smokedOut, causes: keep, predictions, badSamples, values };
+  return { pass: failures.length === 0, failures, rows, supplyPowerW: conds > 0 ? powerSum / conds : 0, smoked: smokedOut, causes: keep, predictions, badSamples, values, valuesIn: plan.conditions.length > 1 ? valuesIn : {} };
 }

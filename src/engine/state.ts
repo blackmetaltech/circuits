@@ -61,6 +61,8 @@ export interface BenchResult {
   badSamples: Record<string, number[]>;
   /** What the bench measured for each level / metric spec (SI units): the numbers a customer's thank-you may quote. */
   measured?: Record<string, number>;
+  /** The bench condition id each `measured` value comes from (the worst case for that spec); only on a bench with more than one condition. */
+  measuredIn?: Record<string, string>;
   /** Minor units paid into the wallet by THIS pass (absent when nothing was paid). */
   pay?: number;
   /** Minor units of burnt-part replacements taken out of this pass's pay. */
