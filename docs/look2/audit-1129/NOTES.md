@@ -336,3 +336,10 @@ Not done, with numbers:
   cable winds round the button; the torch shot still has loops on the board (red meter lead, lower left) and the probe cable runs down the front of the case.
   Not a yes.
 
+
+### Lead decision after the close-out (Ingrid, 11-30)
+One helper pass, as briefed. look2_wires_flow 781 checks, 164 failed (188). No lead crosses a case or the board by eye; the
+penetrations left are under 1 mm. W1 low, W2 medium (visible: a loop on the red lead at the rim on 3-2, the red meter lead
+loop on the testbed board, mat zigzag 4 -> 20 from the wider lip). The flow stays red and the gate report says so; nothing
+was lowered. Repairs, primers and the sweep come first. If context is left after the playtest: one narrow pass on the mat
+zigzag (turn cost in RimGuide.choose) and the two visible loops, nothing else.
