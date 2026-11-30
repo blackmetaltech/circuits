@@ -235,7 +235,7 @@ func set_parked_line(line: PackedVector3Array, ctrl := -1) -> void:
 	var loc := PackedVector3Array()
 	for p in line: loc.append(inv * p)
 	_parked_cable.mesh = MeshKit.tube(loc, 0.0017, 8)
-	_parked_cable.mesh.set_meta("ctrl", ctrl)
+	_parked_cable.mesh.set_meta("rope", ctrl)
 
 ## 0.7: where a probe cable leaves channel ch's BNC (world), and the BNC's outward direction.
 func bnc_world(ch: int) -> Vector3: return to_global(Vector3(0.070 + 0.036 * float(clampi(ch, 1, 2) - 1), CY - 0.052, Z0 + 0.014))

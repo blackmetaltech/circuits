@@ -29,7 +29,7 @@ func drawn() -> Array:
 			var loc: PackedVector3Array = mi.mesh.get_meta("path")
 			var w := PackedVector3Array()
 			for p in loc: w.append(mi.global_transform * p)
-			out.append([_name(mi), w, float(mi.mesh.get_meta("radius")), int(mi.mesh.get_meta("ctrl", -1))])
+			out.append([_name(mi), w, float(mi.mesh.get_meta("radius")), int(mi.mesh.get_meta("rope", -1))])
 		for c in n.get_children(): stack.append(c)
 	return out
 
@@ -56,14 +56,33 @@ func _name(mi: Node) -> String:
 		p = p.get_parent()
 	return CableRoute._path_name(mi)
 
-func audit(tag: String) -> void:
+## 0.7 (rope method): the audit reads the SETTLED state. Frames pass until every lead is at rest; a cap that is hit fails.
+const REST_CAP := 240
+func settle(tag: String) -> int:
 	await _frames(2)
+	var f := 0
+	while wb.ropes_busy() > 0 and f < REST_CAP:
+		await process_frame; f += 1
+	var capd := 0
+	for k in wb._ropes: if (wb._ropes[k] as Rope).capped: capd += 1
+	ok(wb.ropes_busy() == 0 and capd == 0, "%s: every lead is at rest (%d frames; cap %d; %d frozen by the iteration cap)" % [tag, f, REST_CAP, capd])
+	await _frames(1)
+	return f
+
+func audit(tag: String) -> void:
+	await settle(tag)
 	var solids := CableRoute.collect(wb, [wb.cables_root])
 	if OS.get_environment("WIRES_VERBOSE") != "":
 		var rs: Array = wb.solids(); var nf := 0
 		for x in rs: if str(x[1]).begins_with("fr4"): nf += 1
 		print("    [%s] routing solids %d (fr4 %d, frame %d / cached at %d), check solids %d" % [tag, rs.size(), nf, Engine.get_process_frames(), wb._solids_at, solids.size()])
 	var ws := drawn()
+	if OS.get_environment("WIRES_DUMP") != "":   # a look at the settled leads and the solids (plotted by hand while fixing), never in the suite
+		var js := {"tag": tag, "wires": [], "solids": []}
+		for w in ws: js.wires.append({"n": w[0], "r": w[2], "p": Array(w[1]).map(func(v): return [snappedf(v.x, 0.0001), snappedf(v.y, 0.0001), snappedf(v.z, 0.0001)])})
+		for sl in solids: js.solids.append([sl[0].position.x, sl[0].position.y, sl[0].position.z, sl[0].size.x, sl[0].size.y, sl[0].size.z, str(sl[1])])
+		var fh := FileAccess.open(OS.get_environment("WIRES_DUMP") + "/" + tag.replace(" ", "_").replace(",", "") + ".json", FileAccess.WRITE)
+		fh.store_string(JSON.stringify(js)); fh.close()
 	var bad := 0; var first := ""
 	for w in ws:
 		var hits := CableRoute.penetrations(w[1], float(w[2]), solids)
@@ -91,14 +110,35 @@ func audit(tag: String) -> void:
 	for w in ws:
 		var lead := not str(w[0]).begins_with("wire")
 		var why := _shape(w[1], lead)   # on-board jumpers are bent square at their pads: sawtooth rule only
-		# 0.7 (W2): a lead is a few control points (stub ends and at most a few waypoints), never a path search
-		if why == "" and lead and (int(w[3]) < 0 or int(w[3]) > MAX_CTRL): why = "%d control points (at most %d; -1: not a constructed lead)" % [int(w[3]), MAX_CTRL]
+		# 0.7 (rope method): a lead is a rope of 6 to 64 points that settled (it replaces the old limit of 6 control points of the constructive router)
+		if why == "" and lead and (int(w[3]) < Rope.N_MIN or int(w[3]) > Rope.N_MAX): why = "%d rope points (%d to %d; -1: not a rope)" % [int(w[3]), Rope.N_MIN, Rope.N_MAX]
 		if why == "" and lead: why = _lead_shape(w[1], float(w[2]))
+		if why == "" and lead: why = _lead_lies(w[1], float(w[2]), solids)
 		if why != "":
 			ugly += 1
 			if ufirst == "": ufirst = "%s: %s" % [w[0], why]
 			if OS.get_environment("WIRES_VERBOSE") != "": print("    shape [%s] %s: %s (ends %s %s)" % [tag, w[0], why, str(w[1][0]), str(w[1][w[1].size() - 1])])
 	ok(ugly == 0, "%s: %d wires lie smoothly, %d do not%s" % [tag, ws.size() - ugly, ugly, (" (first: " + ufirst + ")") if ufirst != "" else ""])
+
+## 0.7: a lead hangs like a lead. Longer than its chord by more than 3 % (and the ends not close): it touches the mat or a solid somewhere
+## between its ends (a taut diagonal floating over the bench fails); and no point of it, ends apart, is off the bench mat.
+func _lead_lies(l: PackedVector3Array, r: float, solids: Array) -> String:
+	var sm := _samples(l)
+	var total := 0.0
+	for i in range(1, l.size()): total += l[i].distance_to(l[i - 1])
+	var chord := l[0].distance_to(l[l.size() - 1])
+	var touch := false
+	var acc := 0.0
+	for si in sm.size():
+		var q: Vector3 = sm[si][0]
+		if si > 0: acc += q.distance_to(sm[si - 1][0])
+		if acc < 0.016 or total - acc < 0.016: continue
+		if q.x < -0.33 or q.x > 0.33 or q.z < -0.16 or q.z > 0.30: return "leaves the bench mat at %s" % str(q)
+		if q.y <= CableRoute.FLOOR + r + 0.002: touch = true
+		elif not touch:
+			for sl in solids: if CableRoute.inside(sl, q, r + 0.003): touch = true; break
+	if chord > 0.06 and total > chord * 1.03 and not touch: return "floats: %.0f mm longer than its %.0f mm chord and touches neither the mat nor a solid" % [(total - chord) * 1000.0, chord * 1000.0]
+	return ""
 
 ## part pins the scope probe is accepted on (the engine refuses a hole that is not connected to anything), far from where it is
 func probe_pins(want: int) -> Array:
@@ -117,30 +157,54 @@ func probe_pins(want: int) -> Array:
 	wb.sync_board()
 	return out
 
-## 0.7 (W6): all leads of the job routed from cold (no cached lead) in under 5 ms, and a moved scope probe reroutes in under 2 ms.
-## The solids are collected once before the clock starts (they are cached per frame in play); that cost is printed, not asserted.
-const ROUTE_BUDGET_MS := 5.0
+## 0.7 (W6, rope method; replaces the two budgets of the constructive router: "all leads routed cold in 5 ms" and "a moved probe
+## reroutes in 2 ms", which measured a method that is gone): the work is spread over frames, so what is bounded is the work of ONE frame.
+##   - a probe dragged (the nearest accepted pin, one frame per step, 12 steps): at most DRAG_BUDGET_MS of wire work in any frame
+##   - the job's leads laid from nothing (every lead of the job on the bench): at most SETTLE_BUDGET_MS in any frame, and every lead at
+##     rest within REST_FRAMES frames (0.6 s at 60 frames a second)
+## "Wire work" is everything the bench spends on leads in a frame: routing, rope iterations, lead meshes (Workbench.wire_us).
 const DRAG_BUDGET_MS := 2.0
+const SETTLE_BUDGET_MS := 3.0
+const REST_FRAMES := 36
 func budget(t: String) -> void:
-	if not wb.has_method("route_all_cold"):
-		ok(false, t + ": the bench can time its lead routing (route_all_cold)"); return
-	var r: Dictionary = wb.route_all_cold()
-	print("    [%s] routing: %d leads in %.2f ms (solids %d collected in %.2f ms)" % [t, int(r.leads), float(r.ms), int(r.solids), float(r.collect_ms)])
-	ok(int(r.leads) > 0 and float(r.ms) < ROUTE_BUDGET_MS, "%s: %d leads routed in %.2f ms (under %.0f ms)" % [t, int(r.leads), float(r.ms), ROUTE_BUDGET_MS])
-	var b: Board3D = wb.board
-	# a probe moved one pad, then another: the routing of every frame until the bench is still again, per move
-	var worst := 0.0; var runs := 0
-	var pins := probe_pins(2)
-	ok(pins.size() == 2, "%s: two part pins the probe may go on (%s)" % [t, str(pins)])
-	for pad in pins:
-		wb.route_usec = 0; wb.route_runs = 0
-		var rr: Dictionary = wb.backend.set_probe("ch1", pad)
-		wb.sync_board()
-		await _frames(3)
-		if OS.get_environment("WIRES_VERBOSE") != "": print("    [%s] probe to %s: %s, probes %s, %d leads" % [t, str(pad), str(rr), str(wb.backend.probes.get("ch1")), wb.route_runs])
-		worst = maxf(worst, float(wb.route_usec) / 1000.0); runs += wb.route_runs
-	print("    [%s] probe drag: %d leads rerouted over two moves, worst move %.2f ms of routing" % [t, runs, worst])
-	ok(runs > 0 and worst < DRAG_BUDGET_MS, "%s: a moved probe reroutes in %.2f ms (under %.0f ms)" % [t, worst, DRAG_BUDGET_MS])
+	wb.wire_max_us = 0; wb.wire_wait_max_us = 0
+	wb.rope_reset_all()
+	var f := 0
+	while (f < 3 or wb.ropes_busy() > 0) and f < REST_CAP:
+		await process_frame; f += 1
+	var ms := float(wb.wire_max_us) / 1000.0
+	if OS.get_environment("WIRES_VERBOSE") != "": for k in wb._ropes: var rp: Rope = wb._ropes[k]; print("      rope %s n %d iters %d motion %.2f mm rest %s capped %s" % [k, rp.n, rp.iters, rp.motion * 1000.0, str(rp.rest), str(rp.capped)])
+	print("    [%s] leads laid from nothing: %d ropes at rest after %d frames, worst frame %.2f ms of wire work (+ %.2f ms waiting for the rope threads, which a frame of rendering hides in play)" % [t, wb._ropes.size(), f, ms, float(wb.wire_wait_max_us) / 1000.0])
+	var capped := 0
+	for k in wb._ropes: if (wb._ropes[k] as Rope).capped: capped += 1
+	ok(wb._ropes.size() > 0 and wb.ropes_busy() == 0 and f <= REST_FRAMES and capped == 0, "%s: %d leads at rest %d frames after they are laid (at most %d; %d frozen by the iteration cap)" % [t, wb._ropes.size(), f, REST_FRAMES, capped])
+	ok(ms < SETTLE_BUDGET_MS, "%s: worst frame while the leads settle %.2f ms (under %.0f ms)" % [t, ms, SETTLE_BUDGET_MS])
+	await _frames(Workbench.SETTLE_FRAMES + 4)
+	# a probe dragged: each step is the nearest pin the engine accepts, so the cable follows in small moves
+	var cur = wb.backend.probes.get("ch1", null)
+	if cur == null:   # a job whose reference is not built: the probe goes on the first pin the engine accepts
+		var first_pin := probe_pins(1)
+		if not first_pin.is_empty(): wb.backend.set_probe("ch1", first_pin[0]); cur = first_pin[0]; await _frames(Workbench.SETTLE_FRAMES + 4)
+	if cur == null: ok(false, t + ": no pin the scope probe is accepted on, so nothing to drag"); return
+	var pins: Array = []
+	for p in wb.backend.parts:
+		for pin in p.get("pins", []): pins.append([int(pin[0]), int(pin[1])])
+	var here: Array = [int(cur[0]), int(cur[1])]
+	var steps := 0; var seen := {str(here): true}
+	wb.wire_max_us = 0
+	while steps < 12:
+		pins.sort_custom(func(x, y): return (x[0] - here[0]) ** 2 + (x[1] - here[1]) ** 2 < (y[0] - here[0]) ** 2 + (y[1] - here[1]) ** 2)
+		var next: Array = []
+		for c in pins:
+			if seen.has(str(c)): continue
+			seen[str(c)] = true
+			if bool(wb.backend.set_probe("ch1", c).get("ok", false)): next = c; break
+		if next.is_empty(): break
+		here = next; steps += 1
+		await process_frame
+	var dms := float(wb.wire_max_us) / 1000.0
+	print("    [%s] probe dragged over %d pins: worst frame %.2f ms of wire work" % [t, steps, dms])
+	ok(steps >= 2 and dms < DRAG_BUDGET_MS, "%s: a probe dragged over %d pins: worst frame %.2f ms (under %.0f ms)" % [t, steps, dms, DRAG_BUDGET_MS])
 
 func _shape(l: PackedVector3Array, kinks := true) -> String:
 	var sm := _samples(l)
@@ -179,7 +243,6 @@ func _shape(l: PackedVector3Array, kinks := true) -> String:
 		if u.length() > 1e-4 and v.length() > 1e-4 and rad_to_deg(u.angle_to(v)) > 60.0: return "kink of %d degrees in 10 mm at %s" % [int(rad_to_deg(u.angle_to(v))), str(pts[m])]
 	return ""
 
-const MAX_CTRL := 6         ## control points of a lead besides its two terminals
 const MIN_BEND := 0.008     ## a test lead is not bent tighter than 8 mm radius anywhere (3 mm chords)
 ## 0.7 (W2): the lead rules. Min bend radius 8 mm (circumradius of three points 3 mm apart along the line); no turn over 90 degrees
 ## between two consecutive drawn segments; where the lead lies on the mat, its course over the mat (seen from above) bends one way or
