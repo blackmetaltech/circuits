@@ -190,7 +190,7 @@ func _concept(id: String, pics: Array) -> void:
 	await _frames(3)
 	ok(dk.concept != null and is_instance_valid(dk.concept) and dk.concept.panel.is_visible_in_tree(), "%s: the idea cards open as the job arrives" % id)
 	if dk.concept == null or not is_instance_valid(dk.concept): return
-	var st: Array = dk.concept.steps()
+	var st: Array = dk.concept.cur_card().steps
 	var got: Array = st.map(func(x): return str(x.get("pic", "")))
 	ok(got == pics, "%s: the cards are %s (%s)" % [id, str(pics), str(got)])
 	var bad: Array = []; var nonum: Array = []
@@ -210,8 +210,8 @@ func _concept(id: String, pics: Array) -> void:
 	await _frames(2)
 	ok(dk.concept == null or not is_instance_valid(dk.concept), "%s: Next through the last card closes them" % id)
 	dk.show_concept(0); await _frames(3)
-	ok(dk.concept != null and is_instance_valid(dk.concept) and dk.concept.step == 0, "%s: How it works opens the cards again" % id)
-	dk.concept.close_card(); await _frames(2)
+	ok(dk.concept != null and is_instance_valid(dk.concept) and dk.concept.at == 0, "%s: How it works opens the cards again" % id)
+	dk.concept.skip(); await _frames(2)
 	ok(not is_instance_valid(dk.concept), "%s: Skip closes them" % id)
 
 func _run() -> void:

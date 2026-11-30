@@ -18,7 +18,7 @@ const BRAND := {"6-1": "STREETAMP", "6-2": "ACIDIX", "6-3": "STUDIO NINE", "6-4"
 const DUAL := ["6-1", "6-2", "6-3", "6-4", "6-6", "6-7"]
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	OS.add_logger(trap)
 	_run()
 

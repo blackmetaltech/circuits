@@ -373,7 +373,7 @@ func _samples(l: PackedVector3Array) -> Array:
 	return out
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	wb = Workbench.new(); root.add_child(wb)
 	no_wait_on_the_frame_path()
 	wb.rope_sync = true   # the audits solve the ropes on the main thread, in the frame, so a run gives the same lines every time (budget() runs the threads)

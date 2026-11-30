@@ -35,23 +35,14 @@ func setup(w: Workbench, g: RepairGadget) -> void:
 	panel.name = "RepairCard"
 	_shot_hooks()
 	_refresh(true)
-	# the idea cards come first, once per repair in a session (R-3: before the safety card); "How it works" opens them again.
-	# Shots skip them unless CB_CONCEPT=<step> asks for one.
-	var cc := OS.get_environment("CB_CONCEPT")
-	var tid := str(wb.backend.ticket.get("id", ""))
-	if cc != "" and cc != "0": show_concept(int(cc) - 1)
-	elif cc == "" and not OS.has_environment("CB_SHOT") and not SEEN.has(tid): show_concept(0)
+	# the idea cards come first, once per save (the workbench opens them when the job is open: R-3's before its safety card); "How it works"
+	# on the ticket (and the key I) opens them again.
 
-static var SEEN := {}
-var concept: ConceptCard
+var concept: PrimerCard:
+	get: return wb.primer if wb != null else null
 
 ## Open the idea cards for this repair at step `at` (the engine's primer query; nothing opens when it has none).
-func show_concept(at := 0) -> void:
-	var d = wb.backend._q("primer", [str(wb.backend.ticket.get("id", ""))])
-	if not (d is Dictionary) or (d as Dictionary).get("steps", []).is_empty(): return
-	if concept and is_instance_valid(concept): concept.queue_free()
-	SEEN[str(wb.backend.ticket.get("id", ""))] = true
-	concept = ConceptCard.open(wb, d, at)
+func show_concept(at := 0) -> void: wb.show_primers(0, at)
 
 ## QA/shot hooks (run before the bench's CB_L2_REF / CB_POWER): CB_REPAIR_SAFE=1 makes R-3 safe the expert's way (the engine's
 ## dischargeActions: card, HV probe on the anode, lead on the capacitor, meter check); CB_REPAIR_TOOL=id,x,y clips a tool on a pad;

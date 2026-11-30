@@ -56,10 +56,17 @@ func _input(e: InputEvent) -> void:
 		if jm.axis == JOY_AXIS_TRIGGER_RIGHT and jm.axis_value > 0.6 and not bool(axes.get(-1, false)):
 			axes[-1] = true; _key(KEY_R)
 		elif jm.axis == JOY_AXIS_TRIGGER_RIGHT and jm.axis_value < 0.3: axes[-1] = false
+		if jm.axis == JOY_AXIS_TRIGGER_LEFT and jm.axis_value > 0.6 and not bool(axes.get(-2, false)):   # LT: How it works (the concept cards)
+			axes[-2] = true
+			if _on_bench() and not bench.primer_open(): _key(KEY_I)
+		elif jm.axis == JOY_AXIS_TRIGGER_LEFT and jm.axis_value < 0.3: axes[-2] = false
 		if _on_bench(): get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and _on_bench():
 		var jb := e as InputEventJoypadButton
 		get_viewport().set_input_as_handled()
+		if bench.primer_open():   # the concept cards take the pad while they are open
+			if jb.pressed: bench.primer.pad_button(jb.button_index)
+			return
 		if not active: active = true; pos = get_viewport().get_mouse_position() if get_viewport().get_mouse_position() != Vector2.ZERO else pos; queue_redraw()
 		match jb.button_index:
 			JOY_BUTTON_A: _mouse(MOUSE_BUTTON_LEFT, jb.pressed)
@@ -135,7 +142,7 @@ func _key(kc: int) -> void:
 		Input.parse_input_event(k)
 
 ## 0.6 (Rui, pad pass: "nothing tells me which button is the wire tool"): while the ring shows, a plate at the top right lists the pad.
-const LEGEND := ["A  click", "B  drop tool / remove", "D-pad up  wire", "D-pad down  meter leads", "LB / RB  value or zoom", "X  power    Y  test", "Right stick  orbit"]
+const LEGEND := ["A  click", "B  drop tool / remove", "D-pad up  wire", "D-pad down  meter leads", "LB / RB  value or zoom", "X  power    Y  test", "LT  how it works", "Right stick  orbit"]
 
 func _draw() -> void:
 	if not active or not _on_bench(): return

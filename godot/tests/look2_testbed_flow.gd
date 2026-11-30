@@ -15,7 +15,7 @@ func _frames(n: int) -> void:
 	for i in n: await process_frame
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	_run()
 
 func _t() -> float: return float(wb.backend.frame.get("t", -1.0))

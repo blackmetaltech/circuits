@@ -15,7 +15,7 @@ func ok(cond: bool, what: String) -> void:
 	else: fails += 1; print("  FAIL ", what)
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	var wb := Workbench.new(); root.add_child(wb)
 	for i in 20: await process_frame
 	for t in ["1-1", "2-1", "2-3"]:

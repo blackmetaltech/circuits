@@ -13,7 +13,7 @@ var checks := 0
 const BAD := ["real", "really", "reality", "realistic", "realism"]
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	OS.add_logger(trap)
 	_run()
 

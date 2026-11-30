@@ -42,7 +42,7 @@ func empty_spot() -> Vector2:
 	return Vector2(-1, -1)
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	wb = Workbench.new(); root.add_child(wb)
 	await _frames(20)
 	wb.start_job("1-1"); await _frames(5)

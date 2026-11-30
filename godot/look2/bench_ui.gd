@@ -360,6 +360,8 @@ func _job_card() -> void:
 	var h1 := _ink(head, "REPAIR TICKET  %s" % str(t.get("id", "")), 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)
 	_ink(v, str(t.get("title", "")), 28, INK, f_semi, false)
+	if bench.has_primers() and not _focus_view() and bench.repair_desk == null:
+		var hb := _key(v, "How it works", func(): bench.show_primers(), "I"); hb.name = "HowItWorks"
 	if _focus_view():
 		if not bench.last_failure.is_empty(): _ink(v, str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
 		_ink(v, "Key 2 returns to the work view.", 15, Color(0.30, 0.28, 0.25), f_sans)

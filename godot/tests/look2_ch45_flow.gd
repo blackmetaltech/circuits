@@ -16,7 +16,7 @@ const ORDER := ["4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "
 const BRAND := {"4-1": "VOLTEX", "4-2": "HALCYON", "4-3": "LAYERLINE", "4-4": "BENCH", "4-5": "EXAM", "5-1": "BREEZE", "5-2": "GLOWRAIL", "5-3": "ROBOCLUB", "5-4": "JUNO MUSIC", "5-5": "EXAM"}
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	OS.add_logger(trap)
 	_run()
 

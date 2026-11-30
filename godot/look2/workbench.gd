@@ -52,6 +52,7 @@ var last_failure := {}              ## {title, text, hint} shown in the UI
 var case_node: DeviceCase                ## the customer's device around the board (jobs only)
 var repair_desk: RepairDesk              ## chapter 9 hook: the gadget's motion, R-3's safety card and discharge tools (null off a repair)
 var handed := false
+var primer: PrimerCard                  ## the concept cards while they are open (null otherwise)
 var tool := "select"                 ## select | place | wire | probe | red | black
 var place_item: Dictionary = {}
 var place_rot := 0
@@ -505,7 +506,7 @@ func start_job(id := "") -> void:
 	if not _campaign:
 		# one save with the classic stall: chapter 1 progress and the wallet carry between the two looks
 		if not _nosave() and backend.has_save(): backend.load_game()
-		else: backend.new_game()
+		else: backend.new_game(); PrimerSeen.reset()
 		_campaign = true
 	if id == "": id = OS.get_environment("CB_L2_TICKET") if OS.get_environment("CB_L2_TICKET") != "" else first_open_ticket()
 	mode = "job"; ticket_id = id; _paid_text = ""
@@ -548,6 +549,7 @@ func start_job(id := "") -> void:
 	sync_board(); changed.emit()
 	if OS.get_environment("CB_L2_GHOST") != "": _ghost_demo.call_deferred()
 	if cs == "handed": get_tree().create_timer(2.5).timeout.connect(func(): hand_back())
+	maybe_open_primers()
 
 func case_closed() -> bool: return case_node != null and case_node.state != "open"
 
@@ -598,6 +600,74 @@ func start_free() -> void:
 		backend.add_wire([7, 9], [9, 9]); backend.add_wire([4, 11], [3, 11])
 	if OS.get_environment("CB_POWER") == "1": backend.set_power(true)
 	set_view(int(OS.get_environment("CB_VIEW")) if OS.get_environment("CB_VIEW") != "" else 1, OS.get_environment("CB_VIEW") != ""); sync_board(); changed.emit()
+
+## ------------------------------------------------------------------------------------------------ concept cards
+
+## The cards that open before this job: the engine's `primers` query (a list), or chapter 9's single `primer` card as a one-card list.
+func primers_for(id: String) -> Array:
+	var d = backend._q("primers", [id])
+	if d is Array and not (d as Array).is_empty(): return d
+	var d2 = backend._q("primer", [id])
+	if d2 is Dictionary and not ((d2 as Dictionary).get("steps", []) as Array).is_empty(): return [d2]
+	return []
+
+func has_primers() -> bool: return mode == "job" and not primers_for(ticket_id).is_empty()
+
+## Opens the cards: at card `ci`, step `si` (0-based). The "How it works" key and button call it with no arguments.
+func show_primers(ci := 0, si := 0) -> void:
+	if mode != "job": return
+	var cards := primers_for(ticket_id)
+	if cards.is_empty(): return
+	if primer and is_instance_valid(primer): primer.queue_free()
+	PrimerSeen.mark(cards)
+	primer = PrimerCard.open(self, cards, ci, si, "Start the repair" if ticket_id.begins_with("R-") else "Start the job")
+	primer.closed.connect(func(_f: bool): changed.emit())
+	changed.emit()
+
+
+## QA hook (CB_PRIMER_SHEET=<dir>): every step of the job's cards as a cropped PNG of the card, demo steps at the first and the last option of their first
+## control (dir/<card>-<step>[-a|-b].png); then quits. Needs a window (a GPU shot), never headless.
+func _primer_sheet(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	show_primers()
+	await get_tree().process_frame
+	var pc := primer
+	for i in pc.flat.size():
+		pc.go(i); pc._place()
+		var variants: Array = [""]
+		var dm := pc.demo()
+		if not dm.is_empty():
+			var cn: Dictionary = dm.controls[0]
+			var lo := float(cn.min) if str(cn.kind) == "range" else float(cn.options[0])
+			var hi := float(cn.max) if str(cn.kind) == "range" else float(cn.options[cn.options.size() - 1])
+			variants = ["-a:%s" % str(lo), "-b:%s" % str(hi)]
+		for vv in variants:
+			if vv != "": pc.set_control(str(dm.controls[0].id), float(vv.get_slice(":", 1)))
+			for k in 4: await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			var rr := Rect2i(pc.panel.global_position - Vector2(6, 6), pc.panel.size + Vector2(12, 12))
+			var name := "%02d-%02d%s" % [pc.flat[i][0] + 1, pc.flat[i][1] + 1, vv.get_slice(":", 0)]
+			img.get_region(rr.intersection(Rect2i(Vector2i.ZERO, img.get_size()))).save_png("%s/%s.png" % [dir, name])
+	get_tree().quit()
+
+func primer_open() -> bool: return primer != null and is_instance_valid(primer)
+
+## When a job opens: cards this save has not shown yet open before the work. QA hooks: CB_PRIMER=<card>:<step>[:<control>=<value>] (1-based) opens them at
+## that step in a shot; CB_PRIMERS_SEEN=all skips them (flows that test something else).
+func maybe_open_primers() -> void:
+	if OS.get_environment("CB_PRIMER_SHEET") != "": _primer_sheet.call_deferred(OS.get_environment("CB_PRIMER_SHEET")); return
+	var hook := OS.get_environment("CB_PRIMER")
+	if hook != "":
+		var parts := hook.split(":")
+		show_primers(maxi(0, int(parts[0]) - 1), maxi(0, int(parts[1]) - 1 if parts.size() > 1 else 0))
+		if parts.size() > 2 and primer:
+			var kv := parts[2].split("=")
+			if kv.size() == 2: primer.set_control(kv[0], float(kv[1]))
+		return
+	var cards := primers_for(ticket_id)
+	if cards.is_empty() or not PrimerSeen.any_new(cards): return
+	show_primers()
 
 func back_to_title() -> void:
 	backend.set_power(false); backend.close_ticket()
@@ -2008,6 +2078,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_C: set_cute(not cute)
 			KEY_T: toggle_thermal()
 			KEY_H: if backend.passed and not handed: hand_back()
+			KEY_I: show_primers()
 			KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
 				if tool == "place":
 					for fam in tray_families():
