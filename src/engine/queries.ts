@@ -37,6 +37,7 @@ import { makeUiQueries, scopeTarget, shoebox } from './ui';
 import { gadgetOf } from './gadget';
 import { chargeView } from './charge';
 import { primerOf } from './primer';
+import { primersOf, JOB_CARDS } from './primers/index';
 
 const regionString = (region: string, key: string): string => { const v = REGIONS.get(region).strings[key]; if (v === undefined) throw new Error(`Region '${region}' has no string '${key}'.`); return v; };
 
@@ -444,8 +445,10 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
     gadget: (s) => { const o = defOf(s); return o && o.def.gadget ? gadgetOf(o.def, o.tk) : null; },
     /** Chapter 9 (R-3): stored charge, the discharge tool and whether the board may be touched (null on other tickets). */
     charge: (s) => { const o = defOf(s); return o && o.def.charge ? chargeView(o.def, o.tk, say) : null; },
-    /** Chapter 9: the concept card shown before a repair ticket's work (args [ticketId]; null for any other ticket). Numbers from the solver and the catalogue. */
-    primer: (_s, id?: unknown) => primerOf(defs, id),
+    /** Concept cards (docs/API-PRIMERS.md). Args [ticketId]. R-1 .. R-3: the one chapter 9 card (an object, as before; null for junk). Jobs 1-1 .. 6-7: the list of cards that open before the job (empty for 4-5 and 6-7). Numbers from the solver and the catalogue. */
+    primer: (_s, id?: unknown) => (typeof id === 'string' && JOB_CARDS[id] ? primersOf(id) : primerOf(defs, id)),
+    /** The same cards, always as a list: R-1 .. R-3 give one card; a job with none, or any other id, an empty list. */
+    primers: (_s, id?: unknown) => { const r = primerOf(defs, id); return r ? [r] : primersOf(id); },
     liveStatus: (s) => {
       const o = defOf(s); if (!o) return null;
       const l = o.tk.live;

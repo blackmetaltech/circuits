@@ -36,7 +36,7 @@ describe('primer: the concept cards of chapter 9', () => {
   it('the engine query: q("primer", [id]) gives the same card; a build ticket gives null', () => {
     const e = new Engine(GAME, { mode: 'learner' }); e.autosave = false;
     expect(e.q('primer', ['R-3'])).toEqual(card('R-3'));
-    expect(e.q('primer', ['1-1'])).toBeNull();
+    expect(e.q('primer', ['nope'])).toBeNull();   // a job 1-1 .. 6-7 gives a list instead (primers/primers.test.ts)
     expect((e.state as NodeState).ticket ?? null).toBeNull();   // no ticket needs to be open
   });
 
