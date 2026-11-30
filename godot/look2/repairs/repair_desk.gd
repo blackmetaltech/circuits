@@ -281,14 +281,14 @@ func _clip(p: Vector3, m: Material) -> void:
 ## Where the card goes on a canvas of this size.
 ## BUGS R6: the card was docked by its bottom and grew upward, so its buttons moved when a line was added. Its top is fixed and the
 ## buttons come right under the headline; whatever grows (the checklist, the engine's detail) is below them.
-## Q8: at 40 % it covered the meter and the supply's knobs; the mat below them on the right is clear. It stays above the tool rail.
+## Q8: at 40 % it covered the meter and the supply's knobs; the mat below them on the right is clear. Its top is fixed so its buttons never move.
 func card_rect(vs: Vector2) -> Rect2:
 	var w := floorf(vs.x * W_FRAC)
 	var ph := panel.get_combined_minimum_size().y
-	var top := minf(vs.y * 0.58, vs.y - ph - 110.0)
+	var top := vs.y * 0.56   # a fixed top, never from the card's own height (R6: it is huge for a frame while the card rebuilds)
 	if is_crt() and wb.backend.safety_pending(): return Rect2(vs.x - w - 16, maxf(16.0, vs.y - ph - 110.0), w, ph)   # the long safety card, read once
 	# the television fills the middle and its view puts the scope and the supply on the right: its card goes on the left, under the ticket
-	if is_crt(): return Rect2(30.0, minf(vs.y * 0.36, vs.y - ph - 110.0), w, ph)
+	if is_crt(): return Rect2(30.0, vs.y * 0.36, w, ph)
 	return Rect2(vs.x - w - 16, top, w, ph)
 
 func _refresh(force := false) -> void:
