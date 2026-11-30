@@ -15,6 +15,15 @@ import { sig } from '../sim/explain';
 import { getDef } from './board';
 import { TAPE_CMS, motorRpm } from './gadget';
 import { say } from './text';
+import { exp, log } from '@core/numerics/dmath';
+
+/** Every text key the cards use, spelled out (the locale test looks for each key in the source). */
+const KEYS = {
+  card: { 'R-1': 'primer.R-1.title', 'R-2': 'primer.R-2.title', 'R-3': 'primer.R-3.title' } as Record<string, string>,
+  title: { capstan: 'primer.capstan.title', motor_speed: 'primer.motor_speed.title', follower: 'primer.follower.title', laser_iv: 'primer.laser_iv.title', sink: 'primer.sink.title', rectifier: 'primer.rectifier.title', ripple: 'primer.ripple.title', stored_charge: 'primer.stored_charge.title' } as Record<string, string>,
+  text: { capstan: 'primer.capstan.text', motor_speed: 'primer.motor_speed.text', follower: 'primer.follower.text', laser_iv: 'primer.laser_iv.text', sink: 'primer.sink.text', rectifier: 'primer.rectifier.text', ripple: 'primer.ripple.text', stored_charge: 'primer.stored_charge.text' } as Record<string, string>,
+  formula: { follower: 'primer.follower.formula', sink: 'primer.sink.formula', ripple: 'primer.ripple.formula', stored_charge: 'primer.stored_charge.formula' } as Record<string, string>,
+};
 
 export interface PrimerPlot { xLabel: string; yLabel: string; x: number[]; y: number[]; marks?: { x: number; y: number; label: string }[] }
 export interface PrimerStep { pic: string; title: string; text: string; formula?: string; plot?: PrimerPlot; values?: Record<string, number> }
@@ -119,8 +128,8 @@ function rectifier(def: LevelDef, c: number | null): { t: number[]; v: number[];
 
 // ---------------------------------------------------------------- cards
 const step = (pic: string, vars: Record<string, string | number>, extra: Omit<PrimerStep, 'pic' | 'title' | 'text'> = {}): PrimerStep =>
-  ({ pic, title: say(`primer.${pic}.title`, vars), text: say(`primer.${pic}.text`, vars), ...extra });
-const formula = (pic: string, vars: Record<string, string | number> = {}): string => say(`primer.${pic}.formula`, vars);
+  ({ pic, title: say(KEYS.title[pic]!, vars), text: say(KEYS.text[pic]!, vars), ...extra });
+const formula = (pic: string, vars: Record<string, string | number> = {}): string => say(KEYS.formula[pic]!, vars);
 
 function cardR1(): PrimerStep[] {
   const mc = motorCurve(), ft = followerTable(), drops = ft.map((x) => x.drop);
@@ -158,8 +167,8 @@ function cardR3(def: LevelDef): PrimerStep[] {
   const ripple = caps.map((x) => r4(x.r.max - x.r.min)), est = caps.map((x) => r4(iL / (2 * mains.f * x.c)));
   const big = caps[caps.length - 1]!, v0 = r4(big.r.mean), cap = getDef('cap-el-hv')!, rLeak = cap.model.rbleed ?? 0;
   const e = r4(0.5 * big.c * v0 * v0), tauLeak = rLeak * big.c, tauBleed = PRIMER_DEMO.store.bleeder * big.c, safe = def.charge?.safeV ?? 50;
-  const hLeak = r4((tauLeak * Math.log(v0 / safe)) / 3600), sBleed = r4(tauBleed * Math.log(v0 / safe));
-  const hours = [0, 2, 4, 8, 12, 24], vt = hours.map((h) => r4(v0 * Math.exp((-h * 3600) / tauLeak)));
+  const hLeak = r4((tauLeak * log(v0 / safe)) / 3600), sBleed = r4(tauBleed * log(v0 / safe));
+  const hours = [0, 2, 4, 8, 12, 24], vt = hours.map((h) => r4(v0 * exp((-h * 3600) / tauLeak)));
   const uF = (c: number): number => sig(c * 1e6, 3), tube = getDef('crt-tube')!.model.eht ?? 0;
   return [
     step('rectifier', { vrms: mains.vrms, f: mains.f, peak: r4(bare.peakIn), rail: r4(bare.max), ma: iL * 1000, c: uF(mid.c), lo: r4(mid.r.min), hi: r4(mid.r.max) }, {
@@ -187,7 +196,7 @@ export function primerOf(defs: readonly LevelDef[], id: unknown): Primer | null 
   if (typeof id !== 'string' || !CARDS[id]) return null;
   const def = defs.find((d) => d.id === id); if (!def) return null;
   const hit = memo.get(id); if (hit) return structuredClone(hit);
-  const card: Primer = { id: `primer.${id}`, title: say(`primer.${id}.title`), steps: CARDS[id]!(def) };
+  const card: Primer = { id: `primer.${id}`, title: say(KEYS.card[id]!), steps: CARDS[id]!(def) };
   memo.set(id, card);
   return structuredClone(card);
 }
