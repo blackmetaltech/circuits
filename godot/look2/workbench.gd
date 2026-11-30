@@ -1957,7 +1957,8 @@ func _plane_at(h: float) -> Plane:
 	return Plane(n, board.global_position + n * h)
 
 var _pad_tip_shown := false
-const ROLE_TEXT := {"source": "where the supply's plus comes in", "supply": "where the supply's plus comes in", "ground": "ground, the supply's minus", "load": "a terminal of the device"}
+const ROLE_TEXT := {"source": "where the supply's plus comes in", "supply": "where the supply's plus comes in", "ground": "ground, the supply's minus", "load": "a terminal of the device",
+	"rail": "a supply rail", "probe": "test point, measure here", "mains": "mains side, keep out"}   # Q24: R-1's MOT said only "a terminal of the board"
 
 ## What is at a pad, in a few words: a connector and its role, a part's leg, or a wire end. "" for an empty hole.
 func pad_tip(pad: Vector2i) -> String:
