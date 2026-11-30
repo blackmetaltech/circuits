@@ -23,6 +23,8 @@ export interface RatedPart {
   thermal: Thermal;
   /** Heatsink (heatsinkable parts only): replaces thetaJA by thetaJC + thetaCS + thetaSA. */
   heatsink?: { thetaCS: number; thetaSA: number };
+  /** Capacitors: the equivalent series resistance, Ω (tan d / (2 pi f C) where the catalogue gives tan d; 0 otherwise). Its i^2 x ESR is the heat (R15). */
+  esr?: number;
 }
 
 export interface Window { t: number[]; series: Record<string, number[]>; t0?: number; t1?: number }
@@ -145,6 +147,13 @@ export function dwell(s: Sig | undefined, pred: (v: number) => boolean): number 
 /** Power of a part: the p() series summed over its elements; falls back to v*i for a two-terminal part with no p() series. */
 export function partPower(ckt: NetLike, part: RatedPart, w: Window): { avg: number; peak: number } {
   const s = partSignals(ckt, part);
+  // R15 (11-30): an ideal capacitor's v x i is its stored energy changing (in at the inrush, back out on discharge), not heat. Its heat is i^2 x ESR.
+  if (part.kind === 'C' || part.kind === 'CE') {
+    const i = sig(w, s.i), r = part.esr ?? 0;
+    if (!i || r <= 0) return { avg: 0, peak: 0 };
+    const pw: Sig = { t: i.t, y: i.y.map((x) => x * x * r) };
+    return { avg: avg(pw), peak: maxOf(pw) };
+  }
   const ps = s.p.map((n) => sig(w, n)).filter((x): x is Sig => x !== undefined);
   if (ps.length > 0) {
     const tot: Sig = { t: ps[0].t, y: ps[0].y.map((_, k) => ps.reduce((a, x) => a + (x.y[k] ?? 0), 0)) };

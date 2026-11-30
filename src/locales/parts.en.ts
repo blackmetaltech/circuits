@@ -190,7 +190,7 @@ export const partsEn: Record<string, string> = {
   'part.simplify.ww-inductance': 'A wirewound resistor is a coil and has some inductance. Here it does not.',
   'part.simplify.pot-wiper': 'The wiper never quite reaches either end (0.5 % of the track is always left), so a pot cannot act as a free wire.',
   'part.simplify.x7r-bias': 'An X7R ceramic capacitor loses capacitance as the voltage across it rises. Here it does not.',
-  'part.simplify.cap-esr': 'An electrolytic capacitor has some internal resistance (ESR), and it can only carry so much ripple current. The datasheet numbers are in the catalogue, but in this version the capacitor is simulated without ESR.',
+  'part.simplify.cap-esr': 'An electrolytic capacitor has some internal resistance (ESR), and it can only carry so much ripple current. The datasheet numbers are in the catalogue, but in this version the circuit is simulated without it. Where the catalogue gives it, the ESR only sets how warm the capacitor gets (current squared times ESR).',
   'part.simplify.l-saturation': 'The inductance stays constant. Above its current rating the coil is simply marked as failing ("core saturated") instead of changing smoothly.',
   'part.simplify.xfmr-ideal': 'The transformer is an ideal ratio with a winding resistance on the low-voltage side. Magnetising current, leakage inductance and core losses are ignored.',
   'part.simplify.xfmr-fixture': 'This transformer is a fixture made up for the game, not a catalogue part. Its 6 VA rating and 1.5 ohm winding were picked to teach the lesson, so do not read them as datasheet values.',

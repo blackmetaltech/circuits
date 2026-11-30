@@ -60,7 +60,8 @@ export const crtTube: PartDef = {
  *  leakage stands for a healthy capacitor's own self-discharge (a 220 uF part then keeps its charge for hours: tau = 22 000 s).
  *  ESR from the dissipation factor: ESR = tanD / (2 pi fTan C), tanD 0.15 at 120 Hz (the usual catalogue ceiling for the 400 V class; generic, not read).
  *  Healthy 220 uF: 0.90 ohm. Taken over the capacitance that is LEFT (C x drift) at the same tanD, so a part dried to 9.9 uF has 20.1 ohm; a dried part's
- *  tanD rises too, so that is a lower bound on its ESR. Used only where it limits a current the solver does not see: the bare-wire surge (src/engine/charge.ts).
+ *  tanD rises too, so that is a lower bound on its ESR. Used where the solver does not see it: the bare-wire surge (src/engine/charge.ts) and, since R15 (11-30),
+ *  the part's heat, i^2 x ESR (src/sim/thermal.ts partPower; v x i is stored energy, not heat).
  *  The transient solver does not put it in series (the rectifier's charging peaks and the frame-scale RC decays are not changed by it). */
 export const capElHv: PartDef = {
   id: 'cap-el-hv', kind: 'CE', nameKey: 'part.cap-el-hv.name', footprint: 'radial2', pins: ['+', '-'],
@@ -73,7 +74,7 @@ export const capElHv: PartDef = {
   model: { rbleed: 1e8, tanD: 0.15, fTan: 120 }, tolerance: { C: 0.2 },
   source: {
     doc: 'generic 400 V class aluminium electrolytic for mains reservoirs (no datasheet read)',
-    note: 'UNVERIFIED: values, ratings and the 100 Mohm self-discharge are generic game numbers for the 250 V, 400 V and 450 V classes; no series datasheet was read. ESR (from tan d 0.15 at 120 Hz) enters only the bare-wire surge message; the solver does not model ESR or ripple current (as for cap-el). ' + TAU_R,
+    note: 'UNVERIFIED: values, ratings and the 100 Mohm self-discharge are generic game numbers for the 250 V, 400 V and 450 V classes; no series datasheet was read. ESR (from tan d 0.15 at 120 Hz) enters the bare-wire surge message and the heat (i^2 x ESR); the solver does not model ESR or ripple current (as for cap-el). ' + TAU_R,
   },
   verified: false, scope: 'sandbox', simplifications: ['part.simplify.cap-esr'],
 };

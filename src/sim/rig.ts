@@ -143,7 +143,9 @@ export function buildRig(inp: RigInput): Rig {
     const d = getDef(p.partId); if (!d) continue;
     kinds[p.uid] = d.kind;
     const v = d.variants.find((x) => x.id === p.variant) ?? d.variants[0]!;
-    rated.push({ id: p.uid, kind: d.kind, ratings: v.ratings, thermal: v.thermal });
+    const m = d.model as Record<string, number | undefined>, cNow = (p.value ?? m.c ?? 0) * (p.drift ?? 1);
+    const esr = (d.kind === 'C' || d.kind === 'CE') && m.tanD && m.fTan && cNow > 0 ? m.tanD / (2 * Math.PI * m.fTan * cNow) : undefined;
+    rated.push({ id: p.uid, kind: d.kind, ratings: v.ratings, thermal: v.thermal, ...(esr !== undefined ? { esr } : {}) });
   }
   const names = base.netlist.nodeNames.map((n) => n.toLowerCase());
   const nodeId = (n: string): number => names.indexOf(n.toLowerCase());
