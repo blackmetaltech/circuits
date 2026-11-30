@@ -10,13 +10,19 @@ extends RefCounted
 
 const FLOOR := CableRoute.FLOOR
 const SEG := 0.016           ## rest spacing of the points, about (m)
+const LEN_SLACK := 1.08       ## the first guess is a tight path: the rope is a little longer, so that it can lie over a rim with the margin kept
+const MAX_STEP := 0.0025     ## the most a point moves in one iteration (m): less than the thinnest inflated wall, so no iteration carries a point through
+const ANNEAL_FROM := 48
+const ANNEAL_LEN := 96
+const MAT_SMOOTH := 0.15
 const N_MIN := 6
 const N_MAX := 40
 const STUB := 0.012          ## the straight run out of a terminal (m)
 const GRAV := 0.0008
 const GRAV_HI := 0.004
 const DAMP := 0.5
-const MARGIN := 0.0015       ## air kept from a solid, besides the wire's radius
+const MARGIN := 0.003        ## air kept from a solid, besides the wire's radius (the drawn curve sags up to ~1 mm off its points, and the edge fillet below needs 3.41 x this)
+const EDGE_R := 0.0095       ## edges of a solid are rounded for the rope: a lead goes over a rim on a fillet of this radius (the centre line stays outside the sharp box grown by the wire radius while EDGE_R <= 3.41 x MARGIN)
 const GAP := 0.0008          ## air kept between two leads
 const TH_CAP := 0.5          ## the most a lead turns at one point (rad): a bend radius of about 30 mm at the usual spacing
 const STICK := 0.0005         ## a touching point does not slide further than this in one iteration (static friction)
@@ -29,7 +35,7 @@ const MAT_Z1 := 0.298
 
 var key := ""
 var r := 0.001
-var stiff := 0.05            ## the share of the way a point moves to its neighbours' midpoint, every iteration
+var stiff := 0.05            ## (not used since the rope pass of 11-30: a pull to the neighbours' midpoint kept the rope in tension against every solid)
 var min_r := 0.012           ## the smallest bend radius the rope keeps (m)
 var slack := 1.1             ## the rope is at least this much longer than the chord
 var reach := true            ## a long lead is long enough to drop to the mat and run along it
@@ -99,7 +105,7 @@ func birth(route_in: PackedVector3Array, near: Array) -> void:
 	var route := route_in
 	var rl := 0.0
 	for i in range(1, route.size()): rl += route[i].distance_to(route[i - 1])
-	var len := maxf(rl, chord * slack)
+	var len := maxf(rl * LEN_SLACK, chord * slack)
 	if reach and chord > 0.08:   # a long lead is long enough to drop to the mat, run along it and come up again
 		var hd := Vector2(b.x - a.x, b.z - a.z).length()
 		len = maxf(len, ((a.y - FLOOR) + hd + (b.y - FLOOR)) * 1.04)
@@ -169,6 +175,7 @@ func work(count: int) -> void:
 		birth(rt, near)
 	else: step(count, in_grid, in_segs, in_sig)
 	line = drawn()
+	if rest and born: line = polish(line, in_grid)
 	arrays = tube_arrays(line, r, sides)
 
 ## `near`: the solids that may meet the rope; `segs`: [p, q, radius] of the leads laid before it, near it. Returns nothing; see `motion`.
@@ -219,18 +226,47 @@ func _iter() -> void:
 		pts[i] = p + (p - prv[i]) * DAMP + g
 		prv[i] = p
 	_pin()
-	for pass_i in 3:
-		_bend(lo, hi); _bend(lo, hi)
-		if pass_i % 2 == 0:
-			for i in range(0, n - 1): _dist(i)
-		else:
-			for i in range(n - 2, -1, -1): _dist(i)
+	# the order: the solids, the other leads, then the rope's own length and bend (the last word: the rope keeps its shape; the air kept
+	# from a solid, MARGIN, is what absorbs what the last constraints move back into it)
+	_collide(lo, hi)
+	_apart()
 	for i in range(lo, hi + 1):   # static friction: a point that touched the mat or a solid stays where it was unless something pulls it harder
 		if not touch[i]: continue
 		var d := Vector3(pts[i].x - pre[i].x, 0, pts[i].z - pre[i].z)
 		if d.length() < STICK: pts[i] = Vector3(pre[i].x, pts[i].y, pre[i].z); prv[i] = pts[i]
-	_apart()
-	_collide(lo, hi)
+	for pass_i in 3:
+		if pass_i % 2 == 0:
+			for i in range(0, n - 1): _dist(i)
+		else:
+			for i in range(n - 2, -1, -1): _dist(i)
+		_bend(lo, hi)
+	for i in range(0, n - 1): _dist(i)
+	_bend(lo, hi)
+	var cap := MAX_STEP * clampf(1.0 - float(iters + it_in_tick - ANNEAL_FROM) / float(ANNEAL_LEN), 0.1, 1.0)   # the allowed step shrinks over time: two constraints that alternate end in a rest, not a cycle
+	for i in range(lo, hi + 1):   # a point moves at most MAX_STEP in one iteration: it cannot jump through a thin plate or wall between two collision passes
+		var dd := pts[i] - pre[i]
+		var dl := dd.length()
+		if dl > cap: pts[i] = pre[i] + dd * (cap / dl)
+	_clamp_free(lo, hi)
+
+## where a free point of this rope may be, from above: the mat, and what lies between it and a terminal that stands off it (the scope's
+## jack at the bench's back edge): the lead runs from there to the mat
+func mat_box() -> AABB:
+	var x0 := minf(-MAT_X, minf(a.x, b.x) - 0.004); var x1 := maxf(MAT_X, maxf(a.x, b.x) + 0.004)
+	var z0 := minf(MAT_Z0, minf(a.z, b.z) - 0.004); var z1 := maxf(MAT_Z1, maxf(a.z, b.z) + 0.004)
+	return AABB(Vector3(x0, 0.0, z0), Vector3(x1 - x0, 1.0, z1 - z0))
+
+## the floor and the mat's edge are not negotiable: the last thing done to a point
+func _clamp_free(lo: int, hi: int) -> void:
+	var fl := FLOOR + r + 0.0003
+	var mb := mat_box()
+	var bx0 := mb.position.x; var bx1 := mb.end.x; var bz0 := mb.position.z; var bz1 := mb.end.z
+	for i in range(lo, hi + 1):
+		var q := pts[i]
+		if q.y < fl: q.y = fl
+		if i > exz and i < n - 1 - exz:
+			q.x = clampf(q.x, bx0, bx1); q.z = clampf(q.z, bz0, bz1)
+		pts[i] = q
 
 func _dist(i: int) -> void:
 	var j := i + 1
@@ -260,36 +296,53 @@ func _bend(lo: int, hi: int) -> void:
 			if fa and fc: pts[i - 1] = pa - push * 0.5; pts[i + 1] = pc + push * 0.5
 			elif fa: pts[i - 1] = pa - push
 			elif fc: pts[i + 1] = pc + push
-		if stiff > 0.0 and i >= lo and i <= hi: pts[i] += ((pts[i - 1] + pts[i + 1]) * 0.5 - pts[i]) * stiff
 
 ## the floor, the mat's edge and the solids' faces (pushed out along the nearest face); friction where it touches
 func _collide(lo: int, hi: int) -> void:
+	_collide_pts(lo, hi, true)
+	_collide_spans(lo, hi)
+	_collide_pts(lo, hi, false)   # the span pushes moved points: the points are the last word (a point is never inside a solid at the end of an iteration)
+
+func _collide_pts(lo: int, hi: int, first: bool) -> void:
 	var rr := r + MARGIN
 	var fl := FLOOR + r + 0.0003
+	var mbx := mat_box()
 	for i in range(lo, hi + 1):
 		var p := pts[i]
 		var q := p
 		var free_end := i > exz and i < n - 1 - exz   # beyond the end zones: the mat edge counts
 		if q.y < fl: q.y = fl
 		if free_end:
-			q.x = clampf(q.x, -MAT_X, MAT_X); q.z = clampf(q.z, MAT_Z0, MAT_Z1)
+			q.x = clampf(q.x, mbx.position.x, mbx.end.x); q.z = clampf(q.z, mbx.position.z, mbx.end.z)
 		for sl in cl[i]: q = _push(sl, q, rr, pre[i])
-		touch[i] = 1 if q != p else 0
+		if first: touch[i] = 1 if q != p else 0
 		if q != p:
 			pts[i] = q
 			prv[i] = q   # friction: a touching point stops
-	# the middle of each drawn span (a thin wall between two points; the curve bulges past the chord): where the Catmull-Rom curve is
+			if not first: touch[i] = 1
+
+func _collide_spans(lo: int, hi: int) -> void:
+	var rr := r + MARGIN
+	# the drawn spans: the Catmull-Rom curve bulges off the chord, so it is collided at a quarter, a half and three quarters of
+	# every span (the audit samples the curve, not the points); the push is shared between the span's two points
 	for i in range(lo - 1, hi + 1):
 		var l: Array = cl[i] if i >= lo else cl[i + 1]
 		if l.is_empty(): continue
-		var m := (-pts[maxi(i - 1, 0)] + 9.0 * pts[i] + 9.0 * pts[i + 1] - pts[mini(i + 2, n - 1)]) * 0.0625
-		var mr := (-pre[maxi(i - 1, 0)] + 9.0 * pre[i] + 9.0 * pre[i + 1] - pre[mini(i + 2, n - 1)]) * 0.0625   # where it was
-		var q2 := m
-		for sl in l: q2 = _push(sl, q2, rr, mr)
-		if q2 != m:
+		var ia := maxi(i - 1, 0); var ib := mini(i + 2, n - 1)
+		for tv in [0.5, 0.25, 0.75]:
+			var t: float = tv
+			var m := _cr(pts[ia], pts[i], pts[i + 1], pts[ib], t)
+			var mr := _cr(pre[ia], pre[i], pre[i + 1], pre[ib], t)   # where it was
+			var q2 := m
+			for sl in l: q2 = _push(sl, q2, rr, mr)
+			if q2 == m: continue
 			var d := q2 - m
-			if i >= lo: pts[i] += d
-			if i + 1 <= hi: pts[i + 1] += d
+			var w0 := (1.0 - t) if i >= lo else 0.0
+			var w1 := t if i + 1 <= hi else 0.0
+			var ws := w0 * w0 + w1 * w1
+			if ws < 1e-6: continue
+			if w0 > 0.0: pts[i] += d * (w0 / ws)
+			if w1 > 0.0: pts[i + 1] += d * (w1 / ws)
 
 ## `ref`: where the point was one iteration ago. A point that was outside the solid leaves it by the face it came through (a wall a
 ## few millimetres thick does not let the lead through, however far the iteration moved it); one that was inside leaves by the nearest face.
@@ -300,7 +353,23 @@ static func _push(sl: Array, p: Vector3, rr: float, ref: Vector3) -> Vector3:
 	var lp := inv * p
 	var g: AABB = (sl[3] as AABB).grow(rr)
 	if not g.has_point(lp): return p
+	# rounded edges: the surface is the box's faces at rr with the edges and corners rounded (radius `re`, at most what the box's
+	# thinnest side allows); outside the core box the point is pushed out radially, inside it by a face (below)
+	var lb: AABB = sl[3]
+	var re := minf(EDGE_R, rr + 0.5 * minf(lb.size.x, minf(lb.size.y, lb.size.z)))
+	var sh := re - rr
+	var lo_c := lb.position + Vector3.ONE * sh
+	var hi_c := lb.end - Vector3.ONE * sh
+	var cp := Vector3(clampf(lp.x, lo_c.x, hi_c.x), clampf(lp.y, lo_c.y, hi_c.y), clampf(lp.z, lo_c.z, hi_c.z))
+	var dv := lp - cp
+	var dn := dv.length()
 	var lr := inv * ref
+	if dn > 1e-7:
+		if dn >= re: return p
+		var rv := lr - Vector3(clampf(lr.x, lo_c.x, hi_c.x), clampf(lr.y, lo_c.y, hi_c.y), clampf(lr.z, lo_c.z, hi_c.z))
+		var rn := rv.length()
+		if rn >= re * 0.999 and rn > 1e-7: dv = rv; dn = rn   # it was outside last iteration: it leaves on the side it came from (a thin wall does not let it through)
+		return inv.affine_inverse() * (cp + dv * (re / dn + 0.00001))
 	var ax := 1; var sg := 1.0
 	var out_x := maxf(g.position.x - lr.x, lr.x - g.end.x)
 	var out_y := maxf(g.position.y - lr.y, lr.y - g.end.y)
@@ -369,6 +438,84 @@ func _apart() -> void:
 				# the span moved: its drawn points follow
 				for jj in range(j + 1, 5): sp[jj] = _cr(pts[ia], pts[i], pts[i + 1], pts[ib], float(jj) * 0.25)
 				a1 = sp[j + 1]
+
+## 0.7 (W1, W2): the last word on the DRAWN line of a rope at rest, which is what the audit and the eye see (the solver collides the rope's
+## points and the Catmull-Rom curve at three places per span; the curve still cuts a rim corner now and then and bends tighter than
+## the points do where the rope was pushed round it). Samples that sit inside a solid's margin are pushed out of it (the same rounded
+## collider), samples where the line bends tighter than POLISH_R are moved towards the middle of their neighbours, a few rounds, only
+## round the places that need it, so an untroubled lead costs one pass. The 12 mm at each end, the stub, stay as they are.
+const POLISH_R := 0.012
+const POLISH_ROUNDS := 12
+func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
+	var m := l_in.size()
+	if m < 8 or grid.is_empty(): return l_in
+	var l := l_in.duplicate()
+	var bbx := AABB(l[0], Vector3.ZERO)
+	for q in l: bbx = bbx.expand(q)
+	var near := CableRoute.cands(grid, bbx.grow(r + MARGIN + 0.004))
+	var arc := PackedFloat32Array(); arc.resize(m)
+	for i in range(1, m): arc[i] = arc[i - 1] + l[i].distance_to(l[i - 1])
+	var total := arc[m - 1]
+	var rr := r + MARGIN
+	var plug: Dictionary = {}   # the solids the two ends plug into: not obstacles near the ends
+	for sl in near:
+		if CableRoute.inside(sl, l[0], r + 0.002) or CableRoute.inside(sl, l[m - 1], r + 0.002): plug[sl[0]] = true
+	var lo := 0
+	while lo < m and arc[lo] < 0.012: lo += 1
+	var hi := m - 1
+	while hi > 0 and total - arc[hi] < 0.012: hi -= 1
+	if hi - lo < 3: return l_in
+	var fl := FLOOR + r + 0.0003
+	var mbx := mat_box()
+	var bad := PackedByteArray(); bad.resize(m)
+	var ref := l.duplicate()
+	var cs: Array = []   # per sample: the solids that can reach it (a sample moves a few millimetres at most)
+	var any_near := false
+	for i in range(m):
+		var c: Array = []
+		if i >= lo and i <= hi:
+			var pb := AABB(l[i], Vector3.ZERO).grow(rr + 0.012)
+			for sl in near:
+				if not (sl[0] as AABB).intersects(pb): continue
+				if plug.has(sl[0]) and (arc[i] < 0.016 or total - arc[i] < 0.016): continue
+				c.append(sl)
+		cs.append(c)
+		if not c.is_empty(): any_near = true
+	for round_i in POLISH_ROUNDS:
+		var any := false
+		for i in range(m): bad[i] = 0
+		for i in range(lo, hi + 1):   # who needs attention
+			var q := l[i]
+			var worse := false
+			if q.y < fl - 0.0001: worse = true
+			if not worse:
+				for sl in cs[i]:
+					if _push(sl, q, rr - 0.0004, ref[i]) != q: worse = true; break
+			if not worse and i > lo and i < hi:
+				var a := l[i - 1]; var c2 := l[i + 1]
+				var cr := (q - a).cross(c2 - q).length()
+				if cr > 1e-12 and (a.distance_to(q) * q.distance_to(c2) * c2.distance_to(a)) / (2.0 * cr) < POLISH_R: worse = true
+			if worse: bad[i] = 1; any = true
+		if not any: break
+		var nxt := l.duplicate()
+		for i in range(lo, hi + 1):
+			var near_bad := false
+			for j in range(maxi(lo, i - 2), mini(hi, i + 2) + 1): if bad[j] != 0: near_bad = true; break
+			if not near_bad: continue
+			var q := l[i]
+			if i > lo and i < hi:   # round off a tight bend: towards the middle of the neighbours
+				var a := l[i - 1]; var c2 := l[i + 1]
+				var cr := (q - a).cross(c2 - q).length()
+				if cr > 1e-12 and (a.distance_to(q) * q.distance_to(c2) * c2.distance_to(a)) / (2.0 * cr) < POLISH_R: q = q.lerp((a + c2) * 0.5, 0.5)
+				else: q = q.lerp((a + c2) * 0.5, 0.15)
+			if q.y < fl: q.y = fl
+			if i > lo and i < hi:
+				q.x = clampf(q.x, mbx.position.x, mbx.end.x); q.z = clampf(q.z, mbx.position.z, mbx.end.z)
+			for sl in cs[i]: q = _push(sl, q, rr, l[i])
+			nxt[i] = q
+		ref = l
+		l = nxt
+	return l
 
 ## the rope as the line that is drawn: a Catmull-Rom curve through its points, a point about every 4 mm
 func drawn() -> PackedVector3Array:
