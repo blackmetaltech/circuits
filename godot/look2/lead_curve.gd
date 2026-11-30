@@ -91,6 +91,14 @@ static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gr
 		var rank := 0 if str(res.why) == "" else (3 if str(res.why).begins_with("hit") else (2 if str(res.why).begins_with("lead") else 1))
 		if best.is_empty() or rank < best_rank: best = res; best_rank = rank
 		if rank == 0: break
+	# last resort, only when no variant has a route at all (R-3, 4-1: the isolation box's outlet sits inside the meter's box): the instrument an
+	# end plugs into may be crossed at a high cost per cell, so the lead leaves it the shortest way and then lies like any other (it is
+	# reported, not clean). A straight line through the air is never kept.
+	if str(best.why) == "hit: no route":
+		for vi in [0, 2]:
+			var v2: Array = (VARIANTS[vi] as Array).duplicate(); v2.append(40.0)
+			var res2 := _try(a, da, b, db, r, grid, own, priors, ph, stiff, v2, name)
+			if str(res2.why) != "hit: no route": best = res2; break
 	_count(best_rank > 0)
 	if best_rank > 0:
 		if _log: print("LeadCurve: no clean curve for %s %s (%s) -> %s (%s): %s" % [name, str(a), str(da), str(b), str(db), str(best.why)])
@@ -382,6 +390,7 @@ static func _astar(ras: Dictionary, P0: Vector2, u0: Vector2, free0: bool, P1: V
 
 ## The plan grid for one lead: per cell -1 (a wall) or the cost of passing it (1 on the free mat). {w, cr: the cells inside the lead's box}
 static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect: Rect2, P0: Vector2, P1: Vector2, v: Array) -> Dictionary:
+	var own_cost: float = float(v[8]) if v.size() > 8 else 0.0
 	var W := PackedFloat32Array(); W.resize(BNX * BNZ); W.fill(1.0)
 	var c0 := _cell(rect.position); var c1 := _cell(rect.end)
 	var cr := Rect2i(maxi(c0.x + 1, 0), maxi(c0.y + 1, 0), 0, 0)
@@ -396,6 +405,7 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 		if bw.size.x > CableRoute.BIG or bw.size.z > CableRoute.BIG: continue
 		var tall := bw.end.y > TALL
 		var mine := own.has(sl)
+		var kin := own_cost > 0.0 and tall and (mine or _group_of(sl, own))
 		var gr := infl if tall else r + MARGIN
 		var lb: AABB = (sl[3] as AABB).grow(gr)
 		var inv: Transform3D = sl[2]
@@ -414,7 +424,8 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 				if W[i] < 0.0: continue
 				var near_end := mine and (pc.distance_to(P0) < 0.03 or pc.distance_to(P1) < 0.03)   # the solid an end plugs into is open near it
 				if near_end: continue
-				if tall: W[i] = -1.0
+				if kin: W[i] = maxf(W[i], own_cost)
+				elif tall: W[i] = -1.0
 				else: W[i] = maxf(W[i], cost)
 	# the leads laid before: crossing one costs (it goes over it); where it lies high (over a case) the cost is the same
 	var pw: float = float(v[1])
@@ -433,6 +444,13 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 					var i2 := c.y * BNX + c.x
 					if W[i2] >= 0.0 and W[i2] < 1.0 + pw: W[i2] = W[i2] + pw
 	return {"w": W, "cr": cr}
+
+## a box of the same instrument (the name before the mesh's own) as one of `own` (not the board, a part or a wire)
+static func _group_of(sl: Array, own: Array) -> bool:
+	var g := str(sl[1]).split(" (")[0]
+	if g.begins_with("part") or g.begins_with("fr4") or g.begins_with("wire") or g.begins_with("rim") or g.begins_with("Workbench"): return false
+	for o in own: if str(o[1]).split(" (")[0] == g: return true
+	return false
 
 static func _wat(ras: Dictionary, p: Vector2) -> float:
 	var c := _cell(p)
