@@ -14,7 +14,7 @@ const LEN_SLACK := 1.08       ## the first guess is a tight path: the rope is a 
 const MAX_STEP := 0.0025     ## the most a point moves in one iteration (m): less than the thinnest inflated wall, so no iteration carries a point through
 const ANNEAL_FROM := 48
 const ANNEAL_LEN := 96
-const MAT_SMOOTH := 0.15
+const MAT_SMOOTH := 0.4
 const N_MIN := 6
 const N_MAX := 40
 const STUB := 0.012          ## the straight run out of a terminal (m)
@@ -467,6 +467,7 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 	if hi - lo < 3: return l_in
 	var fl := FLOOR + r + 0.0003
 	var mbx := mat_box()
+	var pr := maxf(POLISH_R, minf(min_r * 0.7, 0.032))   # the radius it is rounded to: the lead's own (the probe cable 31 mm, a meter lead 14 mm)
 	var bad := PackedByteArray(); bad.resize(m)
 	var ref := l.duplicate()
 	var cs: Array = []   # per sample: the solids that can reach it (a sample moves a few millimetres at most)
@@ -494,7 +495,7 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 			if not worse and i > lo and i < hi:
 				var a := l[i - 1]; var c2 := l[i + 1]
 				var cr := (q - a).cross(c2 - q).length()
-				if cr > 1e-12 and (a.distance_to(q) * q.distance_to(c2) * c2.distance_to(a)) / (2.0 * cr) < POLISH_R: worse = true
+				if cr > 1e-12 and (a.distance_to(q) * q.distance_to(c2) * c2.distance_to(a)) / (2.0 * cr) < pr: worse = true
 			if worse: bad[i] = 1; any = true
 		if not any: break
 		var nxt := l.duplicate()
@@ -506,7 +507,7 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 			if i > lo and i < hi:   # round off a tight bend: towards the middle of the neighbours
 				var a := l[i - 1]; var c2 := l[i + 1]
 				var cr := (q - a).cross(c2 - q).length()
-				if cr > 1e-12 and (a.distance_to(q) * q.distance_to(c2) * c2.distance_to(a)) / (2.0 * cr) < POLISH_R: q = q.lerp((a + c2) * 0.5, 0.5)
+				if cr > 1e-12 and (a.distance_to(q) * q.distance_to(c2) * c2.distance_to(a)) / (2.0 * cr) < pr: q = q.lerp((a + c2) * 0.5, 0.5)
 				else: q = q.lerp((a + c2) * 0.5, 0.15)
 			if q.y < fl: q.y = fl
 			if i > lo and i < hi:
@@ -515,7 +516,39 @@ func polish(l_in: PackedVector3Array, grid: Dictionary) -> PackedVector3Array:
 			nxt[i] = q
 		ref = l
 		l = nxt
+	_fair_mat_runs(l, lo, hi, fl, cs, rr)
 	return l
+
+## a lead that lies on the mat is drawn fair: each run on the mat is smoothed in the plane (ends of the run kept), so the slack is one
+## arc and not a wobble round whatever the rope settled against; a run where a sample would go into a solid or within a gap of
+## another lead stays as it was.
+func _fair_mat_runs(l: PackedVector3Array, lo: int, hi: int, fl: float, cs: Array, rr: float) -> void:
+	var m := l.size()
+	var i := lo
+	while i <= hi:
+		if l[i].y > fl + 0.0008: i += 1; continue
+		var j := i
+		while j + 1 <= hi and l[j + 1].y <= fl + 0.0008: j += 1
+		if j - i >= 6:
+			var orig := l.slice(i, j + 1)
+			for _it in 60:
+				for q in range(i + 1, j):
+					var tw := clampf(float(mini(q - i, j - q)) / 8.0, 0.0, 1.0) * 0.5   # eases in from the ends of the run: no corner where it meets the rest of the lead
+					var mid := (l[q - 1] + l[q + 1]) * 0.5
+					l[q].x = lerpf(l[q].x, mid.x, tw); l[q].z = lerpf(l[q].z, mid.z, tw)
+			var fine := true
+			for q in range(i + 1, j):
+				var p := l[q]
+				for sl in cs[q]:
+					if _push(sl, p, rr - 0.0004, orig[q - i]) != p: fine = false; break
+				if not fine: break
+				for sg in in_segs:
+					var cp := Geometry3D.get_closest_points_between_segments(p, p + Vector3(0.0001, 0, 0), sg[0], sg[1])
+					if (cp[0] - cp[1]).length() < r + float(sg[2]) + GAP: fine = false; break
+				if not fine: break
+			if not fine:
+				for q in range(i + 1, j): l[q] = orig[q - i]
+		i = j + 1
 
 ## the rope as the line that is drawn: a Catmull-Rom curve through its points, a point about every 4 mm
 func drawn() -> PackedVector3Array:
