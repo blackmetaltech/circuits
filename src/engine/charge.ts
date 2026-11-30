@@ -55,10 +55,11 @@ export function handsOff(def: LevelDef, tk: TicketState): { key: string; vars: R
   if (unchecked.length > 0) return { key: 'charge.refuse.unchecked', vars: { part: partName(tk.board, unchecked[0]!.uid), safe: ch.safeV } };
   return null;
 }
-/** "25 kV", "312 V", "4.1 V": the way a stored voltage is said. */
+/** "25 kV", "312 V", "4.1 V", "1.66 mV", "0 V": the way a stored voltage is said. Under 1 mV it is "0 V" (R12: a drained capacitor read "0.000083 V"). */
 export function volts(v: number): string {
   const a = Math.abs(v);
-  return a >= 1000 ? `${sig(a / 1000, 3)} kV` : `${sig(a, 3)} V`;
+  if (!(a >= 1e-3)) return '0 V';
+  return a >= 1000 ? `${sig(a / 1000, 3)} kV` : a >= 1 ? `${sig(a, 3)} V` : `${sig(a * 1000, 3)} mV`;
 }
 
 /** Node voltages of the unplugged board at this instant (the stored voltages as initial conditions, no time step): a pad's voltage to chassis, or null.

@@ -33,7 +33,7 @@ export const repairsEn: Record<string, string> = {
   'ticket.R-3.title': 'Television',
   'ticket.R-3.brief': "{customer}'s old colour television: the picture shrinks, rolls and fills with dark bars, then drops out. It was running a minute ago and has just been unplugged. Its tube and its main filter capacitor still hold a charge that can kill. Read the card, make the set safe, then find the fault.",
   'ticket.R-3.short': 'DC rail ripple under 20 V, rail at least 270 V, at 207 to 253 V mains',
-  'ticket.R-3.onboard': 'On the board: mains through the isolation transformer to the bridge, the rectified DC rail (about 315 V) on BPLUS, and the tube from its anode to GND. The regulator and line stage take a steady 150 mA from the rail, whatever its voltage, and drop out when it falls under 250 V. The tube holds 25 kV. No bleeder resistor.',
+  'ticket.R-3.onboard': 'On the board: mains through the isolation transformer to the bridge, the rectified DC rail (about 315 V) to the post marked RAIL, and the tube from its anode to GND. The regulator and line stage take a steady 150 mA from the rail, whatever its voltage, and drop out when it falls under 250 V. The tube holds 25 kV. No bleeder resistor.',
   'ticket.R-3.spec.ripple': 'The DC rail ripples no more than 20 V peak to peak',
   'ticket.R-3.spec.mean': 'The DC rail averages at least 270 V',
   'ticket.R-3.hint.nudge': 'The filter capacitor feeds the set between the mains peaks. A big ripple means it is not holding charge: an old electrolytic dries out and loses most of its capacitance, even though its marking stays the same.',
@@ -41,7 +41,7 @@ export const repairsEn: Record<string, string> = {
   'coach.R-3.s1': 'Unplugged, the tube still holds 25 kV. Clip the HV probe\'s ground lead to the tube\'s earth braid, then put the probe on the anode (the cup on the side of the tube) and hold it there.',
   'coach.R-3.s2': 'Now the filter capacitor. Clip the discharge lead across it, from its + leg to its - leg, and hold it until it is under 50 V.',
   'coach.R-3.s3': 'Check it: meter on volts, red on the capacitor +, black on its -. Under 50 V, and only then, the board is safe to touch.',
-  'coach.R-3.s4': 'Plug in and look at the DC rail on BPLUS with the scope (AC coupled). Then find the part that lets it sag.',
+  'coach.R-3.s4': 'Plug in and put the scope on the RAIL post (AC coupled) to see the DC rail. Then find the part that lets it sag.',
   'coach.R-3.s5': "{customer}'s picture is steady again. Before you hand it back: it is charged again. Discharge it.",
   // ---- the picture-tube safety card (every step, in order)
   'crt.card.title': 'Before you open a television: read this',

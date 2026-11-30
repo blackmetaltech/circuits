@@ -229,7 +229,8 @@ function wireAdded(tk: TicketState, w: Wire, def?: LevelDef): [string, Record<st
   else for (const h of hang) msg += ' ' + say('wire.dangling', { pad: `${h.pad[0]},${h.pad[1]}`, end: t(h.first ? 'wire.end.first' : 'wire.end.last') });
   // the board's honest rule, said every time it matters: only the two ends join; passing over or alongside never does
   const c = wireContacts(tk.board, w);
-  for (const j of c.joins) msg += ' ' + say('wire.joins', { wid: w.wid, other: j.wid, pad: `${j.pad[0]},${j.pad[1]}` });
+  // the sentence names no pad, so it is said once however many ends join (11-30: R-3's capacitor lead read it twice in a row)
+  const j0 = c.joins[0]; if (j0) msg += ' ' + say('wire.joins', { wid: w.wid, other: j0.wid, pad: `${j0.pad[0]},${j0.pad[1]}` });
   for (const x of c.crossings) msg += ' ' + say('wire.crosses', { wid: w.wid, other: x.wid, pad: `${x.pad[0]},${x.pad[1]}` });
   for (const x of c.alongside) msg += ' ' + say('wire.alongside', { wid: w.wid, other: x.wid, n: x.pads });
   const sh = shortAcross(tk.board, def?.supplies ?? []); if (sh) msg += ' ' + sh + ' ' + say('wire.short.undo');
