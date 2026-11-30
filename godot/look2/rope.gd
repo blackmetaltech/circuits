@@ -10,7 +10,7 @@ extends RefCounted
 
 const FLOOR := CableRoute.FLOOR
 const SEG := 0.016           ## rest spacing of the points, about (m)
-const LEN_SLACK := 1.08       ## the first guess is a tight path: the rope is a little longer, so that it can lie over a rim with the margin kept
+const LEN_SLACK := 1.03      ## the first guess is a tight path: the rope is a little longer, so that it can lie over a rim with the margin kept
 const MAX_STEP := 0.0025     ## the most a point moves in one iteration (m): less than the thinnest inflated wall, so no iteration carries a point through
 const ANNEAL_FROM := 48
 const ANNEAL_LEN := 96
@@ -50,6 +50,7 @@ var hp := 0                  ## signature of everything but the ends
 var he := 0                  ## signature of the ends
 var born := false
 var rest := false
+var polished := true         ## the drawn line of a rope at rest has had its polish (false from the moment the rope moves)
 var capped := false
 var iters := 0
 var calm := 0
@@ -173,9 +174,15 @@ func work(count: int) -> void:
 		var near := CableRoute.cands_of(in_grid, a, r + 0.004)
 		near.append_array(CableRoute.cands_of(in_grid, b, r + 0.004))
 		birth(rt, near)
-	else: step(count, in_grid, in_segs, in_sig)
-	line = drawn()
-	if rest and born: line = polish(line, in_grid)
+		polished = false
+		line = drawn()
+	elif not rest:
+		step(count, in_grid, in_segs, in_sig)
+		polished = false
+		line = drawn()
+	elif not polished:   # a later call, once the hand is still (Workbench.POLISH_STILL): the settled line is polished
+		line = polish(drawn(), in_grid)
+		polished = true
 	arrays = tube_arrays(line, r, sides)
 
 ## `near`: the solids that may meet the rope; `segs`: [p, q, radius] of the leads laid before it, near it. Returns nothing; see `motion`.

@@ -118,6 +118,7 @@ func _ready() -> void:
 		if OS.get_environment("CB_METER") != "":
 			var mt := OS.get_environment("CB_METER").split(",")
 			if mt.size() == 4: backend.set_dial("V"); backend.set_probe("red", [int(mt[0]), int(mt[1])]); backend.set_probe("black", [int(mt[2]), int(mt[3])])
+		if OS.get_environment("CB_LEADS") == "1": _hook_leads_on_pins()   # the engine refuses an empty hole, so the leads go on part pins it accepts
 		if OS.get_environment("CB_POWER") == "1": toggle_power()   # 0.7: the key's own path (its note changes too)
 		if OS.get_environment("CB_VIEW") != "": set_view(int(OS.get_environment("CB_VIEW")), true)
 		if OS.get_environment("CB_DEMO") != "": _demo(OS.get_environment("CB_DEMO"))
@@ -778,7 +779,7 @@ func sync_board() -> void:
 	_lead_probe_sig = lsig
 	var bench_moved := ssig != _static_sig
 	if bench_moved: _static_sig = ssig; _static_ok = false   # the bench itself moved, not only a probe
-	if moved: _solids_at = -1
+	if moved: _solids_at = -1; _probe_move_frame = Engine.get_process_frames()
 	# 0.7 (W6): a probe on the move rebuilds only its own cable and ground lead (and a meter lead being moved); the supply leads and the
 	# other probe's leads are laid again once the probes have been still for SETTLE_FRAMES (they were laid round a probe body that has moved)
 	var settled := false
@@ -1140,7 +1141,7 @@ func _rope_sorted() -> Array:
 func ropes_busy() -> int:
 	_rope_join()
 	var c := 0
-	for k in _ropes: if not (_ropes[k] as Rope).born or not (_ropes[k] as Rope).rest: c += 1
+	for k in _ropes: if not (_ropes[k] as Rope).born or not (_ropes[k] as Rope).rest or not (_ropes[k] as Rope).polished: c += 1
 	return c
 
 var _rope_gid := -1
@@ -1172,7 +1173,7 @@ func _rope_tick() -> void:
 	var order := _rope_sorted()
 	var busy := false
 	for k in order:
-		if not (_ropes[k] as Rope).born or not (_ropes[k] as Rope).rest: busy = true; break
+		if not (_ropes[k] as Rope).born or not (_ropes[k] as Rope).rest or not (_ropes[k] as Rope).polished: busy = true; break
 	if not busy:
 		if _rope_since >= 0 and rope_rest_frames < 0: rope_rest_frames = Engine.get_process_frames() - _rope_since
 		return
@@ -1196,6 +1197,7 @@ func _rope_tick() -> void:
 			rp.sides = int((_rope_binds.get(rp.key, [null, 0.0, 8])[2]))
 			jobs.append(rp)
 		elif not rp.rest: jobs.append(rp)
+		elif not rp.polished and Engine.get_process_frames() - _probe_move_frame >= POLISH_STILL: rp.in_grid = snap; jobs.append(rp)   # at rest: its drawn line is polished, once the hand is still
 	if not jobs.is_empty():
 		for rp in jobs:
 			if rp.birth_job: continue
@@ -1244,6 +1246,21 @@ func rope_reset_all() -> void:
 	var t0 := Time.get_ticks_usec()
 	_cables(); _meter_leads(); _probes()
 	wire_max_us = maxi(wire_max_us, Time.get_ticks_usec() - t0)   # the lay-out is one frame's wire work as well
+
+## QA/shot hook (CB_LEADS=1 on a testbed device): the scope probe and both meter leads on pins of parts the engine accepts (an empty hole
+## is refused, which is why CB_METER on a testbed device placed nothing). Pins far apart first; the first three that are accepted.
+func _hook_leads_on_pins() -> void:
+	var pins: Array = []
+	for p in backend.parts:
+		for pin in p.get("pins", []): pins.append([int(pin[0]), int(pin[1])])
+	if pins.size() < 3: return
+	pins.sort_custom(func(x, y): return x[0] < y[0] or (x[0] == y[0] and x[1] < y[1]))
+	var want := [pins[0], pins[pins.size() - 1], pins[pins.size() / 2]]
+	backend.set_dial("V")
+	var slots := ["red", "black", "ch1"]
+	for i in 3:
+		var r: Dictionary = backend.set_probe(slots[i], want[i])
+		if not bool(r.get("ok", false)): print("hook: ", slots[i], " refused on ", want[i])
 
 ## Leads from the instruments to the ticket's connectors (supply to V12 and GND, the MCU pin to PIN, the fan to its terminal).
 func _cables() -> void:
@@ -1335,7 +1352,35 @@ func _process(dt: float) -> void:
 	sync_board()
 	_rope_tick()
 	wire_max_us = maxi(wire_max_us, wire_us)
+	if OS.get_environment("CB_FRAMETIME") != "" and _ft_t > 3.0:   # QA hook: what the wires cost on the main thread, per frame, over the measured seconds
+		if _w_prev < 0: _w_prev = wire_wait_us
+		var wd := wire_wait_us - _w_prev; _w_prev = wire_wait_us   # this frame's wait for the rope threads
+		_ft_wire = maxi(_ft_wire, wire_us); _ft_wait = maxi(_ft_wait, wd)
+		if dt > 0.0167 and wire_us + wd >= 2000: _ft_slow_wire += 1   # a slow frame where the wires cost 2 ms or more of it
+		if OS.get_environment("CB_DRAG_PROBE") == "1": _drag_probe(dt)
 	_live(dt)
+
+var _ft_wire := 0
+var _probe_move_frame := -100   ## the last frame a probe or the bench moved: a lead at rest is polished once the hand has been still for POLISH_STILL frames
+const POLISH_STILL := 4
+var _w_prev := -1
+var _ft_slow_wire := 0
+var _ft_wait := 0
+var _drag_t := 0.0
+var _drag_pins: Array = []
+var _drag_i := 0
+## QA hook (CB_DRAG_PROBE=1 with CB_FRAMETIME): the scope probe moves to the next pin the engine accepts every 0.2 s, as a hand would drag it
+func _drag_probe(dt: float) -> void:
+	_drag_t += dt
+	if _drag_t < 0.2: return
+	_drag_t = 0.0
+	if _drag_pins.is_empty():
+		for p in backend.parts:
+			for pin in p.get("pins", []): _drag_pins.append([int(pin[0]), int(pin[1])])
+		_drag_pins.sort_custom(func(x, y): return x[0] < y[0] or (x[0] == y[0] and x[1] < y[1]))
+	for _k in _drag_pins.size():
+		_drag_i = (_drag_i + 1) % _drag_pins.size()
+		if bool(backend.set_probe("ch1", _drag_pins[_drag_i]).get("ok", false)): break
 
 func _live(dt: float) -> void:
 	_flow(dt)
@@ -1427,7 +1472,7 @@ func _frametime(dt: float) -> void:
 		var s := 0.0
 		for x in _ft: s += x
 		# 0.6: p99 and the worst frame too: the live simulation runs every 1/30 s, so at a high frame rate p95 hid its frames
-		print("FRAMETIME avg %.2f ms  p95 %.2f ms  p99 %.2f ms  max %.2f ms  live %s  frames %d  size %s x%s  tier %s  method %s  gpu %s" % [1000.0 * s / _ft.size(), 1000.0 * _ft[int(_ft.size() * 0.95)], 1000.0 * _ft[int(_ft.size() * 0.99)], 1000.0 * _ft[_ft.size() - 1], "worker" if backend.async_live else "main", _ft.size(), str(get_viewport().get_visible_rect().size), str(get_viewport().scaling_3d_scale), quality, RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
+		print("FRAMETIME wire work on the main thread: worst frame %.2f ms, worst wait for the rope threads %.2f ms, frames over 16.7 ms %d of %d (%d of them with 2 ms or more of wire work)\nFRAMETIME avg %.2f ms  p95 %.2f ms  p99 %.2f ms  max %.2f ms  live %s  frames %d  size %s x%s  tier %s  method %s  gpu %s" % [float(_ft_wire) / 1000.0, float(_ft_wait) / 1000.0, _ft.filter(func(x): return x > 0.0167).size(), _ft.size(), _ft_slow_wire, 1000.0 * s / _ft.size(), 1000.0 * _ft[int(_ft.size() * 0.95)], 1000.0 * _ft[int(_ft.size() * 0.99)], 1000.0 * _ft[_ft.size() - 1], "worker" if backend.async_live else "main", _ft.size(), str(get_viewport().get_visible_rect().size), str(get_viewport().scaling_3d_scale), quality, RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
 		get_tree().quit()
 
 ## ------------------------------------------------------------------------------------------------ engine events
