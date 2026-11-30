@@ -377,3 +377,32 @@ Left, in this order:
 5. docs/PLAY-THIS.md: fill "Known rough" (wires flow red, art mean 5.1 and no job at 7, the open mediums above, pad not hand
    played, chapters 7-8 not built), and check LEVEL=R-1 there against the Makefile fix.
 6. factory board/circuits.md line and the BOARD.md CIRCUITS row; push. No tag, no release, no site change until the owner plays.
+
+## Hand-over pass, evening 11-30 (Ingrid, fresh lead after the history rewrite): state and what is left
+
+Done and pushed (layer-0.7):
+- Rebuilt the sidecar on the rewritten tree; tsc clean; vitest 158 files, 1275 passed, 4 todo, 0 failed (2 workers).
+- Q12 (high) confirmed on the real window (xdotool resize on :0, card text about 12 px) and fixed at the root: fonts set
+  through fs() keep their design size and a debounced size_changed handler applies fs() again (resize_flow, 12 checks).
+- Q11 camera spring-arm guard (camera_flow 13); Q8 repair card placement (RepairDesk.card_rect, checked against the
+  instruments at 16:9 and 16:10); Q9 ticket stops above the bin and scrolls, stray dash lines gone (look2_ui_flow 702);
+  Q15 idea-card Next stays in one place (found by hand; primer_flow 115). Q13, Q14, Q16 logged; Q17 not a bug.
+- look2_ui_flow minimum: it was already 650 before this pass (raised in an earlier commit); now 702 with the Q9 checks.
+- Sizes: title, 3-2 opened, the 1-1 idea card, the 1-1 result and R-2 opened at 1280x800, 1920x1080, 2560x1440 and 3840x2160
+  on the GPU (20 shots, read as sheets): no overlap or clipping except Q14 (scrollbar over the price, low).
+- Hand play: fresh save from the title through the 1-1 idea cards onto the bench, case opened, a part placed, by real mouse on
+  the GPU window. NOT played to a pass: 2-3, 3-2, 4-1, 5-3, 6-2, 1-1, R-2, R-3 (the playtester on the Xvfb desk passed none at
+  about a minute per command). See PLAYTEST.md.
+
+- Gate: scripts/flows.sh end to end: 28 of 30 passed; look2_repairs_flow failed on an R6 regression from my Q8 placement
+  (fixed, 185 green on rerun); look2_wires_flow red as expected, plus a thread-wait regression from 436aa5f (Q18, fixed: both
+  thread checks pass). Wires rerun: 180 of 781 failed, all geometry residue (W1, W2), no script or teardown errors. Flows
+  after the Q18 edit reran on the final code (look2_ch1, look2_testbed, boot: pass). A fresh scratch save starts through the
+  title by mouse; LOW=1 (Compatibility, AMD iGPU) renders the title with no script errors.
+
+To do, not in this pass:
+- Android: the native library must be rebuilt for the renamed Java package (tech.blackmetal.engine) before any Android build.
+- Hand play every job to its result by mouse (gate item 2); the GPU-window harness used here (xdotool on :0, window capture at
+  half size) is faster than the Xvfb desk; keys need the window focused.
+- Open: W1 low, W2 medium (wires flow red), Q13 medium (R-3 safety card over the meter edge), A3, A5, R14 art; low Q4-Q7, Q14,
+  Q16 (unconfirmed), R16, R17, P3. Chapters 7-8 not built. Art mean 5.1 against 7.
