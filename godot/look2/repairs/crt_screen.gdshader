@@ -40,13 +40,13 @@ void fragment() {
 	vec3 pic = vec3(0.0);
 	if (s.x >= 0.0 && s.x <= 1.0 && s.y >= 0.0 && s.y <= 1.0) pic = card(s);
 	float band = 0.5 + 0.5 * sin((uv.y + roll) * 6.2831 * 2.0);
-	float hum = 1.0 - bars * smoothstep(0.35, 0.95, band);   // two dark bars rolling up the picture
+	float hum = clamp(1.0 - 1.2 * bars * smoothstep(0.45, 0.85, band), 0.08, 1.0);   // two dark bars rolling up the picture
 	float scan = 0.88 + 0.12 * sin(uv.y * 900.0);
 	vec2 q = uv - 0.5;
 	float vig = 1.0 - 1.4 * dot(q, q);
 	ALBEDO = vec3(0.025, 0.028, 0.03);
 	ROUGHNESS = 0.22;
 	SPECULAR = 0.6;
-	EMISSION = pic * on * hum * scan * vig * (mirror ? 1.1 : 1.6);
-	if (mirror) { ALBEDO = vec3(0.05, 0.055, 0.06); ROUGHNESS = 0.05; METALLIC = 0.6; }
+	EMISSION = pic * on * hum * scan * vig * (mirror ? 1.3 : 1.6);
+	if (mirror) { ALBEDO = vec3(0.01, 0.011, 0.012); ROUGHNESS = 0.45; SPECULAR = 0.2; }   // the lamp must not wash the picture out (art read 11-30)
 }

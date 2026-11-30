@@ -488,7 +488,7 @@ func _crt_lead(cap_world: Vector3) -> void:
 	var side := to_local(tv.to_global(Vector3(-0.20, 0.20, -0.02)))   # in over the set's open side
 	var ctrl := PackedVector3Array([a, a + Vector3(0, 0.012, -0.006), rim + Vector3(0, 0.004, 0), rim + Vector3(0, -0.008, -0.012), mat_pt, Vector3(side.x, Y_MAT + 0.02, side.z), side, b + Vector3(-0.01, 0.02, 0.0), b])
 	var pts := MeshKit.round_corners(ctrl, 0.012, 5)
-	hv_lead = MeshKit.add(self, MeshKit.tube(pts, 0.0022, 10), MeshKit.mat(Color(0.62, 0.07, 0.05), 0.55, 0.0, {"normal": 0.2}))
+	hv_lead = MeshKit.add(self, MeshKit.tube(pts, 0.0022, 10), MeshKit.mat(Color(0.40, 0.05, 0.04), 0.75, 0.0, {"normal": 0.2}))
 	hv_lead.set_meta(CableRoute.META_NONE, true)   # a lead of the set, not an obstacle box (its box would span half the bench)
 
 ## ------------------------------------------------------------------------------------------------ after the board is drawn

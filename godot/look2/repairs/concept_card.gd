@@ -25,7 +25,7 @@ var _t := 0.0
 
 const INK := Color(0.10, 0.10, 0.11)
 const DIM := Color(0.34, 0.32, 0.30)
-const PAPER := Color(0.95, 0.92, 0.85, 0.98)
+const PAPER := Color(0.95, 0.92, 0.85, 1.0)
 const LINE := Color(0.16, 0.17, 0.19)
 const ACC := Color(0.78, 0.36, 0.10)
 const BLUE := Color(0.14, 0.36, 0.62)
@@ -195,9 +195,11 @@ func _follower(r: Rect2, s: Dictionary) -> void:
 	pic.draw_line(t.c, t.c + Vector2(0, -r.size.y * 0.15), LINE, 2.0); _txt(t.c + Vector2(0, -r.size.y * 0.20), "supply")
 	var ld: Vector2 = t.e + Vector2(0, r.size.y * 0.30); _res(t.e, ld); _txt(ld + Vector2(0, 14), "load")
 	var val: Dictionary = s.get("values", {})
-	var keys := val.keys(); keys.sort()
-	var vb := float(val.get("vb", val.get(keys[0], 0.0) if not keys.is_empty() else 0.0)); var ve := float(val.get("ve", vb - 0.65))
-	var wob := 0.15 * sin(_t * 1.6)
+	var which := 1 if fmod(_t, 6.0) < 3.0 else 2   # the two demo cases in turn: another base voltage, another load
+	var vb := float(val.get("vb%d" % which, val.get("vb", 2.0))); var ve := float(val.get("ve%d" % which, vb - 0.65))
+	var rl := float(val.get("rl%d" % which, 0.0))
+	if rl > 0.0: _txt(ld + Vector2(0, 34), "%s ohm" % _num(rl), INK, 16)
+	var wob := 0.0
 	_meter(t.b + Vector2(-r.size.x * 0.10, 0), "base %.2f V" % (vb + wob), (vb + wob) / maxf(vb + 1.0, 1.0))
 	_meter(t.e + Vector2(r.size.x * 0.26, r.size.y * 0.04), "emitter %.2f V" % (ve + wob), (ve + wob) / maxf(vb + 1.0, 1.0))
 
@@ -235,13 +237,15 @@ func _sink(r: Rect2, s: Dictionary) -> void:
 		var p: Vector2 = top.lerp(g, fmod((d + k * 20.0) / 100.0, 1.0))
 		pic.draw_circle(p + Vector2(10, 0), 3.0, ACC)
 	var val: Dictionary = s.get("values", {})
-	if not val.is_empty():
+	if val.has("re"):
+		_txt(g + Vector2(26, -r.size.y * 0.04), "%s ohm" % _num(float(val.re)), INK, 16, false)
 		var lines: Array = []
-		for key in val.keys(): lines.append("%s %s" % [str(key), _num(float(val[key]))])
-		_txt(r.position + Vector2(8, r.size.y - 12), "   ".join(lines), INK, 16, false)
+		for i in range(1, 4):
+			if val.has("ma%d" % i): lines.append("%s mA" % _num(float(val["ma%d" % i])))
+		if not lines.is_empty(): _txt(r.position + Vector2(8, r.size.y - 12), "Current at three laser voltages: " + ", ".join(lines), INK, 16, false)
 
 func _num(x: float) -> String:
-	if absf(x) >= 100.0: return "%d" % roundi(x)
+	if absf(x) >= 100.0 or (absf(x) >= 1.0 and absf(x - roundf(x)) < 0.005): return "%d" % roundi(x)
 	if absf(x) >= 1.0: return "%.2f" % x
 	return "%.3f" % x
 
@@ -266,19 +270,19 @@ func _rectifier(r: Rect2) -> void:
 func _ripple(r: Rect2, s: Dictionary) -> void:
 	var o := r.position; var w := r.size.x; var h := r.size.y
 	var val: Dictionary = s.get("values", {})
-	var keys := val.keys()
-	var n := maxi(1, keys.size())
-	for j in n:
-		var y := o.y + h * (0.22 + 0.3 * j)
-		if j > 2: break
-		var drop := 0.04 + 0.08 * j
+	var big := 1.0
+	for j in range(1, 4): big = maxf(big, float(val.get("ripple%d" % j, 1.0)))
+	for j in range(1, 4):
+		if not val.has("uf%d" % j): continue
+		var y := o.y + h * (0.24 + 0.3 * (j - 1))
+		var drop := float(val["ripple%d" % j]) / big * 0.5   # the sag drawn to scale between the three
 		var pts := PackedVector2Array(); var v := 1.0
 		for i in 101:
 			var x := float(i) / 100.0; var ph := (x * 3.0 + _t * 0.25) * TAU
-			v = maxf(absf(sin(ph)), v - drop * 0.06)
+			v = maxf(absf(sin(ph)) * 0.0 + 1.0 if fmod(x * 6.0 + _t * 0.5, 1.0) < 0.06 else v - drop * 0.02, 1.0 - drop)
 			pts.append(Vector2(o.x + w * 0.05 + x * w * 0.6, y - v * h * 0.12))
 		pic.draw_polyline(pts, ACC, 2.5, true)
-		if j < keys.size(): _txt(Vector2(o.x + w * 0.68, y - h * 0.06), "%s  %s" % [str(keys[j]), _num(float(val[keys[j]]))], INK, 16, false)
+		_txt(Vector2(o.x + w * 0.68, y - h * 0.06), "%s µF: %s V" % [_num(float(val["uf%d" % j])), _num(float(val["ripple%d" % j]))], INK, 16, false)
 
 ## R-3 step 3: stored charge: after the plug is out the capacitor keeps its voltage; it drains only through what is across it
 func _charge(r: Rect2, s: Dictionary) -> void:
@@ -313,6 +317,6 @@ func _plot(r: Rect2, p: Dictionary) -> void:
 		var q: Vector2 = to.call(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
 		pic.draw_circle(q, 5.0, BLUE); _txt(q + Vector2(0, -16), str(m.get("label", "")), BLUE, 16)
 	_txt(Vector2(a.get_center().x, r.end.y - 10), str(p.get("xLabel", "")), DIM, 16)
-	_txt(Vector2(r.position.x + 4, a.position.y + 4), str(p.get("yLabel", "")), DIM, 16, false)
+	_txt(Vector2(a.position.x + 8, a.position.y + 4), str(p.get("yLabel", "")), DIM, 16, false)
 	_txt(Vector2(a.position.x, a.end.y + 14), _num(x0), DIM, 16); _txt(Vector2(a.end.x, a.end.y + 14), _num(x1), DIM, 16)
-	_txt(Vector2(a.position.x - 28, a.position.y + 14), _num(y1 / 1.08), DIM, 16)
+	_txt(Vector2(a.position.x - 30, a.position.y + 26), _num(y1 / 1.08), DIM, 16)
