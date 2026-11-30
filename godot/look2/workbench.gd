@@ -1381,7 +1381,8 @@ func _rope_drop(key: String) -> void:
 func _rope_wake_after(rp: Rope) -> void:
 	for k in _rope_sorted():
 		var o: Rope = _ropes[k]
-		if o.rank > rp.rank and o.born and o.rest and o.bb.intersects(rp.bb.grow(0.012)): o.rest = false; o.iters = 0; o.calm = 0
+		# (Rope.CURVE: a lead still on its way to an older curve is asked again too, or it would come to rest on a curve built round the old one)
+		if o.rank > rp.rank and o.born and (o.rest or Rope.CURVE) and o.bb.intersects(rp.bb.grow(0.012)): o.rest = false; o.iters = 0; o.calm = 0
 
 func _rope_sorted() -> Array:
 	if _rope_order.is_empty() and not _ropes.is_empty():
@@ -1433,6 +1434,11 @@ func _rope_publish() -> void:
 		if rp.in_ver != rp.ver: continue   # its inputs changed after the batch took them: the result is dropped
 		_last_line[rp.key] = rp.line
 		rp.pubs += 1
+		if Rope.CURVE:   # the leads laid after it keep off its rest curve (not off where it is on its way there), and are asked again when it changes
+			if rp.tgt_changed: _routed[rp.key] = CableRoute.prior_of(rp.tgt_line, rp.r)
+			_rope_apply(rp)
+			if rp.tgt_changed: rp.tgt_changed = false; _rope_wake_after(rp)
+			continue
 		_routed[rp.key] = CableRoute.prior_of(rp.line, rp.r)
 		_rope_apply(rp)
 		if rp.motion > 0.0005 or rp.iters == 0: _rope_wake_after(rp)
@@ -1477,7 +1483,9 @@ func _rope_tick() -> void:
 			births += 1
 			var cor := AABB(rp.a, Vector3.ZERO).expand(rp.b).grow(maxf(0.06, rp.a.distance_to(rp.b) * 0.4)); cor.size.y += 0.25
 			var prior: Array = []
-			for kk in _routed: if _route_rank(kk) < rp.rank and (_routed[kk][2] as AABB).intersects(cor): prior.append(_routed[kk])
+			if Rope.CURVE: prior = _curve_priors(rp)   # the rest curve keeps off every lead laid before it, wherever its route goes
+			else:
+				for kk in _routed: if _route_rank(kk) < rp.rank and (_routed[kk][2] as AABB).intersects(cor): prior.append(_routed[kk])
 			rp.in_solids = _solids; rp.in_prior = prior; rp.in_grid = snap
 			rp.birth_job = true; rp.gen = _gen
 			rp.sides = int((_rope_binds.get(rp.key, [null, 0.0, 8])[2]))
@@ -1489,7 +1497,8 @@ func _rope_tick() -> void:
 			rp.in_grid_out = snap_out; rp.in_grid_in = snap_in
 			rp.in_ver = rp.ver
 			if rp.birth_job: continue
-			rp.in_grid = snap; rp.in_segs = _rope_priors(rp)
+			rp.in_grid = snap; rp.in_segs = _rope_priors(rp) if not Rope.CURVE else []
+			if Rope.CURVE: rp.in_prior = _curve_priors(rp)
 			var sg := 0
 			for kk in _rope_sorted():
 				if kk == rp.key: break
@@ -1503,6 +1512,14 @@ func _rope_tick() -> void:
 		else:
 			_rope_gid = WorkerThreadPool.add_group_task(func(i: int) -> void: (jobs[i] as Rope).work(ROPE_ITERS), jobs.size(), -1, false, "ropes")
 	wire_us += Time.get_ticks_usec() - t0
+
+## (Rope.CURVE) the rest curves of every lead laid before `rp` (CableRoute.prior_of), in the lay order
+func _curve_priors(rp: Rope) -> Array:
+	var out: Array = []
+	for k in _rope_sorted():
+		if k == rp.key: break
+		if _routed.has(k) and _route_rank(k) < rp.rank: out.append(_routed[k])
+	return out
 
 ## [p, q, radius] of every segment of the born ropes laid before `rp` that lie near it
 func _rope_priors(rp: Rope) -> Array:
@@ -2078,7 +2095,9 @@ func preview_wire_to(pad: Vector2i) -> void:
 		var inv := board.global_transform.affine_inverse()
 		var obst := board_obstacles()
 		for k in wires3d: if is_instance_valid(wires3d[k]): obst.append_array((wires3d[k] as Wire3D).seg_boxes())
-		for k in _routed: for sl in CableRoute.boxes_of(_routed[k][0], float(_routed[k][1]), str(k)): obst.append(inv * (sl[0] as AABB))   # the leads lying over the board
+		# the leads lying over the board, with 3 mm more air: the hop's ramps (slope 4 along the wire) fall fast where it crosses a lead at a
+		# slant, and came within 1.5 mm of a probe cable's centre (12-01, W2)
+		for k in _routed: for sl in CableRoute.boxes_of(_routed[k][0], float(_routed[k][1]), str(k)): obst.append(inv * (sl[0] as AABB).grow(0.003))
 		var near_board := board.global_transform * AABB(Vector3(-0.03, -0.02, -0.03), Vector3(board.w * P + 0.06, 0.1, board.h * P + 0.06))
 		for sl in solids(): if (sl[0] as AABB).intersects(near_board) and not str(sl[1]).begins_with("fr4") and not str(sl[1]).begins_with("part ") and not str(sl[1]).begins_with("wire "): obst.append(inv * (sl[0] as AABB))   # probes, posts, the case
 		var la := inv * a; var lb := inv * b
