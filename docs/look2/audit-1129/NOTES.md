@@ -128,3 +128,35 @@ Method as built (godot/look2/rope.gd, plumbing in workbench.gd `_route`, `_rope_
   (2) the rope that never calms (find which, print its per-point motion: the lead-lead push and the floor friction fight); (3) a lead
   laid again after its probe moved crosses the probe cable (the order of births: wake the later ropes before they rest); (4) the jumper
   sawtooth in the board hop router; (5) a testbed shot with meter leads.
+
+
+## Repairs (chapter 9), 11-30 (Ingrid, game lead): state and what is left
+
+Code: `godot/look2/repairs/` (RepairGadget extends DeviceCase; RepairDesk: gadget motion, the card on the right, R-3 safety and
+discharge tools; RepairParts: capstan motor, optical pickup, anode cap; crt_screen.gdshader: test card, shrink, hum bars).
+Hooks marked "chapter 9" in workbench.gd (job list, gadget as case, discharge tool on a pad click, first_open_ticket and
+_ticket_open for "R-"), parts3d.gd (one dispatch line), engine_bench.gd (tickets, FLAVOUR, REFS_CH9, a refused delete says why).
+Shot hooks: CB_REPAIR_SAFE=1 (the engine's dischargeActions), CB_REPAIR_TOOL=id,x,y, CB_SCOPE=x,y. Engine data checked once by
+the domain engineer (8234b06: R-3 brief "just unplugged", tube step warns of charge soaking back, R-2 hand calculation).
+
+Done: R-1, R-2, R-3 open from the job list after 6-7 (and CB_L2=job CB_L2_TICKET=R-n). Each arrives closed with its tag and
+customer words, opens (cover to the front mat, door hinges up), measures on the bench meter at the engine's numbers, a wrong fix
+stays broken with the engine's reason, the right fix works and the gadget shows it (reel speed from rpm, disc and LCD from the
+laser current, the test card from B+). R-3: power refused before the card, every edit refused while plugged in, charged or
+unchecked, one hand, HV probe / lead / bare wire from a pad to chassis, the meter check, a run charges it again (tube back to
+25 kV). look2_repairs_flow 115 checks (flow-min 115). Shots and contact sheet in repairs/. Hand play in PLAYTEST.md.
+
+Art read (Sigrid, on the first shot set): R-1 5/10, R-2 4/10, R-3 4/10 against rope-4-1 at 7. Fixed after it: matte CD body,
+brushed lids, dark keys, readable chassis warning, potted line output, the set turned and clear of the scope, card 22 % wide.
+Not re-scored.
+
+Left, in order:
+1. R-3: the tube, neck and yoke are not seen at the work view (BUGS R4). Either a camera view for the set (view 4 is the fan's)
+   or the set turned with its open side to the camera and the picture seen in a bench mirror.
+2. Gadget scale: the bodies are the board's size (a 13.5 x 9.5 cm perfboard inside), so they read as decks, not pocket players.
+   A smaller board layout for chapter 9 would let the shells shrink; or accept and say so.
+3. Tray labels without the voltage rating (BUGS R5); the card's buttons move as it grows (R6); measure-first after a fix (R7).
+4. Leads arc over closed covers (R3): wire routing, not repairs.
+5. Concept cards before each repair (capstan, constant-current laser, reservoir ripple): not started.
+6. Wiki page and assets/jobs/R-*.jpg stills (WIKI_PENDING still skips chapter 9); the title line still says "six chapters".
+7. Hand play of the R-3 capacitor swap and wrong fix by mouse; pad and touch passes; other resolutions.

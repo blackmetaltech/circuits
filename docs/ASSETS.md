@@ -11,7 +11,7 @@ Every third-party file in the repo, where it came from and its licence. Anything
 | `fonts/Inter-{Regular,Medium,SemiBold}.ttf` | https://github.com/rsms/inter (v4.1) | Rasmus Andersson | SIL OFL 1.1 (`fonts/OFL-Inter.txt`) |
 | `fonts/JetBrainsMono-{Regular,Medium}.ttf` | https://github.com/JetBrains/JetBrainsMono (v2.304) | JetBrains | SIL OFL 1.1 (`fonts/OFL-JetBrainsMono.txt`) |
 
-Procedural (code in `godot/look2/`, no external files): every component, the perfboard, the jumper wires, the instruments, the fan, the ESD mat texture, the parts cabinet, the lamp, the pegboard, the smoke and the scorch decal.
+Procedural (code in `godot/look2/`, no external files): every component, the perfboard, the jumper wires, the instruments, the fan, the ESD mat texture, the parts cabinet, the lamp, the pegboard, the smoke and the scorch decal. Chapter 9 (`godot/look2/repairs/`): the cassette player, the CD player and its disc, the television, its tube and test card (a shader), the discharge tools: all procedural; no CC0 model or texture was searched for or downloaded for them (11-30).
 
 ## Earlier stall look (`godot/fonts/`)
 | File | Source | Licence |
