@@ -30,7 +30,7 @@ export const repairsEn: Record<string, string> = {
   'coach.R-2.s4': '{customer} can hear the disc again.',
   // ---- R-3 Television
   'ticket.R-3.title': 'Television',
-  'ticket.R-3.brief': "{customer}'s old colour television: the picture shrinks, rolls and fills with dark bars, then drops out. It was unplugged this morning. Its tube and its main filter capacitor still hold a charge that can kill. Read the card, make the set safe, then find the fault.",
+  'ticket.R-3.brief': "{customer}'s old colour television: the picture shrinks, rolls and fills with dark bars, then drops out. It was running a minute ago and has just been unplugged. Its tube and its main filter capacitor still hold a charge that can kill. Read the card, make the set safe, then find the fault.",
   'ticket.R-3.short': 'B+ ripple under 20 V, B+ at least 270 V, at 207 to 253 V mains',
   'ticket.R-3.onboard': 'On the board: mains through the isolation transformer to the bridge, B+ on BPLUS, the line stage (150 mA) from BPLUS to GND, the tube from its anode to GND. The tube holds 25 kV. No bleeder resistor.',
   'ticket.R-3.spec.ripple': 'B+ ripples no more than 20 V peak to peak',
@@ -46,7 +46,7 @@ export const repairsEn: Record<string, string> = {
   'crt.card.title': 'Before you open a television: read this',
   'crt.card.1': 'Unplug it. Unplugging does not make it safe: the tube and the filter capacitor keep their charge for hours.',
   'crt.card.2': 'Wait a few minutes, then do the rest anyway. Never count on a bleeder resistor: they fail open.',
-  'crt.card.3': 'Discharge the tube: clip the HV probe from the anode to chassis, ground clip first, and hold it there. The tube holds 25 kV. Under {safe} V it is done.',
+  'crt.card.3': 'Discharge the tube: clip the HV probe from the anode to chassis, ground clip first, and hold it there. The tube holds 25 kV. Under {safe} V it is drained, but the glass soaks some charge back up over the next minutes: discharge it again before you reach in.',
   'crt.card.4': 'Discharge the filter capacitor through the discharge lead, never a bare wire or a screwdriver: a short dumps all its energy at once.',
   'crt.card.5': 'Check with the meter: across the capacitor it must read under {safe} V before you touch anything.',
   'crt.card.6': 'One hand. Keep the other in your pocket, so a current cannot cross your chest. Work through the isolation transformer: this chassis is tied to the mains.',

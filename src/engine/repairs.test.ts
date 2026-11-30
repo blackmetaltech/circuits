@@ -8,6 +8,8 @@ import { GAME } from '../game';
 import { LEVEL_DEFS } from '../data/levels';
 import { clearFaultActions, dischargeActions, refActions } from './replay';
 import { newTicketProgress, type NodeState } from './state';
+import { REPAIR_PARTS } from '../data/parts/repairs';
+import { repairsEn } from '../locales/repairs.en';
 
 const def = (id: string) => LEVEL_DEFS.find((d) => d.id === id)!;
 function open(id: string): Engine<NodeState> {
@@ -180,6 +182,15 @@ describe('R-3 television: the B+ filter capacitor and the stored charge', () => 
     const e = open('R-3'); const card = q(e, 'ticketCard').crt;
     expect(card.firstView).toBe(true); expect(card.lines).toHaveLength(7);
     expect(card.lines.join(' ')).toMatch(/Unplug it.*Wait.*Discharge the tube.*filter capacitor.*meter.*One hand.*charged again/s);
+    // a drained tube recovers part of its charge by dielectric absorption (not simulated): the card must say to discharge it again, in the tube's own step
+    expect(card.lines[2]).toMatch(/soaks.*back.*again/);
+  });
+  it('the brief does not claim the dried capacitor held 300 V for hours: its own 100 MΩ leakage on 9.9 µF gives tau = 990 s', () => {
+    const x1 = def('R-3').fault!.parts[0]!; const cap = REPAIR_PARTS.find((p) => p.id === x1.partId)!;
+    const tau = (cap.model as { rbleed: number }).rbleed * x1.value! * x1.drift!;
+    expect(tau).toBeCloseTo(990, 0);                                          // after 3 h on its own: 300 x exp(-10800 / 990) = 5 mV, not 300 V
+    expect(repairsEn['ticket.R-3.brief']).not.toMatch(/this morning|hours ago|yesterday/);
+    expect(repairsEn['ticket.R-3.brief']).toMatch(/just been unplugged/);
   });
 });
 

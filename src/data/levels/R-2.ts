@@ -5,8 +5,9 @@
 // No path to ground: no emitter current, no laser current. The bench fails on the laser current: 0 mA against 40 .. 50 mA.
 // HAND CALCULATION (2N3904 catalogue: Is 6.734 fA, Bf 200 (src/data/parts/transistors.ts); checked against the solver in src/engine/repairs.test.ts):
 //   healthy: Vth = 5 x 3.0 k / (5.1 k + 3.0 k) = 1.852 V, Rth = 5.1 k || 3.0 k = 1889 Ω; Ib = 45 mA / 201 = 0.224 mA; Vb = 1.852 - 0.224 mA x 1889 = 1.429 V;
-//            Vbe = Vt ln(Ic / Is) = 0.02585 x ln(0.045 / 6.734e-15) = 0.757 V; Ve = 0.672 V; I = 0.672 / 15 = 44.8 mA
-//            (solver: base 1.440 V, emitter 0.678 V, 44.98 mA: inside 40 .. 50 mA with 5 mA each side). Laser 1.90 V, so Vce = 5 - 1.90 - 0.68 = 2.42 V: not saturated.
+//            Vbe = Vt ln(Ic / Is) = 0.02585 x ln(0.045 / 6.734e-15) = 0.763 V; Ve = 0.666 V; I = 0.666 / 15 = 44.4 mA.
+//            With the Early effect (Vaf 74 V, Vce 2.42 V: beta = 200 x (1 + 2.42 / 74) = 206.5): Ib = 45.2 mA / 207.5 = 0.218 mA, Vb = 1.441 V,
+//            Ve = 0.678 V, I = 45.2 mA (solver: base 1.440 V, emitter 0.678 V, 44.98 mA: inside 40 .. 50 mA with 5 mA each side). Laser 1.90 V, so Vce = 5 - 1.90 - 0.68 = 2.42 V: not saturated.
 //   arrived: no emitter current, so no base current: the base sits at the unloaded divider, 1.852 V, and the emitter and the cracked leg follow it one weak
 //            Vbe lower, 1.417 V (the meter's 10 MΩ is the only path). The trace a pad away reads 0 V.
 //   find it: DC volts, black on GND: Re's bottom leg (20,15) reads 1.42 V; on the healthy board it is on the ground trace (0 V). The emitter 1.42 V against
