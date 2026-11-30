@@ -112,7 +112,8 @@ func _layout(vs: Vector2) -> void:
 func _place() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	panel.size = Vector2(panel.size.x, 0)
-	panel.position = Vector2((vs.x - panel.size.x) * 0.5, maxf(12.0, (vs.y - panel.size.y) * 0.5))
+	# docked by its bottom edge: Back and Next stay at one place on every card, whatever its height (hand play 11-30)
+	panel.position = Vector2((vs.x - panel.size.x) * 0.5, maxf(12.0, vs.y * 0.86 - panel.size.y))
 
 ## a card keeps one height whatever the step: reserve the room of the longest text, the demo rows and the formula
 func _reserve() -> void:
@@ -124,9 +125,18 @@ func _reserve() -> void:
 		for s in (cd as Dictionary).get("steps", []):
 			var sz: Vector2 = ui.f_sans.get_multiline_string_size(str(s.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, w, z)
 			th = maxf(th, sz.y)
-			var dm = s.get("demo", null)
-			if dm is Dictionary: dh = maxf(dh, (dm.controls as Array).size() * float(ui.fs(18)) * 2.0 + float(ui.fs(18)) * 2.2)
 			if str(s.get("formula", "")) != "": fh = maxf(fh, float(ui.fs(22)) * 1.5)
+	# the demo rows are measured, not guessed: each step's demo is built once and its height read (an estimate was short by about
+	# 9 px, so Next moved under the pointer between the steps of a card: hand play 11-30)
+	if not flat.is_empty():
+		demo_box.custom_minimum_size = Vector2.ZERO
+		var keep := at; var ci: int = flat[at][0]
+		for j in flat.size():
+			if flat[j][0] != ci or not ((cards[ci].steps as Array)[flat[j][1]].get("demo", null) is Dictionary): continue
+			at = j; _init_demo(cur_step()); _build_demo()
+			dh = maxf(dh, demo_box.get_combined_minimum_size().y)
+		at = keep
+		_init_demo(cur_step()); _build_demo()
 	text_l.custom_minimum_size = Vector2(0, th + 6.0)
 	demo_box.custom_minimum_size = Vector2(0, dh); formula_l.custom_minimum_size = Vector2(0, fh)
 	_text_h = th; _demo_h = dh; _formula_h = fh

@@ -114,6 +114,13 @@ func _open_once() -> void:
 	var cards := wb.primers_for("1-1")
 	ok(_open() and wb.primer.cards.size() == cards.size() and cards.size() == 3, "a fresh save: job 1-1 opens its three cards before the job (%d)" % cards.size())
 	ok(wb.primer.flat.size() == 9 and wb.primer.next_b.text == "Next" and wb.primer.back_b.disabled, "9 steps in all; the first has Back off and Next on")
+	# hand play 11-30: Next moved by about 9 px between the steps of a card and by 40 px between cards, so a second click missed
+	var ys: Array = []
+	for j in wb.primer.flat.size():
+		wb.primer.go(j); await _frames(4)
+		ys.append(int(round(wb.primer.next_b.get_global_rect().position.y)))
+	wb.primer.go(0); await _frames(4)
+	ok(ys.max() - ys.min() <= 1, "Next stays at one place on all 9 steps of 1-1's cards (y %s)" % str(ys))
 	var ids := cards.map(func(cd): return str(cd.id))
 	ok(ids.all(func(i): return PrimerSeen.is_seen(i)), "the shown card ids are recorded as seen")
 	wb.primer.skip(); await _frames(3)
