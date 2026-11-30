@@ -771,7 +771,7 @@ static func hop(pts: PackedVector3Array, obstacles: Array, r: float, keep := 0.0
 			crests.append(best)
 		for c in range(crests.size() - 1):
 			var ca: int = crests[c]; var cb: int = crests[c + 1]
-			if cum[cb] - cum[ca] < 0.03:
+			if cum[cb] - cum[ca] < 0.032:
 				var lo := minf(h[ca], h[cb])
 				for q in range(ca + 1, cb): h[q] = maxf(h[q], lo)
 		# and a dip inside one raised run (over two parts of different heights) is closed the same way: no sample lower than both the
@@ -781,9 +781,9 @@ static func hop(pts: PackedVector3Array, obstacles: Array, r: float, keep := 0.0
 			if keep > 0.0 and (cum[i2] < keep or total - cum[i2] < keep): continue
 			var lm := 0.0; var rm := 0.0
 			var j2 := i2 - 1
-			while j2 >= 0 and cum[i2] - cum[j2] < 0.015: lm = maxf(lm, h[j2]); j2 -= 1
+			while j2 >= 0 and cum[i2] - cum[j2] < 0.026: lm = maxf(lm, h[j2]); j2 -= 1
 			j2 = i2 + 1
-			while j2 < n and cum[j2] - cum[i2] < 0.015: rm = maxf(rm, h[j2]); j2 += 1
+			while j2 < n and cum[j2] - cum[i2] < 0.026: rm = maxf(rm, h[j2]); j2 += 1
 			hc[i2] = maxf(h[i2], minf(lm, rm))
 		h = hc
 	var out := PackedVector3Array()

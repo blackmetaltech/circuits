@@ -67,7 +67,7 @@ func build(path: Array, color: Color, fixed: bool, board: Board3D, lift := 0.0, 
 			if L > 6 * P and not fixed:
 				for k in range(1, 6):
 					var t := float(k) / 6.0
-					soft.append(a.lerp(b, t) + Vector3(0, sin(t * PI) * minf(L * 0.04, 0.0022), 0))
+					soft.append(a.lerp(b, t) + Vector3(0, sin(t * PI) * minf(L * 0.03, 0.0014), 0))
 			soft.append(b)
 		body = MeshKit.round_corners(soft, 0.0022, 4)
 		if not obstacles.is_empty(): body = CableRoute.hop(body, obstacles, r)
