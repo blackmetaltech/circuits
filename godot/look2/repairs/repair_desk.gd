@@ -1,0 +1,264 @@
+class_name RepairDesk
+extends Node
+## Chapter 9 (Repairs): what the bench adds for a repair ticket. It turns the engine's gadget query into the gadget's motion (reels,
+## flywheel, disc, LCD, picture), and for R-3 makes the safety a part of the job: the CRT card, the steps ticked off from the
+## engine's charge query, the three discharge tools clipped from a pad to chassis, "one hand", and the refusal the engine gives
+## while the set may still bite. The card on the right (at most 28 % of the width) says what the gadget does now, in the
+## engine's words and numbers. Presentation and input only: every number comes from the engine.
+
+const TOOL_TEXT := {"hv": "HV probe", "lead": "Discharge lead", "wire": "Bare wire"}
+const W_FRAC := 0.28
+var wb: Workbench
+var gadget: RepairGadget
+var layer: CanvasLayer
+var panel: PanelContainer
+var box: VBoxContainer
+var gadget_q: Dictionary = {}     ## the engine's gadget query at the last frame ({} when off)
+var charge: Dictionary = {}       ## the engine's charge query (R-3), {} on the other tickets
+var picked := ""                  ## the discharge tool in hand, waiting for a pad
+var one_hand := false             ## R-3: the player has put the other hand away (asked before any tool goes on)
+var tool_node: Node3D
+var _tool_sig := ""
+var _acc := 0.0
+var _ui_t := 0.0
+var _sig := ""
+
+func setup(w: Workbench, g: RepairGadget) -> void:
+	wb = w; gadget = g
+	layer = CanvasLayer.new(); layer.layer = 5; add_child(layer)
+	panel = PanelContainer.new(); layer.add_child(panel)
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.93, 0.90, 0.82, 0.97); sb.set_corner_radius_all(6)
+	sb.content_margin_left = 16; sb.content_margin_right = 16; sb.content_margin_top = 12; sb.content_margin_bottom = 14
+	sb.border_width_top = 6; sb.border_color = Color(0.62, 0.16, 0.10)
+	panel.add_theme_stylebox_override("panel", sb)
+	box = VBoxContainer.new(); box.add_theme_constant_override("separation", 6); panel.add_child(box)
+	panel.name = "RepairCard"
+	_shot_hooks()
+	_refresh(true)
+
+## QA/shot hooks (run before the bench's CB_L2_REF / CB_POWER): CB_REPAIR_SAFE=1 makes R-3 safe the expert's way (the engine's
+## dischargeActions: card, HV probe on the anode, lead on the capacitor, meter check); CB_REPAIR_TOOL=id,x,y clips a tool on a pad;
+## CB_SCOPE=x,y clips the scope probe.
+func _shot_hooks() -> void:
+	if OS.get_environment("CB_REPAIR_SAFE") == "1" and is_crt():
+		read_card(); one_hand = true
+		for st in [["hv", [14, 7]], ["lead", [16, 4]]]:
+			wb.backend._act("discharge", [st[1], st[0]])
+			for i in 8: wb.backend._act("advance", [1])
+			wb.backend._act("discharge", [null])
+		wb.backend.set_dial("V"); wb.backend.set_probe("red", [16, 4]); wb.backend.set_probe("black", [16, 6])
+		wb.backend.set_probe("red", null); wb.backend.set_probe("black", null)
+	var t := OS.get_environment("CB_REPAIR_TOOL").split(",")
+	if t.size() == 3 and is_crt():
+		if wb.backend.safety_pending(): read_card()
+		one_hand = true; picked = t[0]; clip_at(Vector2i(int(t[1]), int(t[2])))
+	var sc := OS.get_environment("CB_SCOPE").split(",")
+	if sc.size() == 2: wb.backend.set_probe("ch1", [int(sc[0]), int(sc[1])])
+
+func is_crt() -> bool: return gadget != null and gadget.kind == "crt"
+func alive() -> bool: return wb != null and is_instance_valid(gadget) and wb.mode == "job"
+
+func _process(dt: float) -> void:
+	if not alive():
+		if layer: layer.visible = false
+		return
+	layer.visible = true
+	if is_crt() and wb.scope and wb.scope.position.x < 0.02: wb.scope.position.x = 0.04   # the set stands left of the scope: the scope moves a little right
+	gadget.attach(wb.parts3d)
+	gadget_q = wb.backend.frame.get("gadget", {}) if wb.backend.powered and wb.backend.frame.get("gadget", null) is Dictionary else {}
+	gadget.live(gadget_q, wb.backend.powered, dt)
+	_parts_live(dt)
+	if is_crt(): _unplugged(dt)
+	_ui_t += dt
+	if _ui_t > 0.2: _ui_t = 0.0; _refresh()
+
+## the motor's pulley turns with the rpm; the pickup's lens glows while the laser lases
+func _parts_live(dt: float) -> void:
+	var on := not gadget_q.is_empty()
+	for u in wb.parts3d:
+		var n: Part3D = wb.parts3d[u]
+		if n.anim.has("spin"):
+			var rpm := float(gadget_q.get("value", 0.0)) if on and gadget.kind == "tape" else 0.0
+			(n.anim.spin as Node3D).rotate_object_local(Vector3.RIGHT, -rpm / 60.0 * TAU * dt * 0.05)   # a fifth of a turn per second at speed: a stroboscope's view
+		if n.anim.has("glow"):
+			var mw := float(gadget_q.get("extra", 0.0)) if on and gadget.kind == "cd" else 0.0
+			(n.anim.glow as StandardMaterial3D).emission_energy_multiplier = clampf(mw / 5.0, 0.0, 1.4) * 2.0
+
+## R-3 unplugged: the engine simulates the board as it stands (a clipped tool drains it); the meter follows
+func _unplugged(dt: float) -> void:
+	var c = wb.backend._q("charge")
+	charge = c if c is Dictionary else {}
+	_tool_model()
+	if wb.backend.powered or charge.is_empty(): return
+	if charge.get("tool", null) == null: return
+	_acc += dt
+	if _acc < EngineBench.FRAME_DT: return
+	_acc = 0.0
+	wb.backend._act("advance", [1])
+	wb.backend._refresh_live()
+
+## ------------------------------------------------------------------------------------------------ R-3 actions
+
+func read_card() -> void:
+	wb.read_safety()
+	wb.note = "Card read. Unplug first, then the tube, then the capacitor, then the meter."
+	wb.changed.emit(); _refresh(true)
+
+func set_one_hand(on: bool) -> void:
+	one_hand = on
+	wb.note = "Other hand in your pocket, off the chassis. Work with one hand." if on else "Both hands free again. Put one away before a tool goes on."
+	wb.changed.emit(); _refresh(true)
+
+## pick a tool: the next click on a pad clips it there (the ground clip goes on the chassis first)
+func pick(tool_id: String) -> void:
+	if wb.backend.powered: wb.note = "Unplug the set first (Power). Nothing on a plugged-in television is touched."; wb.changed.emit(); return
+	if wb.backend.safety_pending(): wb.note = "Read the card first: every step, in order."; wb.changed.emit(); return
+	if not one_hand: wb.note = "One hand first: put your other hand in your pocket, off the chassis."; wb.changed.emit(); return
+	picked = tool_id
+	wb.set_tool("discharge")
+	wb.note = "%s in hand, ground clip on the chassis. Click the pad to touch it to." % TOOL_TEXT.get(tool_id, tool_id)
+	wb.changed.emit(); _refresh(true)
+
+## the click on a pad with a tool in hand (Workbench._left calls this)
+func clip_at(pad: Vector2i) -> Dictionary:
+	if picked == "": return {"ok": false}
+	var r := wb.backend._act("discharge", [[pad.x, pad.y], picked])
+	if bool(r.get("ok", false)):
+		var v := _stored_at(pad)
+		wb.note = "%s on. Hold it there and watch the reading fall." % TOOL_TEXT.get(picked, picked)
+		if picked == "wire": wb.note = str(r.get("message", wb.note)) if str(r.get("message", "")) != "" else "A bare wire: it discharged, but with a bang. Use the lead next time."
+		if v != "": wb.note += " " + v
+	else:
+		wb.note = str(r.get("message", "Refused."))
+	picked = ""; wb.set_tool("select")
+	wb.backend._refresh_live(); _refresh(true)
+	return r
+
+func unclip() -> void:
+	var r := wb.backend._act("discharge", [null])
+	wb.note = "Tool off." if bool(r.get("ok", false)) else str(r.get("message", ""))
+	wb.backend._refresh_live(); wb.changed.emit(); _refresh(true)
+
+func _stored_at(_pad: Vector2i) -> String:
+	return ""
+
+## ------------------------------------------------------------------------------------------------ the tool on the board
+
+func _tool_model() -> void:
+	var t = charge.get("tool", null)
+	var sig := "" if t == null else "%s@%s" % [str(t.get("id", "")), str(t.get("pad", ""))]
+	if sig == _tool_sig: return
+	_tool_sig = sig
+	if tool_node and is_instance_valid(tool_node): tool_node.queue_free()
+	tool_node = null
+	if t == null or wb.board == null: return
+	var pad: Array = t.get("pad", [0, 0])
+	var tip: Vector3 = wb.board.pad_world(int(pad[0]), int(pad[1])) + Vector3(0, 0.0015, 0)
+	var chassis: Vector3 = gadget.to_global(Vector3(gadget.size.x * 0.5 - 0.004, RepairGadget.Y_MAT + gadget.size.y + 0.001, gadget.size.z * 0.5 - 0.004))
+	tool_node = Node3D.new(); wb.add_child(tool_node); tool_node.set_meta(CableRoute.META_NONE, true)
+	var id := str(t.get("id", ""))
+	var black := MeshKit.mat(Color(0.04, 0.04, 0.045), 0.6)
+	match id:
+		"hv":   # an insulated rod with a red handle, rising from the tip towards the player; its earth lead to the chassis
+			var top := tip + Vector3(-0.03, 0.16, 0.10)
+			MeshKit.add(tool_node, MeshKit.tube(PackedVector3Array([tip, tip.lerp(top, 0.08)]), 0.0012, 10), MeshKit.m("steel"))
+			MeshKit.add(tool_node, MeshKit.tube(PackedVector3Array([tip.lerp(top, 0.08), tip.lerp(top, 0.7)]), 0.0045, 14), MeshKit.mat(Color(0.88, 0.86, 0.80), 0.4))
+			MeshKit.add(tool_node, MeshKit.tube(PackedVector3Array([tip.lerp(top, 0.7), top]), 0.0075, 16), MeshKit.mat(Color(0.70, 0.08, 0.06), 0.5))
+			_lead_to(tip.lerp(top, 0.72), chassis, black, 0.0016)
+		"lead":   # a red lead with a resistor in its sleeve, a clip at each end
+			_clip(tip, MeshKit.mat(Color(0.70, 0.08, 0.06), 0.45))
+			_lead_to(tip + Vector3(0, 0.008, 0), chassis, MeshKit.mat(Color(0.70, 0.08, 0.06), 0.5), 0.0014, true)
+			_clip(chassis, black)
+		"wire":   # a bare copper wire
+			_lead_to(tip, chassis, MeshKit.m("copper"), 0.0006)
+
+func _lead_to(a: Vector3, b: Vector3, m: Material, r: float, sleeve := false) -> void:
+	var mid := (a + b) * 0.5 + Vector3(0, 0.03 + a.distance_to(b) * 0.15, 0)
+	var pts := PackedVector3Array()
+	for i in 21:
+		var s := float(i) / 20.0
+		pts.append(a.lerp(mid, s).lerp(mid.lerp(b, s), s))
+	MeshKit.add(tool_node, MeshKit.tube(pts, r, 8), m)
+	if sleeve: MeshKit.add(tool_node, MeshKit.tube(PackedVector3Array([pts[9], pts[12]]), r * 2.6, 12), MeshKit.mat(Color(0.85, 0.80, 0.55), 0.5))
+
+func _clip(p: Vector3, m: Material) -> void:
+	MeshKit.add(tool_node, MeshKit.rounded_box(Vector3(0.006, 0.006, 0.016), 0.0015), m, p + Vector3(0, 0.004, 0.006))
+
+## ------------------------------------------------------------------------------------------------ the card on the right
+
+func _refresh(force := false) -> void:
+	if panel == null or not is_instance_valid(wb.ui): return
+	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
+	var w := floorf(vs.x * W_FRAC)
+	panel.custom_minimum_size = Vector2(w, 0); panel.size = Vector2(w, 0)
+	var ph := panel.get_combined_minimum_size().y
+	panel.position = Vector2(vs.x - w - 16, clampf(minf(floorf(vs.y * 0.38), vs.y - ph - 110.0), 16.0, vs.y))   # below the bench supply's displays when it fits
+	var s := _state_sig()
+	if not force and s == _sig: return
+	_sig = s
+	for c in box.get_children(): c.queue_free()
+	var ui = wb.ui
+	var ink := Color(0.10, 0.10, 0.11); var dim := Color(0.32, 0.30, 0.28); var red := Color(0.62, 0.14, 0.08); var green := Color(0.12, 0.42, 0.18)
+	ui._lab(box, str(wb.backend.ticket.get("title", "Repair")), 22, ink, ui.f_semi)
+	if is_crt() and wb.backend.safety_pending():
+		var cc: Dictionary = wb.backend.card.get("crt", {}) if wb.backend.card.get("crt", null) is Dictionary else {}
+		ui._lab(box, str(cc.get("title", "Before you open a television: read this")), 18, red, ui.f_semi, true)
+		ui._lab(box, "This bench is a simulation. Mains and high-voltage work needs training.", 16, red, null, true)
+		var i := 1
+		for ln in cc.get("lines", []):
+			ui._lab(box, "%d. %s" % [i, str(ln)], 16, ink, null, true); i += 1
+		ui._key(box, str(cc.get("button", "I have read every step")), read_card, "", true)
+		return
+	# what the gadget does now
+	var st := _status()
+	ui._lab(box, st[0], 18, green if st[2] else (red if st[0] != "Off" else dim), ui.f_semi, true)
+	if st[1] != "": ui._lab(box, st[1], 16, ink, null, true)
+	if is_crt(): _safety_rows(ui, ink, dim, red, green)
+
+## [headline, detail, works]
+func _status() -> Array:
+	var g := gadget_q
+	if not wb.backend.powered or g.is_empty():
+		var what := {"tape": "Press Power to play it.", "cd": "Press Power to play a disc.", "crt": "Plug it in with Power to see the picture."}
+		return ["Off", str(what.get(gadget.kind, "")) if not is_crt() or charge.get("touch", false) or wb.backend.passed else "Unplugged.", false]
+	var works := bool(g.get("works", false))
+	var nums := ""
+	match str(g.get("kind", "")):
+		"tape": nums = "Motor %d rpm (%d %% of speed); it should turn %d to %d rpm." % [roundi(float(g.value)), roundi(float(g.ratio) * 100.0), roundi(float(g.lo)), roundi(float(g.hi))]
+		"cd": nums = "Laser %.1f mA; it reads the disc from %d to %d mA." % [float(g.value), roundi(float(g.lo)), roundi(float(g.hi))]
+		"crt": nums = "B+ lowest %d V, ripple %d V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), roundi(float(g.get("extra", 0.0))), roundi(float(g.hi))]
+	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"]}
+	var hk: Array = head.get(gadget.kind, ["Works", "Does not work"])
+	return [str(hk[0] if works else hk[1]), "%s %s" % [str(g.get("note", "")), nums], works]
+
+func _tick(ok: bool) -> String: return "[x] " if ok else "[  ] "
+
+func _safety_rows(ui, ink: Color, dim: Color, red: Color, green: Color) -> void:
+	var ch := charge
+	if ch.is_empty(): return
+	ui._lab(box, "Make it safe", 18, ink, ui.f_semi)
+	var tube := {}; var cap := {}
+	for p in ch.get("parts", []):
+		if str(p.uid) == "f7": tube = p
+		else: cap = p
+	ui._lab(box, _tick(bool(ch.get("unplugged", false))) + "Unplugged (Power off)", 16, ink, null, true)
+	ui._lab(box, _tick(one_hand) + "One hand: the other off the chassis", 16, ink, null, true)
+	if not tube.is_empty(): ui._lab(box, _tick(bool(tube.safe)) + "Tube anode discharged: %s" % str(tube.text), 16, ink if bool(tube.safe) else red, null, true)
+	if not cap.is_empty():
+		ui._lab(box, _tick(bool(cap.safe)) + "Filter capacitor discharged: %s" % str(cap.text), 16, ink if bool(cap.safe) else red, null, true)
+		ui._lab(box, _tick(bool(cap.checked)) + "Checked with the meter, under %d V" % int(ch.get("safeV", 50)), 16, ink, null, true)
+	var hand := HBoxContainer.new(); hand.add_theme_constant_override("separation", 6); box.add_child(hand)
+	ui._key(hand, "One hand" if not one_hand else "Both hands", func(): set_one_hand(not one_hand), "", false, one_hand)
+	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 6); row.add_theme_constant_override("v_separation", 6); box.add_child(row)
+	var t = ch.get("tool", null)
+	for id in ["hv", "lead", "wire"]:
+		ui._key(row, str(TOOL_TEXT[id]), func(): pick(id), "", false, picked == id or (t != null and str(t.get("id", "")) == id))
+	if t != null: ui._key(row, "Take the tool off", unclip)
+	if bool(ch.get("touch", false)): ui._lab(box, "Safe to work on. Every run charges it again.", 16, green, ui.f_semi, true)
+	elif str(ch.get("why", "")) != "": ui._lab(box, str(ch.why), 16, dim, null, true)
+
+func _state_sig() -> String:
+	var g := gadget_q
+	var s := "%s|%s|%s|%s|%s|%s" % [wb.backend.powered, wb.backend.safety_pending(), bool(g.get("works", false)), roundi(float(g.get("value", 0.0)) / (5.0 if gadget.kind == "crt" else 10.0)), one_hand, picked]
+	if is_crt(): s += "|%s|%s|%s" % [str(charge.get("tool", null)), str(charge.get("touch", false)), str(charge.get("parts", []).map(func(p): return [p.text, p.checked]))]
+	return s

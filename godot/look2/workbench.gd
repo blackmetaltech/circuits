@@ -12,7 +12,8 @@ const TICKET := "5-1"   ## the chapter-5 showcase slice
 ## The bench campaign: all six chapters in the engine's order (D-bench-ch23, D-bench-ch45, chapter 6 in 0.7). The classic stall is an option.
 const BENCH_JOBS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4",
 	"4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5",
-	"6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"]
+	"6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7",
+	"R-1", "R-2", "R-3"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
 const CH1 := BENCH_JOBS   # old name, kept for the flows
 var ticket_id := "1-1"
 
@@ -49,6 +50,7 @@ var smoke_fx: Array = []
 var capture_until := 0.0
 var last_failure := {}              ## {title, text, hint} shown in the UI
 var case_node: DeviceCase                ## the customer's device around the board (jobs only)
+var repair_desk: RepairDesk              ## chapter 9 hook: the gadget's motion, R-3's safety card and discharge tools (null off a repair)
 var handed := false
 var tool := "select"                 ## select | place | wire | probe | red | black
 var place_item: Dictionary = {}
@@ -621,11 +623,14 @@ func _after_open() -> void:
 	_contacts()
 	if case_node: case_node.queue_free(); case_node = null
 	handed = false
+	if repair_desk: repair_desk.queue_free(); repair_desk = null   # chapter 9 hook
 	if mode == "job":
-		case_node = DeviceCase.new(); board_root.add_child(case_node)
+		case_node = RepairGadget.new() if RepairGadget.kind_of(str(backend.ticket.get("id", ""))) != "" else DeviceCase.new()   # chapter 9 hook: a repair's gadget is its case
+		board_root.add_child(case_node)
 		case_node.build(Vector2((board.w + 3) * P, (board.h + 3) * P), str(backend.ticket.get("id", "")), str(backend.ticket.get("title", "")), str(backend.ticket.get("customer", "")))
 		case_node.global_position = board.to_global(c)
 		case_node.set_state("closed", false)
+		if case_node is RepairGadget: repair_desk = RepairDesk.new(); add_child(repair_desk); repair_desk.setup(self, case_node)   # chapter 9 hook
 	_layout_for_ticket()
 	_cables()
 
@@ -1897,6 +1902,8 @@ func _left(pressed: bool, mp: Vector2) -> void:
 					if _wire_click and wire_from.x >= 0 and pad != wire_from:   # click, then click: the second click ends the wire
 						_commit_wire(wire_from, pad); wire_from = Vector2i(-1, -1); _wire_click = false; _clear_wire_preview()
 					else: wire_from = pad; _wire_click = false
+			"discharge":   # chapter 9 hook (R-3): the picked discharge tool goes on this pad
+				if pad.x >= 0 and repair_desk: repair_desk.clip_at(pad)
 			"probe", "probe2":
 				if pad.x >= 0: var r2 := backend.set_probe("ch1" if tool == "probe" else "ch2", [pad.x, pad.y]); note = str(r2.get("msg", "")); set_tool("select")
 			"red", "black":
@@ -2173,6 +2180,9 @@ const OPEN_LINE := {
 	"6-5": "Case open. The NTC probe sits on the 5 V pad. An LM393 compares it with half of 5 V, with nothing from OUT back to pin 3.",
 	"6-6": "Your own generator. 11 k in, 22 nF from OUT to pin 2, and nothing else across the capacitor.",
 	"6-7": "Exam rig open. Predict first, then build and probe.",
+	"R-1": "Top off. The board, the cassette on its hubs, the capstan and the flywheel with the belt from the motor. Play it and listen with the meter.",
+	"R-2": "Top off. The disc on its spindle, the laser on its sled, and the board with the laser's current source. Measure before you replace anything.",
+	"R-3": "Hood off. The tube, its neck and yoke, the line output transformer, and the chassis board with the filter capacitor. It still holds a charge.",
 }
 const ARRIVE_LINE := {
 	"1-1": "Lio put the torch on the counter. It does not light.",
@@ -2205,6 +2215,9 @@ const ARRIVE_LINE := {
 	"6-5": "{c}'s incubator relay chatters on and off around 50 C.",
 	"6-6": "Your function generator's triangle output sits down at the rail, flattened.",
 	"6-7": "The exam rig is on the bench: a summing amplifier. No customer: this one is graded.",
+	"R-1": "{c}'s cassette player plays slow: voices sound tired. Press Power to hear it, then open it.",
+	"R-2": "{c}'s CD player was dropped. It says no disc and the disc never spins.",
+	"R-3": "{c}'s television: the picture shrinks and rolls. It ran a minute ago, so it is still charged. Read the card on the right first.",
 }
 ## The slide wire's jockey (2-2, 2-4): a press or drag on the wire puts it under the pointer, the wheel, the arrow keys (and LB / RB
 ## on the pad, over the wire) step it by the engine's step (10, 1 or 0.1 mm; J or the right stick key changes it).
@@ -2254,7 +2267,7 @@ func arrival_line() -> String: return str(ARRIVE_LINE.get(ticket_id, "The device
 func first_open_ticket() -> String:
 	if not _campaign: return CH1[0]
 	var done := {}
-	for ch in [1, 2, 3, 4, 5, 6]:
+	for ch in [1, 2, 3, 4, 5, 6, 9]:   # 9: Repairs
 		for row in backend.progress(ch).get("tickets", []): if bool(row.get("done", false)): done[str(row.id)] = true
 	for id in CH1: if not done.has(id): return id
 	return CH1[0]
@@ -2262,7 +2275,7 @@ func first_open_ticket() -> String:
 ## The ticket is open (unlocked) in the engine's chapter map.
 func _ticket_open(id: String) -> bool:
 	if not _campaign: return false
-	for row in backend.progress(int(id.get_slice("-", 0))).get("tickets", []): if str(row.id) == id: return bool(row.get("open", false))
+	for row in backend.progress(9 if id.begins_with("R-") else int(id.get_slice("-", 0))).get("tickets", []): if str(row.id) == id: return bool(row.get("open", false))
 	return false
 
 func next_job() -> void:

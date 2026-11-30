@@ -1,0 +1,300 @@
+extends SceneTree
+## LOOK2 chapter 9, Repairs, on the bench: R-1 the cassette player, R-2 the CD player, R-3 the television. Each gadget arrives
+## closed with its tag and the customer's words; it opens (the top or hood comes off) to its board and mechanism; the fault is
+## measured with the bench meter and the reading matches the engine oracle (src/engine/repairs.test.ts, the level headers); a
+## wrong fix leaves it broken and the gadget says the true reason; the right fix makes it work, and the gadget shows it (reels at
+## speed, the disc spinning and the LCD counting, the picture full and steady). R-3: power is refused until the card is read,
+## every edit is refused while it is plugged in, charged or unchecked (the refusal says why), the tools go on in the safe order,
+## the meter checks the capacitor, a run charges it again. The card on the right is docked right, at most 30 % wide, text 16 px
+## or more, sentence case. Chapter 9 follows 6-7 in the job list.
+##   godot --headless --path godot -s res://tests/look2_repairs_flow.gd          (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+var wb: Workbench
+var trap := ErrorTrap.new()
+var fails := 0
+var checks := 0
+const BAD := ["real", "really", "reality", "realistic", "realism"]
+
+func _initialize() -> void:
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.add_logger(trap)
+	_run()
+
+func ok(cond: bool, what: String) -> void:
+	checks += 1
+	if cond: print("  ok   ", what)
+	else: fails += 1; print("  FAIL ", what)
+
+func _frames(n: int) -> void:
+	for i in n: await process_frame
+
+func _step(sec: float) -> void:
+	for i in int(sec / 0.05): wb.backend.step(0.05); await process_frame
+
+func _plain(txt: String) -> bool:
+	var low := txt.to_lower()
+	for w in BAD:
+		var rx := RegEx.new(); rx.compile("\\b%s\\b" % w)
+		if rx.search(low) != null: return false
+	return true
+
+func _power(on: bool) -> void:
+	if wb.backend.powered != on: wb.toggle_power()
+	await _step(1.0)
+
+func _g() -> Dictionary: return wb.repair_desk.gadget_q
+
+func _meter(red: Array, black: Array) -> float:
+	wb.backend.set_dial("V"); wb.backend.set_probe("red", red); wb.backend.set_probe("black", black)
+	await _step(0.3)
+	var d: Dictionary = wb.backend.dmm()
+	var v := float(str(d.get("text", "nan")).replace(" ", ""))
+	if str(d.get("unit", "")) == "mV": v /= 1000.0
+	return v
+
+func _leads_off() -> void:
+	wb.backend.set_probe("red", null); wb.backend.set_probe("black", null)
+
+func _item(pid: String, value, variant: String, kind: String) -> Dictionary:
+	return {"partId": pid, "value": value, "variant": variant, "kind": kind}
+
+func _uid_at(pid: String, x: int, y: int) -> String:
+	for p in wb.backend.parts: if str(p.partId) == pid and int(p.x) == x and int(p.y) == y: return str(p.uid)
+	return ""
+
+## The card on the right: docked to the right edge, at most 30 % of the width, every text 16 px or more, sentence case.
+func _card(id: String, when: String) -> void:
+	wb.repair_desk._refresh(true); await _frames(3)
+	var pn: PanelContainer = wb.repair_desk.panel
+	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
+	ok(pn.is_visible_in_tree() and pn.size.x <= vs.x * 0.30 + 0.5 and pn.position.x + pn.size.x >= vs.x - 40.0 and pn.position.x > vs.x * 0.5,
+		"%s %s: the card is docked right, %.0f of %.0f px wide (%.0f %%)" % [id, when, pn.size.x, vs.x, 100.0 * pn.size.x / vs.x])
+	var small: Array = []; var caps: Array = []; var bad: Array = []
+	for c in pn.find_children("*", "", true, false):
+		var txt := ""; var sz := 99
+		if c is Label: txt = (c as Label).text; sz = (c as Label).get_theme_font_size("font_size")
+		elif c is Button: txt = (c as Button).text; sz = (c as Button).get_theme_font_size("font_size")
+		else: continue
+		if sz < 16: small.append("%s (%d)" % [txt.left(20), sz])
+		var t2 := txt.lstrip("0123456789. [x]")
+		if t2.length() > 0 and t2[0] != t2[0].to_upper(): caps.append(txt.left(24))
+		var words := txt.split(" ")
+		for wd in words: if wd.length() > 3 and wd == wd.to_upper() and wd.to_lower() != wd.to_upper() and not wd.is_valid_float() and wd != "RPM": caps.append(wd)
+		if not _plain(txt): bad.append(txt.left(30))
+	ok(small.is_empty(), "%s %s: every text on the card is 16 px or more %s" % [id, when, str(small)])
+	ok(caps.is_empty(), "%s %s: sentence case on the card %s" % [id, when, str(caps)])
+	ok(bad.is_empty(), "%s %s: no banned words on the card %s" % [id, when, str(bad)])
+
+## A part out and a new one in at the same holes, the wires that hung only on its legs put back (as a player re-solders them).
+func _swap(uid: String, item: Dictionary, x: int, y: int, rot: int) -> bool:
+	var paths: Array = []
+	for w in wb.backend.wires: paths.append(w.path)
+	wb.backend.delete_part(uid)
+	var r: Dictionary = wb.backend.place(item, x, y, rot)
+	if not bool(r.ok): return false
+	var now := {}
+	for w in wb.backend.wires: now[str(w.path)] = true
+	for pth in paths: if not now.has(str(pth)): wb.backend._act("addWire", [pth])
+	wb.backend._after_edit()
+	return wb.backend.wires.size() == paths.size()
+
+func _arrive(id: String, kind: String) -> void:
+	print("== ", id)
+	ok(wb.ticket_id == id and wb.mode == "job", "%s is the open job" % id)
+	ok(wb.case_node is RepairGadget and (wb.case_node as RepairGadget).kind == kind, "%s arrives as its gadget (%s)" % [id, kind])
+	ok(wb.case_closed(), "%s arrives closed" % id)
+	var al := wb.arrival_line()
+	ok(Workbench.ARRIVE_LINE.has(id) and _plain(al), "the arrival line says what the customer sees: %s" % al)
+	ok(wb.repair_desk != null and wb.repair_desk.panel.is_visible_in_tree(), "%s: the repair card is on the right" % id)
+	var tag: Node3D = wb.case_node.tag
+	ok(tag != null and tag.visible, "%s: the work-order tag is tied on" % id)
+
+func _open(id: String) -> void:
+	var lid0: Transform3D = wb.case_node.lid.transform
+	wb.open_case(); await _frames(70)
+	ok(not wb.case_closed() and wb.case_node.lid.transform.origin.distance_to(lid0.origin) > 0.05, "%s opens: the cover comes off (%s)" % [id, wb.note.left(60)])
+	ok(Workbench.OPEN_LINE.has(id) and _plain(wb.note), "%s: the open line says what is inside" % id)
+	var generic: Array = []
+	for u in wb.parts3d: if (wb.parts3d[u] as Part3D).generic: generic.append(u)
+	ok(generic.is_empty(), "%s: every part on the board has a model of its own %s" % [id, str(generic)])
+
+func _run() -> void:
+	wb = Workbench.new(); root.add_child(wb)
+	await _frames(20)
+	wb.start_job(); await _frames(10)
+	ok(Workbench.BENCH_JOBS.slice(30) == ["R-1", "R-2", "R-3"], "chapter 9 follows 6-7 in the job list")
+	ok(not wb._ticket_open("R-1"), "R-1 is locked on a fresh campaign (it needs 5-1)")
+	wb.backend.unlock_through("R-1")
+	ok(wb._ticket_open("R-1"), "R-1 opens after the jobs before it")
+	wb.start_job("R-1"); await _frames(10)
+	await _r1()
+	await _r2()
+	await _r3()
+	ok(trap.count == 0, "zero script errors in the whole session (%d: %s)" % [trap.count, str(trap.lines.slice(0, 3))])
+	print("\n%d checks, %d failed" % [checks, fails])
+	quit(1 if fails > 0 else 0)
+
+## ------------------------------------------------------------------------------------------------ R-1
+
+func _r1() -> void:
+	await _arrive("R-1", "tape")
+	var gd: RepairGadget = wb.case_node
+	await _card("R-1", "as it came")
+	await _power(true)
+	ok(not _g().is_empty() and not bool(_g().works) and absf(float(_g().value) - 1922.0) < 15.0, "R-1 closed and playing: the engine says it plays slow (%s rpm)" % str(_g().get("value", "")))
+	ok(gd.shown.get("reel_rps", 0.0) > 0.0 and gd.shown.reel_rps < 1.1 * 0.9, "R-1: the reels turn, visibly slow (%.2f rev/s against 1.10 at speed)" % float(gd.shown.get("reel_rps", 0.0)))
+	await _card("R-1", "playing slow")
+	await _open("R-1")
+	ok(gd.reels.size() == 2 and gd.flywheel != null and gd.capstan != null and gd.belt != null, "R-1: the cassette's two reels, the capstan, the flywheel and the belt are there")
+	var m: Part3D = wb.parts3d.get("f1", null)
+	ok(m != null and m.anim.has("spin"), "R-1: the capstan motor has a pulley that turns")
+	var vb: float = await _meter([15, 8], [2, 14])
+	ok(absf(vb - 3.369) < 0.02, "R-1: the meter on Q1's base reads %.3f V (oracle 3.369 V; healthy 3.77 V)" % vb)
+	var vm: float = await _meter([22, 6], [2, 14])
+	ok(absf(vm - 2.602) < 0.02, "R-1: the meter on MOT reads %.3f V (oracle 2.602 V; 2.94 to 3.06 V needed)" % vm)
+	_leads_off()
+	# wrong fix: a new transistor
+	await _power(false)
+	ok(_swap(_uid_at("2n2222a", 14, 8), _item("2n2222a", null, "TO92", "NPN"), 14, 8, 0), "R-1: a new 2N2222A goes in, wired as the old one")
+	await _power(true)
+	ok(not bool(_g().works) and str(_g().note).contains("slow"), "R-1 wrong fix: still slow, and it says so: %s" % str(_g().note))
+	ok(not wb.backend.passed, "R-1 wrong fix: the bench does not pass")
+	# right fix: a fresh 680 ohm for R1
+	await _power(false)
+	var r1 := _uid_at("res-cf", 8, 3)
+	var rv: Dictionary = wb.backend.set_value(r1, 680.0)
+	ok(bool(rv.get("ok", false)), "R-1: R1 is replaced by a new 680 ohm (%s)" % str(rv.get("message", "")))
+	await _power(true); await _step(1.5)
+	ok(bool(_g().works) and absf(float(_g().value) - 2400.0) < 72.0, "R-1 right fix: the motor turns %s rpm and the engine says it works" % str(_g().get("value", "")))
+	ok(absf(gd.shown.reel_rps - 1.1) < 0.05, "R-1 right fix: the reels turn at speed (%.2f rev/s)" % gd.shown.reel_rps)
+	if not wb.backend.passed: wb.run_test(); await _frames(5)
+	ok(wb.backend.passed, "R-1: the bench passes (%s)" % wb.note.left(70))
+	await _card("R-1", "fixed")
+	wb.hand_back(); await _frames(70)
+	await _step(0.5)
+	ok(wb.case_node.state == "handed" and gd.works and gd.shown.reel_rps > 1.0, "R-1 goes back closed and playing at speed")
+	var nb := _find_button("Next job")
+	ok(nb != null, "the ticket offers Next job")
+	if nb: nb.pressed.emit()
+	await _frames(10)
+	ok(wb.ticket_id == "R-2", "Next job after R-1 opens R-2 (%s)" % wb.ticket_id)
+
+func _find_button(prefix: String) -> Button:
+	for b in wb.find_children("*", "Button", true, false): if (b as Button).text.begins_with(prefix) and (b as Button).is_visible_in_tree(): return b
+	return null
+
+## ------------------------------------------------------------------------------------------------ R-2
+
+func _r2() -> void:
+	await _arrive("R-2", "cd")
+	var gd: RepairGadget = wb.case_node
+	await _power(true)
+	ok(not bool(_g().works) and float(_g().value) < 1.0, "R-2: the laser gets %s mA: dark" % str(_g().get("value", "")))
+	ok(str(gd.shown.get("lcd", "")) in ["no disc", ""] and gd.shown.get("disc_rps", 1.0) == 0.0, "R-2: the LCD says no disc and the disc stands still")
+	await _open("R-2")
+	ok(gd.disc != null and wb.parts3d.has("f1") and (wb.parts3d.f1 as Part3D).anim.has("glow"), "R-2: the disc on its spindle and the laser pickup are there")
+	var vleg: float = await _meter([20, 15], [2, 14])
+	ok(absf(vleg - 1.417) < 0.03, "R-2: the meter on Re's ground leg reads %.3f V (oracle 1.417 V; it should be 0 V)" % vleg)
+	var vtr: float = await _meter([19, 15], [2, 14])
+	ok(absf(vtr) < 0.01, "R-2: one pad along, on the ground trace, it reads %.3f V: the joint between is open" % vtr)
+	_leads_off()
+	await _power(false)
+	ok(_swap(_uid_at("2n3904", 18, 10), _item("2n3904", null, "TO92", "NPN"), 18, 10, 0), "R-2: a new 2N3904 goes in, wired as the old one")
+	await _power(true)
+	ok(not bool(_g().works) and float(_g().value) < 1.0 and str(_g().note) != "", "R-2 wrong fix: still dark: %s" % str(_g().note))
+	await _power(false)
+	var rw: Dictionary = wb.backend.add_wire([19, 15], [20, 15])
+	ok(bool(rw.get("ok", false)), "R-2: the joint is made again (a wire from the trace to Re's leg)")
+	await _power(true); await _step(1.0)
+	ok(bool(_g().works) and absf(float(_g().value) - 44.98) < 0.5 and bool(_g().get("spindle", false)), "R-2 right fix: %s mA (oracle 44.98), the spindle turns" % str(_g().get("value", "")))
+	ok(float(gd.shown.get("disc_rps", 0.0)) > 0.0 and str(gd.shown.get("lcd", "")).begins_with("01"), "R-2 right fix: the disc spins and the LCD counts (%s)" % str(gd.shown.get("lcd", "")))
+	if not wb.backend.passed: wb.run_test(); await _frames(5)
+	ok(wb.backend.passed, "R-2: the bench passes (%s)" % wb.note.left(70))
+	await _card("R-2", "fixed")
+	wb.hand_back(); await _frames(70)
+	var nb := _find_button("Next job")
+	if nb: nb.pressed.emit()
+	await _frames(10)
+	ok(wb.ticket_id == "R-3", "Next job after R-2 opens R-3 (%s)" % wb.ticket_id)
+
+## ------------------------------------------------------------------------------------------------ R-3
+
+func _refused(what: String, expect: String) -> void:
+	var cap := _uid_at("cap-el-hv", 16, 4)
+	wb.backend.delete_part(cap)
+	var still := _uid_at("cap-el-hv", 16, 4) != ""
+	ok(still and str(wb.backend.last_note).contains(expect), "R-3 %s: deleting the capacitor is refused, and says why: %s" % [what, str(wb.backend.last_note)])
+
+func _drain(uid: String, frames: int) -> void:
+	for i in frames:
+		wb.repair_desk._acc = 1.0; wb.repair_desk._unplugged(0.0); await process_frame
+
+func _part_v(uid: String) -> float:
+	for p in wb.repair_desk.charge.get("parts", []): if str(p.uid) == uid: return float(p.v)
+	return -1.0
+
+func _r3() -> void:
+	await _arrive("R-3", "crt")
+	var gd: RepairGadget = wb.case_node
+	var dk: RepairDesk = wb.repair_desk
+	await _frames(5)
+	ok(wb.backend.safety_pending(), "R-3: the card has to be read first")
+	var lines := 0; var sim := false
+	for c in dk.panel.find_children("*", "Label", true, false):
+		if (c as Label).text.contains("simulation") and (c as Label).text.contains("training"): sim = true
+		if (c as Label).text.substr(0, 2) in ["1.", "2.", "3.", "4.", "5.", "6.", "7."]: lines += 1
+	ok(sim and lines == 7, "R-3: the card says it is a simulation that needs training, and shows all 7 steps (%d)" % lines)
+	await _card("R-3", "card")
+	wb.toggle_power(); await _frames(2)
+	ok(not wb.backend.powered, "R-3: Power is refused before the card is read (%s)" % wb.note.left(60))
+	_refused("before anything", "Unplug" if wb.backend.powered else "Stop")
+	dk.read_card(); await _frames(3)
+	ok(not wb.backend.safety_pending(), "R-3: the card is read")
+	await _open("R-3")
+	ok(gd.tv != null and gd.screen_mat != null and gd.hv_lead != null, "R-3: the set, its screen and the EHT lead from the anode cap are there")
+	dk.pick("hv")
+	ok(dk.picked == "" and wb.note.begins_with("One hand"), "R-3: no tool goes on before one hand is put away: %s" % wb.note)
+	dk.set_one_hand(true)
+	dk.pick("lead"); var rl: Dictionary = dk.clip_at(Vector2i(14, 7))
+	ok(not bool(rl.get("ok", true)), "R-3: the 500 V discharge lead is refused on the 25 kV anode: %s" % wb.note)
+	dk.pick("hv"); var rh: Dictionary = dk.clip_at(Vector2i(14, 7))
+	ok(bool(rh.get("ok", false)), "R-3: the HV probe goes under the anode cap (%s)" % wb.note)
+	await _frames(2); dk._unplugged(0.0)
+	ok(dk.tool_node != null, "R-3: the HV probe is drawn on the board")
+	await _drain("f7", 3)
+	ok(_part_v("f7") < 50.0, "R-3: the tube falls under 50 V (%.2f V; tau 2 ms)" % _part_v("f7"))
+	dk.unclip()
+	_refused("tube done, capacitor charged", "Stop")
+	dk.pick("lead"); ok(bool(dk.clip_at(Vector2i(16, 4)).get("ok", false)), "R-3: the discharge lead goes on the capacitor's +")
+	await _drain("x1", 1)
+	var v1 := _part_v("x1")
+	ok(v1 > 50.0 and v1 < 80.0, "R-3: one frame on the lead: 300 V -> %.1f V (oracle 66.1 V)" % v1)
+	await _drain("x1", 4)
+	ok(_part_v("x1") < 1.0, "R-3: the capacitor falls under 1 V (%.3f V)" % _part_v("x1"))
+	dk.unclip()
+	_refused("discharged, not checked", "meter")
+	var vc: float = await _meter([16, 4], [16, 6])
+	dk._unplugged(0.0)
+	ok(absf(vc) < 50.0 and bool(dk.charge.get("touch", false)), "R-3: the meter across the capacitor reads %.2f V: checked, safe to work" % vc)
+	_leads_off()
+	await _card("R-3", "made safe")
+	# wrong fix: a 47 uF part (ripples 26.9 V)
+	var cap := _uid_at("cap-el-hv", 16, 4)
+	ok(_swap(cap, _item("cap-el-hv", 47e-6, "400V", "CE"), 16, 4, 1) and _uid_at("cap-el-hv", 16, 4) != cap, "R-3: once safe and checked, the old capacitor comes out and a 47 uF 400 V part goes in (%s)" % wb.backend.last_note)
+	await _power(true); await _step(1.0)
+	ok(not bool(_g().works) and str(_g().note).contains("ripple"), "R-3 wrong fix: hum bars, and the true reason: %s" % str(_g().note))
+	ok(float(gd.shown.picture.bars) > 0.1, "R-3 wrong fix: the picture shows hum bars (%.2f)" % float(gd.shown.picture.bars))
+	await _power(false); dk._unplugged(0.0)
+	_refused("after a run", "Stop")
+	ok(_part_v(_uid_at("cap-el-hv", 16, 4)) > 200.0, "R-3: the run charged it again (%.0f V)" % _part_v(_uid_at("cap-el-hv", 16, 4)))
+	ok(_part_v("f7") > 20000.0, "R-3: the picture ran, so the tube is back at %.0f V" % _part_v("f7"))
+	dk.pick("hv"); dk.clip_at(Vector2i(14, 7)); await _drain("", 3); dk.unclip()
+	dk.pick("lead"); dk.clip_at(Vector2i(16, 4)); await _drain("", 6); dk.unclip()
+	await _meter([16, 4], [16, 6]); _leads_off(); dk._unplugged(0.0)
+	ok(bool(dk.charge.get("touch", false)), "R-3: discharged and checked again")
+	ok(_swap(_uid_at("cap-el-hv", 16, 4), _item("cap-el-hv", 220e-6, "400V", "CE"), 16, 4, 1), "R-3: a new 220 uF 400 V part goes in")
+	await _power(true); await _step(1.5)
+	ok(bool(_g().works) and float(_g().value) > 300.0, "R-3 right fix: B+ never under %s V; the engine says the picture is steady" % str(_g().get("value", "")))
+	ok(float(gd.shown.picture.on) > 0.9 and float(gd.shown.picture.shrink) == 1.0, "R-3 right fix: the picture is full size and bright")
+	if not wb.backend.passed: wb.run_test(); await _frames(5)
+	ok(wb.backend.passed, "R-3: the bench passes (%s)" % wb.note.left(70))
+	await _card("R-3", "fixed")

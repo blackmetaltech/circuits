@@ -45,9 +45,13 @@ const FLAVOUR := {
 	"6-5": {"gadget": "incubator", "ask": "The heater relay chatters around 50 C.", "thanks": "One click each way. The eggs are fine."},
 	"6-6": {"gadget": "generator", "ask": "Your generator's triangle is stuck on the rail.", "thanks": "Triangles again."},
 	"6-7": {"gadget": "exam", "ask": "Predict first, then probe.", "thanks": "The numbers agree!"},
+	# chapter 9, Repairs (look2/repairs/)
+	"R-1": {"gadget": "tape", "ask": "My tape player drags. Everyone sings slow.", "thanks": "Right speed again. That is my song."},
+	"R-2": {"gadget": "cd", "ask": "I dropped it. Now it says no disc.", "thanks": "It spins and plays. Thank you."},
+	"R-3": {"gadget": "crt", "ask": "The picture shrinks and rolls, then it goes.", "thanks": "A steady picture. Like new."},
 }
-const CHAPTER_TICKETS := {1: ["1-1", "1-2", "1-3", "1-4", "1-5"], 2: ["2-1", "2-2", "2-3", "2-4"], 3: ["3-1", "3-2", "3-3", "3-4"], 4: ["4-1", "4-2", "4-3", "4-4", "4-5"], 5: ["5-1", "5-2", "5-3", "5-4", "5-5"], 6: ["6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"]}
-const ALL_TICKETS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"]
+const CHAPTER_TICKETS := {1: ["1-1", "1-2", "1-3", "1-4", "1-5"], 2: ["2-1", "2-2", "2-3", "2-4"], 3: ["3-1", "3-2", "3-3", "3-4"], 4: ["4-1", "4-2", "4-3", "4-4", "4-5"], 5: ["5-1", "5-2", "5-3", "5-4", "5-5"], 6: ["6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"], 9: ["R-1", "R-2", "R-3"]}
+const ALL_TICKETS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3"]
 ## The parts of chapter 2 that read better with a word under the value in the shoebox (presentation only).
 const PART_TAG := {"res-box": "box plug", "trimmer": "trimmer", "rheostat": "rheostat", "cap-cer": "ceramic", "cap-ideal": "exact", "1n4148": "diode", "zener-6v-ideal": "ideal Zener"}
 const DIAL_ENGINE := {"OFF": "off", "V": "dcv", "mA": "dca", "Ω": "ohm"}
@@ -417,7 +421,8 @@ func delete_part(uid: String) -> void:
 	var p := part_by(uid)
 	if p.is_empty() or p.fixed: return
 	var r := _act("deletePart", [uid]); _after_edit()
-	last_note = str(r.get("message", "")) if r.get("ok", false) else ""
+	if not r.get("ok", false): last_note = str(r.get("message", "")); return   # chapter 9: a refused delete says why (R-3's edit guard); it was silent
+	last_note = str(r.get("message", ""))
 	event.emit("deleted", {"uid": uid, "note": last_note, "wires": r.get("removedWires", [])})
 
 func add_wire(a: Array, b: Array) -> Dictionary:
@@ -1023,9 +1028,18 @@ const REFS_CH6 := {
 	"6-7": {"parts": [["res-exact",10000,"ideal",8,1,0],["res-exact",5000,"ideal",8,3,0],["res-exact",20000,"ideal",8,5,0],["opamp-textbook",null,"ideal",14,6,0],["res-exact",10000,"ideal",13,12,0]], "wires": [[[2,2],[2,1],[8,1]],[[4,2],[5,2],[5,3],[8,3]],[[6,2],[7,2],[7,5],[8,5]],[[12,1],[13,1],[13,3]],[[12,3],[13,3]],[[13,3],[13,5]],[[12,5],[13,5]],[[13,5],[13,7]],[[13,7],[14,7]],[[13,7],[12,7],[12,12],[13,12]],[[17,12],[20,12],[20,8]],[[17,8],[20,8]],[[14,8],[11,8],[11,14],[10,14]],[[14,9],[14,10],[19,10],[19,15],[22,15]],[[17,7],[19,7],[19,2],[22,2]]], "clip": [20, 8], "pred": {"pv1":-4.75,"pv2":-9.5,"pv3":-14.25}},
 }
 
+## Chapter 9 (src/data/levels/R-*.ts `ref`): the customer's board with the fault put right (R-3 needs the set made safe first: RepairDesk / the flow).
+const REFS_CH9 := {
+	"R-1": {"parts": [["res-cf", 680, "0.25W", 8, 3, 1], ["res-cf", 1300, "0.25W", 8, 9, 1], ["2n2222a", null, "TO92", 14, 8, 0]],
+		"wires": [[[2, 2], [8, 2]], [[8, 2], [8, 3]], [[8, 2], [16, 2], [16, 8]], [[8, 7], [8, 9]], [[8, 7], [15, 7], [15, 8]], [[8, 13], [8, 14], [2, 14]], [[14, 8], [14, 10], [20, 10], [20, 8], [22, 8]]]},
+	"R-2": {"parts": [["res-cf", 5100, "0.25W", 10, 3, 1], ["res-cf", 3000, "0.25W", 10, 9, 1], ["2n3904", null, "TO92", 18, 10, 0], ["res-cf", 15, "0.25W", 20, 11, 1]],
+		"wires": [[[2, 2], [2, 3], [10, 3]], [[10, 7], [10, 9]], [[10, 7], [16, 7], [16, 11], [19, 11], [19, 10]], [[10, 13], [10, 14], [2, 14]], [[20, 10], [20, 11]], [[20, 15], [2, 15], [2, 14]], [[20, 8], [18, 8], [18, 10]]]},
+	"R-3": {"parts": [["cap-el-hv", 220e-6, "400V", 16, 4, 1]], "wires": [[[16, 2], [16, 4]], [[16, 6], [18, 6], [18, 14]]]},
+}
+
 ## Build the reference design for the open ticket straight through the engine (no UI). Returns true when every step was accepted.
 func build_ref(id: String) -> bool:
-	var R: Dictionary = REFS.get(id, REFS_CH2.get(id, REFS_CH3.get(id, REFS_CH4.get(id, REFS_CH5.get(id, REFS_CH6.get(id, {}))))))
+	var R: Dictionary = REFS.get(id, REFS_CH2.get(id, REFS_CH3.get(id, REFS_CH4.get(id, REFS_CH5.get(id, REFS_CH6.get(id, REFS_CH9.get(id, {})))))))
 	if R.is_empty(): return false
 	var ok := true
 	clear_fault()

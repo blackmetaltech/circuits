@@ -84,6 +84,7 @@ func _build() -> void:
 			elif pid == "logic-in": PartsLab.logic_in(self)
 			elif pid == "cable-loop": PartsLab.cable_reel(self)
 			elif pid == "load-cc": PartsLab.cc_load(self)
+			elif RepairParts.has(pid): RepairParts.build(self, pid)   # chapter 9 (Repairs): the gadgets' own parts
 			elif pid.begins_with("fan-"): PartsLab.fan_leads(self)
 			elif pid == "led-strip": PartsLab.led_strip(self)
 			elif pid == "amp-load": PartsLab.amp_input(self)
