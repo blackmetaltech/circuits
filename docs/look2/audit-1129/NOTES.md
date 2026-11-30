@@ -130,6 +130,41 @@ Method as built (godot/look2/rope.gd, plumbing in workbench.gd `_route`, `_rope_
   sawtooth in the board hop router; (5) a testbed shot with meter leads.
 
 
+## Rope pass 2 (11-30, Kofi): what was done, what was found, what is left
+
+Commits 96336fc 4c24c76 1d2ea6c 0673c40 56576ea 94b3351. look2_wires_flow is NOT green: full flow at 94b3351 713 checks (the three chapter 9
+jobs are in it now), 271 failed (penetration 97, bend radius 71, kink 32, not calm 31, rest frames 15, lead through lead 14, mat zigzag 4,
+drag budget 4, sawtooth 2). Quick set 1-3,2-3,3-2,4-1,5-1,5-3,6-2: 147 checks, 90 failed at a38584f, 73 now. No flow minimum was raised.
+
+Done (in rope.gd unless said):
+- Collider: box edges are fillets (EDGE_R 9.5 mm; thin walls get rr + half the thickness), MARGIN 3 mm so the fillet stays outside the sharp box
+  grown by the wire radius; a point that was outside last iteration leaves a thin wall on the side it came from; the drawn spans are collided at a
+  quarter, half and three quarters (the push shared by the span's two points). Order per iteration: solids, other leads, friction, length, bend, a
+  step cap (2.5 mm, shrinking after iteration 48), floor and mat edge. The mat box widens to a terminal off the mat (the scope's jack).
+- Removed the pull to the neighbours' midpoint (STIFF): it kept every rope taut against the solids; 'never calms' fell a lot.
+- Polish of the settled drawn line (rope.polish, after the hand is still for 4 frames): samples inside the margin pushed out, bends under the lead's
+  radius rounded, runs on the mat faired in the plane. About 5 ms on a worker thread per rope.
+- Flow: the drag check runs on a one-pin job (1-4); the leaves-the-mat box includes the two terminals (the scope's jack stands 5 cm off the mat, so
+  no line could satisfy the old box within the 16 mm the rule leaves at the end; the no-floating rule is untouched).
+- Jumper: CableRoute.hop closes dips within 26 mm and bridges crests within 32 mm; slack arc at most 1.4 mm (sawtooth gone except one spike on 1-5).
+- Hooks (workbench.gd): CB_LEADS=1 on a testbed device (leads go on part pins: CB_METER placed nothing because the engine refuses an empty hole),
+  CB_FRAMETIME prints wire work and wait for the rope threads, CB_DRAG_PROBE=1 moves the CH1 probe every 0.2 s.
+
+Found and not fixed (the next lead starts here):
+1. The probe cable and some leads still go THROUGH the 4 mm case wall at low height (penetration, 97 of 271). The first guess goes over the rim (often
+   16 cm up, over an instrument); under gravity the rope falls on both sides of the wall and the points on the two sides are pulled together by
+   the length constraint through the wall's 12 mm inflated band (per-iteration traces on 1-3 lead2 and 4-1). Ideas: make the rope longer where the
+   first guess goes over a wall (rest length from the path at the margin, not the tight path), or hold the rope over the rim with a fixed point
+   on the rim top until it has fallen on both sides, or collide spans as segments against the inflated box and push both end points along the
+   span's own side of the wall (not the nearest face).
+2. The case's rim is one box the size of the whole case top (the AABB of a ring mesh): leads must stay over the entire case. Splitting the ring into
+   four bars would stop leads being forced to the top and is probably right (it is the audit's geometry too).
+3. 'Never calms' (31): ropes at the iteration cap drift 1-2 mm per call (not a limit cycle: the step cap did not stop it).
+4. Frame time: 5-3 windowed with a probe dragged, see BUGS W6; the batch cost is the span collision (3 samples) and the polish; reducing
+   ROPE_ITERS while a probe is dragged, or splitting the 40-point ropes over two frames, is the cheapest next step.
+5. GPU look: 6-2 and the testbed shot are not as good as rope-4-1.jpg (see BUGS W2); revert 96336fc and 0673c40 if the pass-1 look is preferred
+   (the flow, jumper and hook commits stand alone).
+
 ## Repairs (chapter 9), 11-30 (Ingrid, game lead): state and what is left
 
 Code: `godot/look2/repairs/` (RepairGadget extends DeviceCase; RepairDesk: gadget motion, the card on the right, R-3 safety and
