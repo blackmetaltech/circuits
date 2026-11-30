@@ -132,6 +132,20 @@ func _wheel_free(mp: Vector2, up: bool, shift: bool) -> void:
 		var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN; e.pressed = down; e.shift_pressed = shift
 		e.position = mp; Input.parse_input_event(e); await process_frame
 
+## hand play 11-30 (1-1): the ticket says a 9 V battery, the engine has a 9.0 V battery and no bench supply in the circuit, but the
+## supply on the right read 12.00 V and the LED's current. A job without a supply shows it off (0.00 V, 0.000 A); a job with one shows its set volts.
+func _supply_display() -> void:
+	wb.next_job(); await _frames(5)
+	wb.start_job("1-1"); await _frames(5)
+	wb.open_case(); wb.set_view(5, true); await _frames(30)
+	ok(not (wb.backend.bench_q.get("instruments", {}).get("supply", null) is Dictionary), "1-1 has no bench supply in its circuit (the engine's battery is the source)")
+	if not wb.backend.powered: wb.toggle_power()
+	await _frames(40)
+	ok(wb.psu._vpanel.text.strip_edges() == "0.00" and wb.psu._apanel.text.strip_edges() == "0.000", "1-1: the unused bench supply reads 0.00 V and 0.000 A, not 12.00 V and the LED current ('%s' '%s')" % [wb.psu._vpanel.text, wb.psu._apanel.text])
+	wb.backend.unlock_through("3-2"); wb.start_job("3-2"); await _frames(5)
+	wb.open_case(); wb.set_view(5, true); await _frames(30)
+	ok(wb.backend.supply_volts() == 5.0 and wb.psu._vpanel.text.strip_edges() == "5.00", "3-2: the bench supply shows its engine setting, 5.00 V ('%s')" % wb.psu._vpanel.text)
+
 func _run() -> void:
 	wb = Workbench.new(); root.add_child(wb); await _frames(20)
 	wb.start_job("1-1"); await _frames(5)   # the first job starts the campaign (a new game), so unlocks set after it hold
@@ -139,6 +153,7 @@ func _run() -> void:
 	await _repair("3-3", "res-cf", 200.0)
 	await _value_ends()
 	await _in_hand()
+	await _supply_display()
 	wb.next_job(); await _frames(5)
 	ok(wb.hover_tip == "", "the next job starts with no tip from the last one (%s)" % wb.hover_tip)
 	print("\n%d checks, %d failed" % [checks, fails])

@@ -1729,7 +1729,10 @@ func _live(dt: float) -> void:
 	if not sups.is_empty(): amps = float(sups[0].get("i", 0.0))
 	else:
 		for n2 in f.get("parts", []): if str(n2.uid) == "f1": amps = fi
-	_call(psu, "set_output", [backend.powered]); _call(psu, "set_values", [backend.supply_volts() if backend.supply_volts() > 0 else 12.0, amps if backend.powered else 0.0])
+	# 11-30 hand play: a job with no bench supply (1-1 runs on its 9 V battery) showed the supply at 12.00 V and the battery's current;
+	# the supply is off then: 0.00 V, 0.000 A. A job with one shows its set volts.
+	var has_sup: bool = backend.bench_q.get("instruments", {}).get("supply", null) is Dictionary
+	_call(psu, "set_output", [backend.powered and has_sup]); _call(psu, "set_values", [backend.supply_volts() if has_sup else 0.0, amps if backend.powered and has_sup else 0.0])
 	var sel := pin_mode()
 	_call(mcu, "set_powered", [backend.powered]); _call(mcu, "set_pin_mode", [sel])
 	var d := backend.dmm()
