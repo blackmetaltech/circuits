@@ -23,3 +23,30 @@ over its wires); I stopped there. **Not hand played:** the capacitor swap, the 4
 covered by look2_repairs_flow (same engine calls), not by a mouse.
 
 Not tried: pad, touch, other resolutions, quit and resume mid-repair, the bare wire tool by hand.
+
+## Repairs pass 2, 11-30 (Ingrid, game lead): R-3 start to finish by real mouse (tester f, 1920x1080, Xvfb, CB_NOSAVE=1)
+
+Every step a click, key or wheel through `core/qa/desk.sh f`; stills in repairs/handplay-R-3-*.jpg.
+
+1. Ticket opens on the idea card "How a mains supply stores its charge", 1/3, over the safety card (s1). Rectifier picture
+   animates; rail plot 0-323 V from the engine. Next, Next: ripple (68, 120, 470 µF: 12.35, 7.02, 1.80 V), then stored charge
+   (470 µF at 314 V, 23.2 J, about 24 h on leakage). "Start the repair" closes it. The safety card is now in view.
+2. Space before the card: refused, nothing happens to the set. "I have read every step", Space: the set plays the test card,
+   shrunk; card says "Picture fails ... DC rail lowest 217 V, ripple 106 V" (s5).
+3. Open the case: the hood comes off, the set turns round; tube bell, yoke, neck board and anode cap face me, the mirror shows
+   the picture. Tray labels read 220 µF 250 V / 400 V / 450 V.
+4. Meter leads on the capacitor, plugged in: METER 252 V. A reading of the fault as it came (R7).
+5. Space (unplug), One hand, HV probe, click on the anode cap: "Tube anode discharged: 0 V"; filter still 247 V, the card
+   says stop (s9). Take the tool off, Discharge lead, click the cap, tool off: 0 V, meter 0 V, "Safe to work on" (s10).
+6. Hover the cap: "220 MF 400 V: Shift+wheel changes the value, right-click removes it". Right-click: the capacitor and the
+   two wires only its legs held are removed; no other wire touched (BUGS R8 fixed). Ctrl+Z puts them back.
+7. Wrong fix: Shift+wheel down to 47 µF. Space: "The picture holds, but the DC rail ripples 26.5 V: hum bars" (s16).
+   Bars show on the mirror; faint at this size before the mirror material change in this pass.
+8. Space off: the card re-arms by itself, "tube still holds 25 kV, and the 47 µF ... 307 V" (s17). Discharge both again.
+9. Once, after the tool came off and one Esc, hovering the cap gave no readout and Shift+wheel did nothing (BUGS R13). A
+   second Esc brought hover back. Shift+wheel up to 220 µF.
+10. Space, Enter: PASSED, paid $43.00, steady test card in the mirror (s23). Test rows: ripple 5.87 V, average 348 V. The
+    card says lowest 313 V, ripple 6 V for the same run (BUGS R10: the average does not fit). Ticket text shows "BPLUS" (R11).
+
+Verdict: R-3 can be finished by mouse alone, in order, and the safety holds every time. Three engine text items and one input
+glitch logged. Not done: R-1 and R-2 by mouse this pass, pad, touch, other resolutions.

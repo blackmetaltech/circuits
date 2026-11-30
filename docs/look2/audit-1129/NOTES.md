@@ -181,17 +181,35 @@ laser current, the test card from B+). R-3: power refused before the card, every
 unchecked, one hand, HV probe / lead / bare wire from a pad to chassis, the meter check, a run charges it again (tube back to
 25 kV). look2_repairs_flow 115 checks (flow-min 115). Shots and contact sheet in repairs/. Hand play in PLAYTEST.md.
 
-Art read (Sigrid, on the first shot set): R-1 5/10, R-2 4/10, R-3 4/10 against rope-4-1 at 7. Fixed after it: matte CD body,
-brushed lids, dark keys, readable chassis warning, potted line output, the set turned and clear of the scope, card 22 % wide.
-Not re-scored.
+Art read (Sigrid, on the first shot set): R-1 5/10, R-2 4/10, R-3 4/10 against rope-4-1 at 7.
+
+### Pass 2, 11-30 (Ingrid): state at the commit after 8c2c908, pushed on layer-0.7
+
+Done:
+- Models: CC0 Poly Haven portable cassette player and television (docs/ASSETS.md, marks painted out, textures VRAM-compressed);
+  CD clamshell procedural (nothing CC0 fitted). Pocket sizes checked in the flow. Board on a service tray beside the gadget,
+  under a smoked hood while closed. Gadget shells stay router solids.
+- Staging: closed = hero three-quarter camera on the gadget (RepairDesk.view_pose); open = gadget and board. Working: reels and
+  counter turn; disc spins, LCD counts, lens glows; test card. Wrong fix: hum bars (screen and mirror); R-3 set turns round,
+  mirror shows the picture. CB_REPAIR_WRONG shot hook.
+- Leftovers: R4-R9 fixed (BUGS); title says six chapters "then old gadgets to repair".
+- Domain points 4-9 and R7 in the engine (Anjali, 996b47e, 27c811a), primer query (6088feb).
+- Idea cards: ConceptCard (repairs/concept_card.gd), data from `primer`; R-1 capstan/motor speed/follower, R-2 laser/sink,
+  R-3 rectifier/ripple/stored charge before the safety card. Skippable, Back/Next, "How it works" replays.
+- look2_repairs_flow 165 checks (flow-min 165). Shots, contact-sheet.jpg (pass 1 kept as contact-sheet-pass1.jpg), hand play
+  of R-3 in PLAYTEST.md.
+
+Art read pass 2 (Sigrid): R-1 6, R-2 5, R-3 6, idea cards 5. Target 7 not met. After it: card panel opaque, mirror glass matte
+(the lamp washed the picture out), hum bars darker, EHT lead darker. Not re-scored.
 
 Left, in order:
-1. R-3: the tube, neck and yoke are not seen at the work view (BUGS R4). Either a camera view for the set (view 4 is the fan's)
-   or the set turned with its open side to the camera and the picture seen in a bench mirror.
-2. Gadget scale: the bodies are the board's size (a 13.5 x 9.5 cm perfboard inside), so they read as decks, not pocket players.
-   A smaller board layout for chapter 9 would let the shells shrink; or accept and say so.
-3. Tray labels without the voltage rating (BUGS R5); the card's buttons move as it grows (R6); measure-first after a fix (R7).
+1. Art to 7 (BUGS R14): hood is a black slab in closed shots (make it tinted glass or move the tray out of the hero frame);
+   cassette player grey on grey and lying on its back hides belt clip (tint, stand it up, door on the bottom hinge, brown tape
+   between hubs); CD lid underside, sled and lens visible, disc metallic with rainbow only at glancing angles, LCD pale green;
+   tube bell graphite black with a glass band, longer thin glass neck; UI over the tray in R-3 open; cards: a cutaway of the
+   gadget's own part.
+2. Engine text: R10 (average 348 V vs lowest 313 V), R11 ("BPLUS" on the ticket), R12 (0.000083 V), domain engineer.
+3. R13 hover glitch after the discharge tool; R-2 solver does not settle at Re 10 and 12 ohm (Anjali).
 4. Leads arc over closed covers (R3): wire routing, not repairs.
-5. Concept cards before each repair (capstan, constant-current laser, reservoir ripple): not started.
-6. Wiki page and assets/jobs/R-*.jpg stills (WIKI_PENDING still skips chapter 9); the title line still says "six chapters".
-7. Hand play of the R-3 capacitor swap and wrong fix by mouse; pad and touch passes; other resolutions.
+5. Wiki page and assets/jobs/R-*.jpg stills; site still says "six chapters" (site changes not in this brief).
+6. Hand play of R-1 and R-2 by mouse this pass; pad and touch; other resolutions. Kenney and Quaternius not searched.
