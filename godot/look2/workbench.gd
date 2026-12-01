@@ -828,7 +828,12 @@ func _layout_for_ticket() -> void:
 	if iso_box == null and not backend.mains.is_empty(): iso_box = IsoBox.new(); add_child(iso_box); iso_box.set_meta(CableRoute.META_GROUP, true)
 	if iso_box:
 		iso_box.visible = not backend.mains.is_empty() and mode != "free"
-		iso_box.position = Vector3(0.30, 0.0, -0.085); iso_box.rotation_degrees.y = -30.0   # in front of the supply's lower right, under its display, behind the meter
+		# 0.7 (W2): behind the meter (0.30, -0.085, turned -30) its outlet faced into the meter 2 mm away, and the supply, the scope and the
+		# meter closed every way out: the L and N leads went through the meter. Now on free mat in the work view, the outlet facing a clear
+		# run to the board: on a case job right of the case (between it and the meter, behind the lid), the outlet facing front over the
+		# lid; on a repair (no lid, the gadget's tray reaches further right) in front of the tray, the outlet facing it
+		if repair_desk != null: iso_box.position = Vector3(0.153, 0.0, 0.15); iso_box.rotation_degrees.y = 180.0
+		else: iso_box.position = Vector3(0.124, 0.0, 0.03); iso_box.rotation_degrees.y = 0.0
 	if mcu: mcu.position = Vector3(-0.21, 0.003, -0.08); mcu.rotation_degrees.y = 20.0   # Sigrid: behind-left of the case, not in the foreground over the rail
 
 ## Drawer rows: the ticket's shoebox (job) or the whole catalogue (free bench), grouped by kind.
@@ -1435,7 +1440,7 @@ func _rope_publish() -> void:
 		_last_line[rp.key] = rp.line
 		rp.pubs += 1
 		if Rope.CURVE:   # the leads laid after it keep off its rest curve (not off where it is on its way there), and are asked again when it changes
-			if rp.tgt_changed: _routed[rp.key] = CableRoute.prior_of(rp.tgt_line, rp.r)
+			if rp.tgt_changed: _routed[rp.key] = rp.tgt_prior if not rp.tgt_prior.is_empty() else CableRoute.prior_of(rp.tgt_line, rp.r)
 			_rope_apply(rp)
 			if rp.tgt_changed: rp.tgt_changed = false; _rope_wake_after(rp)
 			continue

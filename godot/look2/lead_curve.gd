@@ -46,6 +46,7 @@ const END_FREE := 0.006      ## the wire checks leave out this much at each end
 ## build() runs on the rope worker threads: it writes no static state but these two counters, under a lock
 static var builds := 0       ## curves built since start
 static var unclean := 0      ## of them, kept with a fault (no clean variant)
+static var last_resort := 0  ## builds that had no route at all and crossed the end's own instrument (should stay 0; printed to stderr)
 static var _count_lock := Mutex.new()
 static var _log := OS.get_environment("CB_CURVE_LOG") != ""
 static var _dbg := OS.get_environment("CB_CURVE_DEBUG")
@@ -82,19 +83,26 @@ const VARIANTS := [
 static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, priors: Array, stiff := 1.0, name := "", hang := false) -> Dictionary:
 	var own := _own(grid, a, b, r)
 	if Vector2(b.x - a.x, b.z - a.z).length() < 2.6 * WIN_OF(stiff): return _short(a, da, b, db, r, grid, own, priors, name)
-	if hang: da = Vector3.DOWN
 	var ph := _prior_hash(priors)
 	var best := {}; var best_rank := 99
-	for vi in VARIANTS.size():
-		var v: Array = VARIANTS[vi]
-		var res := _try(a, da, b, db, r, grid, own, priors, ph, stiff, v, name)
-		var rank := 0 if str(res.why) == "" else (3 if str(res.why).begins_with("hit") else (2 if str(res.why).begins_with("lead") else 1))
-		if best.is_empty() or rank < best_rank: best = res; best_rank = rank
-		if rank == 0: break
+	# a hanging collar leaves downwards first; when that has no clean curve (the collar sits on a pin a few mm over the board: the turn
+	# into the route is squeezed, 2-2, 2-4), its own heading, then straight up
+	var heads := [Vector3.DOWN, da, Vector3.UP] if hang else [da]
+	for d0 in heads:
+		for vi in VARIANTS.size():
+			var v: Array = VARIANTS[vi]
+			var res := _try(a, d0, b, db, r, grid, own, priors, ph, stiff, v, name)
+			var rank := 0 if str(res.why) == "" else (3 if str(res.why).begins_with("hit") else (2 if str(res.why).begins_with("lead") else 1))
+			if best.is_empty() or rank < best_rank: best = res; best_rank = rank
+			if rank == 0: break
+		if best_rank == 0: break
+	da = Vector3.DOWN if hang else da
 	# last resort, only when no variant has a route at all (R-3, 4-1: the isolation box's outlet sits inside the meter's box): the instrument an
 	# end plugs into may be crossed at a high cost per cell, so the lead leaves it the shortest way and then lies like any other (it is
 	# reported, not clean). A straight line through the air is never kept.
 	if str(best.why) == "hit: no route":
+		_count_lock.lock(); last_resort += 1; _count_lock.unlock()
+		printerr("LeadCurve: LAST RESORT (no route at all; crossing the end's own instrument) for %s %s -> %s" % [name, str(a), str(b)])
 		for vi in [0, 2]:
 			var v2: Array = (VARIANTS[vi] as Array).duplicate(); v2.append(40.0)
 			var res2 := _try(a, da, b, db, r, grid, own, priors, ph, stiff, v2, name)
@@ -116,25 +124,28 @@ static func _short(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, g
 	side = side.normalized() if side.length() > 1e-4 else Vector3.FORWARD
 	var dirs := [Vector3.ZERO, Vector3.UP, (Vector3.UP + side).normalized(), (Vector3.UP - side).normalized(), side, -side]
 	var best := PackedVector3Array(); var best_why := ""; var best_rank := 99
-	for m in SHORT_BULGE:
-		for dv in dirs:
-			if float(m) == 0.0 and dv != Vector3.ZERO: continue
-			if float(m) > 0.0 and dv == Vector3.ZERO: continue
-			for h in SHORT_H:
-				var hl := float(h) * ch
-				var c1 := a + da.normalized() * hl + (dv as Vector3) * float(m)
-				var c2 := b + db.normalized() * hl + (dv as Vector3) * float(m)
-				var n := maxi(12, int(ceil(ch * 1.6 / 0.0015)))
-				var l := PackedVector3Array()
-				for i in n + 1:
-					var t := float(i) / float(n); var t1 := 1.0 - t
-					l.append(a * (t1 * t1 * t1) + c1 * (3.0 * t1 * t1 * t) + c2 * (3.0 * t1 * t * t) + b * (t * t * t))
-				var fl := FLOOR + r + 0.0003
-				for i in range(1, l.size() - 1): if l[i].y < fl: l[i].y = fl
-				var why := verify(l, r, grid, own, priors)
-				var rank := 0 if why == "" else (3 if why.begins_with("hit") else (2 if why.begins_with("lead") else 1))
-				if rank < best_rank: best = l; best_why = why; best_rank = rank
-				if rank == 0: _count(false); return {"line": l, "ok": true, "why": ""}
+	# the first end's own heading first; then lifted (it leaves straight up: a probe's collar on a pin beside a taller part, 4-1 to 4-4)
+	var starts := [da.normalized(), Vector3.UP] if da.normalized().dot(Vector3.UP) < 0.95 else [da.normalized()]
+	for s0 in starts:
+		for m in SHORT_BULGE:
+			for dv in dirs:
+				if float(m) == 0.0 and dv != Vector3.ZERO: continue
+				if float(m) > 0.0 and dv == Vector3.ZERO: continue
+				for h in SHORT_H:
+					var hl := float(h) * ch
+					var c1 := a + (s0 as Vector3) * hl + (dv as Vector3) * float(m)
+					var c2 := b + db.normalized() * hl + (dv as Vector3) * float(m)
+					var n := maxi(12, int(ceil(ch * 1.6 / 0.0015)))
+					var l := PackedVector3Array()
+					for i in n + 1:
+						var t := float(i) / float(n); var t1 := 1.0 - t
+						l.append(a * (t1 * t1 * t1) + c1 * (3.0 * t1 * t1 * t) + c2 * (3.0 * t1 * t * t) + b * (t * t * t))
+					var fl := FLOOR + r + 0.0003
+					for i in range(1, l.size() - 1): if l[i].y < fl: l[i].y = fl
+					var why := verify(l, r, grid, own, priors)
+					var rank := 0 if why == "" else (3 if why.begins_with("hit") else (2 if why.begins_with("lead") else 1))
+					if rank < best_rank: best = l; best_why = why; best_rank = rank
+					if rank == 0: _count(false); return {"line": l, "ok": true, "why": ""}
 	_count(true)
 	if _log: print("LeadCurve: no clean short curve for %s %s -> %s: %s" % [name, str(a), str(b), best_why])
 	return {"line": best, "ok": false, "why": best_why}
@@ -320,7 +331,7 @@ static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector
 		var f := _fillet(V, rp, rp_min * 0.5)
 		return {"pts": _resample2(f.pts, DS), "squeezed": false}
 	var rect := _mat_rect(a, b, r)
-	var ras := _raster(grid, own, priors, r, rect, P0, P1, v)
+	var ras := _raster(grid, own, priors, r, rect, P0, P1, v, u0 if not free0 else Vector2.ZERO, u1 if not free1 else Vector2.ZERO)
 	var got := _astar(ras, P0, u0, free0, P1, u1, free1, rp)
 	if got.is_empty(): return {}
 	var V3: PackedVector2Array = got
@@ -389,7 +400,10 @@ static func _astar(ras: Dictionary, P0: Vector2, u0: Vector2, free0: bool, P1: V
 	return V3
 
 ## The plan grid for one lead: per cell -1 (a wall) or the cost of passing it (1 on the free mat). {w, cr: the cells inside the lead's box}
-static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect: Rect2, P0: Vector2, P1: Vector2, v: Array) -> Dictionary:
+## `e0`, `e1`: the plan headings the ends leave along (zero for a free end). A tall solid an end plugs into is open only inside its own
+## box and along that heading: the route leaves its clearance band before it turns (2-3, 5-3: a meter lead turned along the meter's
+## face and grazed it 20 mm from the jack, past the 15 mm the checks leave out).
+static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect: Rect2, P0: Vector2, P1: Vector2, v: Array, e0 := Vector2.ZERO, e1 := Vector2.ZERO) -> Dictionary:
 	var own_cost: float = float(v[8]) if v.size() > 8 else 0.0
 	var W := PackedFloat32Array(); W.resize(BNX * BNZ); W.fill(1.0)
 	var c0 := _cell(rect.position); var c1 := _cell(rect.end)
@@ -406,7 +420,11 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 		var tall := bw.end.y > TALL
 		var mine := own.has(sl)
 		var kin := own_cost > 0.0 and tall and (mine or _group_of(sl, own))
-		var gr := infl if tall else r + MARGIN
+		# a tall part on the board (the arcade button on 3-2) is kept at a visible distance: 6 mm more around it, at its climbing cost (a
+		# cost, not a wall: a lead that has no other way still crosses it); not near an end (a probe's collar sits among the parts)
+		var pc0 := Vector2(bw.get_center().x, bw.get_center().z)
+		var tall_part := not tall and str(sl[1]).begins_with("part") and bw.size.y > 0.010 and pc0.distance_to(P0) > 0.03 and pc0.distance_to(P1) > 0.03
+		var gr := infl if tall else (r + MARGIN + (0.006 if tall_part else 0.0))
 		var lb: AABB = (sl[3] as AABB).grow(gr)
 		var inv: Transform3D = sl[2]
 		var yc := bw.get_center().y
@@ -423,6 +441,10 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 				var i := z * BNX + x
 				if W[i] < 0.0: continue
 				var near_end := mine and (pc.distance_to(P0) < 0.03 or pc.distance_to(P1) < 0.03)   # the solid an end plugs into is open near it
+				if near_end and tall:
+					var lp0: AABB = sl[3]
+					var inside := lp.x >= lp0.position.x and lp.x <= lp0.end.x and lp.z >= lp0.position.z and lp.z <= lp0.end.z
+					near_end = inside or _on_ray(pc, P0, e0) or _on_ray(pc, P1, e1)
 				if near_end: continue
 				if kin: W[i] = maxf(W[i], own_cost)
 				elif tall: W[i] = -1.0
@@ -451,6 +473,12 @@ static func _group_of(sl: Array, own: Array) -> bool:
 	if g.begins_with("part") or g.begins_with("fr4") or g.begins_with("wire") or g.begins_with("rim") or g.begins_with("Workbench"): return false
 	for o in own: if str(o[1]).split(" (")[0] == g: return true
 	return false
+
+## within a cell of the 30 mm ray from `o` along `e` (no ray when `e` is zero: a free end keeps its whole solid open)
+static func _on_ray(p: Vector2, o: Vector2, e: Vector2) -> bool:
+	if e == Vector2.ZERO: return p.distance_to(o) < 0.03
+	var t := clampf((p - o).dot(e), 0.0, 0.03)
+	return p.distance_to(o + e * t) < CELL * 1.2
 
 static func _wat(ras: Dictionary, p: Vector2) -> float:
 	var c := _cell(p)

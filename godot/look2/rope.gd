@@ -131,6 +131,7 @@ const MOTION_CAP := 45       ## calls (frames) after which the rope is put on it
 var tgt_line := PackedVector3Array()   ## the rest curve (LeadCurve.build), what the leads laid after this one keep off
 var tgt_pts := PackedVector3Array()    ## the rope's points' places on it
 var tgt_changed := false     ## the curve changed: the leads laid after it are asked again (Workbench._rope_publish)
+var tgt_prior: Array = []   ## CableRoute.prior_of(tgt_line), built with it on the worker
 var curve_ok := true         ## the last curve was clean (no hit, every shape rule kept)
 var curve_why := ""
 var vel := PackedVector3Array()
@@ -389,6 +390,7 @@ func _curve_target() -> void:
 	var nl: PackedVector3Array = res.line
 	tgt_changed = tgt_changed or nl != tgt_line
 	tgt_line = nl
+	if tgt_changed: tgt_prior = CableRoute.prior_of(tgt_line, r)   # (here, on the worker: it was 0.2 to 1 ms of main-thread work per changed curve)
 	curve_ok = bool(res.ok); curve_why = str(res.why)
 
 func _curve_work(count: int) -> void:

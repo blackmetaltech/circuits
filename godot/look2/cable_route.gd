@@ -776,16 +776,22 @@ static func hop(pts: PackedVector3Array, obstacles: Array, r: float, keep := 0.0
 				for q in range(ca + 1, cb): h[q] = maxf(h[q], lo)
 		# and a dip inside one raised run (over two parts of different heights) is closed the same way: no sample lower than both the
 		# highest points within 15 mm before and after it
-		var hc := h.duplicate()
-		for i2 in n:
-			if keep > 0.0 and (cum[i2] < keep or total - cum[i2] < keep): continue
-			var lm := 0.0; var rm := 0.0
-			var j2 := i2 - 1
-			while j2 >= 0 and cum[i2] - cum[j2] < 0.026: lm = maxf(lm, h[j2]); j2 -= 1
-			j2 = i2 + 1
-			while j2 < n and cum[j2] - cum[i2] < 0.026: rm = maxf(rm, h[j2]); j2 += 1
-			hc[i2] = maxf(h[i2], minf(lm, rm))
-		h = hc
+		# repeated until nothing changes (at most 8 passes, each only raises): one pass left a notch where a sample just past one crest
+		# could not yet see the next one that its neighbours a few mm on could (R-1: a 6.3 mm sawtooth on the wire being drawn, 12-01)
+		for _pass in 8:
+			var hc := h.duplicate()
+			var raised := false
+			for i2 in n:
+				if keep > 0.0 and (cum[i2] < keep or total - cum[i2] < keep): continue
+				var lm := 0.0; var rm := 0.0
+				var j2 := i2 - 1
+				while j2 >= 0 and cum[i2] - cum[j2] < 0.026: lm = maxf(lm, h[j2]); j2 -= 1
+				j2 = i2 + 1
+				while j2 < n and cum[j2] - cum[i2] < 0.026: rm = maxf(rm, h[j2]); j2 += 1
+				var f := minf(lm, rm)
+				if f > hc[i2] + 1e-6: hc[i2] = f; raised = true
+			h = hc
+			if not raised: break
 	var out := PackedVector3Array()
 	for i in n:
 		var q := dense[i]
