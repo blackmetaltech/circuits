@@ -425,3 +425,20 @@ unchanged; the classes move by a few run to run). The fair-route experiment made
 w2-fair-route-experiment. Art read 3/10 on the shipped leads. Next, in order: the solver's thin-wall tunnelling (5-1 SortBox), the router
 going round low parts instead of over them, stubs that leave pins low and toward their way, a turn cost at the rim guide; then a second camera
 angle per case to separate "behind" from "through".
+
+## Wires rest curve, branch wires-rest-curve (12-01, systems)
+
+Leads' rest shapes are built (LeadCurve), the rope only moves between them (CB_LEAD_CURVE=0 keeps the old solver). Two rounds.
+- Full wires flow: 180 failed on layer-0.7; 51 after round 1; 25 after round 2 (penetration 9, wire through wire 1, shape 15, budget 0).
+- Other flows on the branch head: look2_ui_flow 702, camera_flow 16, look2_repairs_flow 188, look2_bench_frame_flow 562, resize_flow 12,
+  look2_swap_flow 30, primer_flow 118, look2_ch45_flow 258, all pass; vitest 158 files, 1275 tests pass.
+- Isolation box moved off the meter (R-3, 4-1 leads went 13.9 mm through it); the last-resort route never runs now.
+- Not merged into layer-0.7: the merge rule asks for no penetration deeper than 1 mm. The meter leads on 2-3 and 5-3 go 3 mm and (2-3
+  red) 17 mm into the meter's collision boxes, because the jacks sit 9.5 and 11.8 mm inside those boxes. Next: fit the meter's colliders
+  to its tilted body, then merge.
+- By eye still wrong: R-3 blue mains lead wraps the tray front; 3-2 probe cable loop outside the left wall; 5-1 MCU lead curl at the rim;
+  R-1 black lead resting on the jumpers across the board.
+- Round 3: the meter's colliders fit its tilted body (no lead end is buried in any box now; faces flush, rounded edges leave 2.6-4.1 mm);
+  the wires flow names the deepest penetration sample. Full flow 26 of 781 failed, deepest penetration 0.58 mm (a wire being drawn into
+  the bench mesh), budget 0, no last-resort route. All other flows and vitest pass. Merged into layer-0.7.
+

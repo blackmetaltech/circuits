@@ -120,6 +120,23 @@ var in_solids: Array = []
 var in_prior: Array = []
 var birth_job := false      ## the next `work` is the first guess (CableRoute.route) and the rope's start
 
+## 0.7 (W2, 12-01): the rest curve by construction (LeadCurve). On by default; CB_LEAD_CURVE=0 keeps the solver's own rest (the old path, for
+## comparison). A lead is born ON its curve; when an end moves or a lead laid before it changes, its curve is built again and the rope's
+## points go to their places on it (arc length) with a critically damped spring, the solids still pushing them out, and are put exactly on
+## it once within SNAP of it (or after MOTION_CAP calls at the latest). At rest the drawn line IS the curve.
+static var CURVE := OS.get_environment("CB_LEAD_CURVE") != "0"
+const SPRING_W := 22.0       ## the spring's angular frequency (1/s): critically damped, about 0.3 s to settle
+const SNAP := 0.0004         ## points within this of their places (and slow) are put on the curve
+const MOTION_CAP := 45       ## calls (frames) after which the rope is put on its curve whatever is left (0.75 s)
+var tgt_line := PackedVector3Array()   ## the rest curve (LeadCurve.build), what the leads laid after this one keep off
+var tgt_pts := PackedVector3Array()    ## the rope's points' places on it
+var tgt_changed := false     ## the curve changed: the leads laid after it are asked again (Workbench._rope_publish)
+var tgt_prior: Array = []   ## CableRoute.prior_of(tgt_line), built with it on the worker
+var curve_ok := true         ## the last curve was clean (no hit, every shape rule kept)
+var curve_why := ""
+var vel := PackedVector3Array()
+var motion_calls := 0
+
 func _init(key_: String, r_: float, slack_: float, lateral_: float, body_: Vector3) -> void:
 	key = key_; r = r_; slack = slack_; lateral = lateral_; body = body_
 
@@ -248,6 +265,12 @@ func guide_at(s: float) -> Vector3:
 
 ## The terminals moved a little (a probe dragged): the rope keeps its shape and follows; its length follows the chord.
 func retarget(a_: Vector3, da_: Vector3, b_: Vector3, db_: Vector3, near: Array) -> void:
+	if CURVE:   # the curve is built again for the new ends; the points follow it (_curve_work)
+		set_ends(a_, da_, b_, db_)
+		ver += 1
+		rest = false; polished = false; capped = false; iters = 0; calm = 0
+		bb = bb.expand(a).expand(b)
+		return
 	if arc:   # the arc is made again from the new ends (the old line stays on show until it is)
 		set_ends(a_, da_, b_, db_)
 		ver += 1
@@ -312,6 +335,10 @@ func _bounds() -> void:
 ## One batch of work, run on a worker thread: the iterations, the drawn line and the tube's arrays. Reads only its own state and the
 ## snapshot in in_grid / in_segs (taken before the batch started), so the result does not depend on how the threads are scheduled.
 func work(count: int) -> void:
+	if CURVE:
+		_curve_work(count)
+		arrays = tube_arrays(line, r, sides)
+		return
 	if birth_job or arc_job:
 		var was_arc := arc_job
 		birth_job = false; arc_job = false
@@ -348,6 +375,84 @@ func work(count: int) -> void:
 		line = polish(drawn(), in_grid)
 		polished = true
 	arrays = tube_arrays(line, r, sides)
+
+## ------------------------------------------------------------------------------------------------ the rest curve (CURVE)
+
+func _stiff() -> float:
+	if key.begins_with("probe"): return 1.5
+	if key == "lead_parked": return 1.3
+	return 1.0
+
+func _curve_target() -> void:
+	# a probe's ground lead hangs from a collar that turns: it leaves it downwards and takes the heading its route needs (the collar's
+	# own lean pointed it into the part under test on R-1)
+	var res := LeadCurve.build(a, da0, b, db0, r, in_grid, in_prior, _stiff(), key, key.begins_with("gnd"))
+	var nl: PackedVector3Array = res.line
+	tgt_changed = tgt_changed or nl != tgt_line
+	tgt_line = nl
+	if tgt_changed: tgt_prior = CableRoute.prior_of(tgt_line, r)   # (here, on the worker: it was 0.2 to 1 ms of main-thread work per changed curve)
+	curve_ok = bool(res.ok); curve_why = str(res.why)
+
+func _curve_work(count: int) -> void:
+	if birth_job or arc_job:
+		birth_job = false; arc_job = false
+		gi = -1; g_line = -1; lip_a = -1; lip_b = -1; arc = false
+		_curve_target()
+		var L := LeadCurve.length(tgt_line)
+		n = clampi(int(round(L / SEG)) + 1, N_MIN, N_MAX)
+		seg = L / float(n - 1)
+		segl.resize(n - 1); segl.fill(seg); segb = segl.duplicate()
+		_lengths(); ka = 1; kb = 1
+		tgt_pts = LeadCurve.points(tgt_line, n)
+		pts = tgt_pts.duplicate(); prv = pts.duplicate()
+		vel.resize(n); vel.fill(Vector3.ZERO)
+		line = tgt_line
+		born = true; rest = true; polished = true; capped = false; iters = 0; calm = 0; hist = []; motion = 0.0; motion_calls = 0
+		tgt_changed = true; moves += 1
+		_bounds()
+		return
+	if rest:
+		polished = true
+		return
+	if iters == 0:   # a new episode: an end moved, or a lead laid before this one changed
+		_curve_target()
+		tgt_pts = LeadCurve.points(tgt_line, n)
+		if vel.size() != n: vel.resize(n); vel.fill(Vector3.ZERO)
+		motion_calls = 0
+		var L2 := LeadCurve.length(tgt_line)
+		seg = L2 / float(n - 1); segl.fill(seg); _lengths()
+	var p0 := pts.duplicate()
+	var dt := 1.0 / 240.0
+	for _s in 4:
+		for i in range(1, n - 1):
+			var acc := (tgt_pts[i] - pts[i]) * (SPRING_W * SPRING_W) - vel[i] * (2.0 * SPRING_W)
+			vel[i] += acc * dt
+			pts[i] += vel[i] * dt
+	pts[0] = tgt_pts[0]; pts[n - 1] = tgt_pts[n - 1]
+	# the solids still push the moving points out (the mat is the floor)
+	var rr := r + MARGIN
+	var fl := FLOOR + r + 0.0003
+	if not in_grid.is_empty():
+		for i in range(2, n - 2):   # (the points next to the ends sit in what the ends plug into)
+			var q := pts[i]
+			if q.y < fl: q.y = fl
+			for sl in CableRoute.cands(in_grid, AABB(q, Vector3.ZERO).grow(rr)):
+				q = _push(sl, q, rr, p0[i])
+			pts[i] = q
+	motion = 0.0; var err := 0.0; var vmax := 0.0
+	for i in n:
+		motion = maxf(motion, pts[i].distance_to(p0[i]))
+		err = maxf(err, pts[i].distance_to(tgt_pts[i]))
+		vmax = maxf(vmax, vel[i].length())
+	iters += count; motion_calls += 1
+	if motion > REST_MOVE: moves += 1
+	if (err < SNAP and vmax < 0.02) or motion_calls >= MOTION_CAP:
+		pts = tgt_pts.duplicate(); prv = pts.duplicate(); vel.fill(Vector3.ZERO)
+		line = tgt_line
+		rest = true; polished = true; capped = false
+	else:
+		line = drawn()
+	_bounds()
 
 ## A short lead is the router's circular arc (CableRoute.short_lead); the rope's points are only its bookkeeping (6 to 40 of them).
 func _try_arc() -> bool:
