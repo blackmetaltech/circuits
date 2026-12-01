@@ -47,10 +47,11 @@ In a campaign the repairs open after chapter 6. To go straight to one: `make run
 
 ## Known rough
 - Art: the look audit scores the jobs 5.1 of 10 on average against a target of 7; no job reaches 7. The repairs score 5-6.
-- Wires: leads still look wrong near the board. Long runs lie well on the mat, but at the board they stand up off the clips,
-  bend sharply, knot on the case rim, and in some views seem to pass into a part or the case wall (3-2 button and back wall,
-  the 5-1 fan stand, R-3 a lead humped over the board). The wire check fails 180 of 781 checks. A fix was tried tonight and
-  made it worse, so it is not in this build.
+- Wires (branch wires-rest-curve, not in this build yet): leads now rest in calm curves and lie on the mat, the board and each other.
+  Still wrong: the meter leads on 2-3 and 5-3 start inside the meter's body, so one runs over the meter's top; on R-3 the blue mains
+  lead goes round the front of the tray; on 3-2 the probe cable loops outside the case's left wall and passes close behind the button;
+  on 5-1 the yellow lead curls at the case rim; on R-1 the black lead lies on the board's wires instead of the board. The wire check
+  fails 25 of 781 checks (180 on this build).
 - On a long ticket the scrollbar sits over the price.
 - Chapters 7 and 8 are not built: the campaign goes from chapter 6 to the repairs.
 - Hand-played to a pass by mouse and key: 1-1, R-1, 3-2, 2-3, 4-1, 5-3, 6-2, R-2 and R-3. Not hand-played: the other jobs. The automatic flows
