@@ -438,4 +438,7 @@ Leads' rest shapes are built (LeadCurve), the rope only moves between them (CB_L
   to its tilted body, then merge.
 - By eye still wrong: R-3 blue mains lead wraps the tray front; 3-2 probe cable loop outside the left wall; 5-1 MCU lead curl at the rim;
   R-1 black lead resting on the jumpers across the board.
+- Round 3: the meter's colliders fit its tilted body (no lead end is buried in any box now; faces flush, rounded edges leave 2.6-4.1 mm);
+  the wires flow names the deepest penetration sample. Full flow 26 of 781 failed, deepest penetration 0.58 mm (a wire being drawn into
+  the bench mesh), budget 0, no last-resort route. All other flows and vitest pass. Merged into layer-0.7.
 
