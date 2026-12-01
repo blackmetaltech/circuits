@@ -1364,12 +1364,27 @@ func _rope_bind(key: String, mi: MeshInstance3D, r: float, sides := 8, extra := 
 	var same: bool = not old.is_empty() and mi != null and old[0] == mi
 	_rope_binds[key] = [mi, r, sides, extra, int(old[4]) if same else -1]   # [4]: the publication of the rope this mesh shows
 	var rp: Rope = _ropes.get(key, null)
+	# 12-01 (hand play: the meter leads vanished for a moment when the probe was moved far): a lead laid again with the same two ends
+	# keeps showing its old line until the new one is born, also on the new mesh the bench lay-out gives it (only a lead whose ends
+	# moved is hidden while it is laid)
+	var keep := false
+	if mi != null and rp != null and not rp.born and not old.is_empty() and old[0] != null and is_instance_valid(old[0]):
+		var om := old[0] as MeshInstance3D
+		if om.visible and _drawn_ends_are(om, rp):
+			keep = true
+			if not same: mi.mesh = om.mesh
 	if _rope_gid >= 0:   # a batch is in the air: its ropes are not read now, the mesh is shown when the batch is published
 		_bind_pending[key] = true
-		if mi != null and not same: mi.visible = false
+		if mi != null and not same: mi.visible = keep
 		return
-	if mi != null: mi.visible = rp != null and rp.born
+	if mi != null: mi.visible = (rp != null and rp.born) or keep
 	if rp != null and rp.born and (not same or rp.pubs != int(old[4])): _rope_apply(rp)
+
+## the mesh shows a line from the rope's own `a` to its `b` (within a millimetre)
+func _drawn_ends_are(mi: MeshInstance3D, rp: Rope) -> bool:
+	if mi.mesh == null or not mi.mesh.has_meta("path"): return false
+	var ln: PackedVector3Array = mi.mesh.get_meta("path")
+	return ln.size() >= 2 and ln[0].distance_to(rp.a) < 0.001 and ln[ln.size() - 1].distance_to(rp.b) < 0.001
 
 var _bind_pending := {}   ## lead key -> a mesh was bound to it while a batch was in the air
 func _rope_apply(rp: Rope) -> void:

@@ -387,6 +387,7 @@ func _initialize() -> void:
 	await _frames(20)
 	wb.start_job("1-1"); await _frames(5)   # starts the campaign (a new game), so the unlocks below are kept
 	var jobs: Array = Workbench.BENCH_JOBS
+	var blinks := {}
 	if OS.get_environment("WIRES_JOBS") != "": jobs = Array(OS.get_environment("WIRES_JOBS").split(","))   # a quick run while fixing (the suite runs all)
 	for t in jobs:
 		wb.backend.unlock_through(t); wb.start_job(t); await _frames(5)
@@ -408,11 +409,24 @@ func _initialize() -> void:
 		wb.set_tool("select")
 		# 0.7: onto a part pin far away (an empty hole is refused by the engine, so this state never moved the probe before)
 		var far := probe_pins(1)
+		var shown := _leads_shown()
 		if not far.is_empty(): wb.backend.set_probe("ch1", far[0])
-		wb.sync_board(); await _frames(2)
+		wb.sync_board()
+		# 12-01 (hand play: after a far probe move the meter leads vanished for a moment and came back): a lead whose two ends did not
+		# move stays drawn on every frame while the moved lead is laid again
+		for fi in 40:
+			await _frames(1)
+			for k in shown:
+				var bd: Array = wb._rope_binds.get(k, [])
+				var rp: Rope = wb._ropes.get(k, null)
+				var still: bool = rp != null and rp.a.distance_to(shown[k][0]) < 0.001 and rp.b.distance_to(shown[k][1]) < 0.001
+				if still and (bd.is_empty() or not is_instance_valid(bd[0]) or not (bd[0] as MeshInstance3D).is_visible_in_tree()):
+					var why := "%s: %s hidden on frame %d" % [t, k, fi]
+					if not blinks.has(why.get_slice(" hidden", 0)): blinks[why.get_slice(" hidden", 0)] = why
 		ok(not far.is_empty() and str(wb.backend.probes.get("ch1")) == str(far[0]), t + ": the probe moved to a far pin %s" % str(far))
 		await _frames(Workbench.SETTLE_FRAMES + 4)   # the supply leads and the other probe's leads are laid again once the probe has been still
 		await audit(t + " probe moved")
+	ok(blinks.is_empty(), "after a far probe move no lead whose ends stayed put disappears, on any job (%d: %s)" % [blinks.size(), str(blinks.values().slice(0, 8))])
 	# the free bench's testbed devices
 	for d in ([] if OS.get_environment("WIRES_JOBS") != "" else Testbed.DEVICES):
 		wb.start_free(); await _frames(4)
@@ -423,3 +437,12 @@ func _initialize() -> void:
 	print("look2_wires_flow: %d checks, %d failed" % [checks, fails])
 	if fails == 0: print("OK")
 	quit(1 if fails > 0 else 0)
+
+## the leads drawn now, with their rope's two ends: {key: [a, b]}
+func _leads_shown() -> Dictionary:
+	var out := {}
+	for k in wb._rope_binds:
+		var bd: Array = wb._rope_binds[k]
+		var rp: Rope = wb._ropes.get(k, null)
+		if rp != null and rp.born and not bd.is_empty() and is_instance_valid(bd[0]) and (bd[0] as MeshInstance3D).is_visible_in_tree(): out[k] = [rp.a, rp.b]
+	return out
