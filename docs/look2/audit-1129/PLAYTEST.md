@@ -177,3 +177,34 @@ test points, Q25 the repair card's auto-pass line; the Parts bin key (Q23) appea
 Not done: fail paths (wrong capacitor voltage on R-3, the discharge lead on the anode, the bare wire, 1N4148 on 4-1); the Parts bin key by
 click; pad, touch, other sizes; resume or quit mid-job; the GPU look (desk stills are llvmpipe). Fixes Q27-Q29 were checked by GPU still
 and flows, not replayed by hand.
+
+## Hand play 12-01 morning, pass 4 (playtester): 1-1, 3-2 and R-3 to a pass on the merged build (c02966d), by input events on desk slot f
+
+Why: merge c02966d replaced the leads' rest shape (curves built by construction, rope only for motion) and refit the instrument
+colliders; nobody had played it. Setup: `core/qa/desk.sh f`, Xvfb, Compatibility renderer on llvmpipe (not the GPU look),
+`LP_NUM_THREADS=4`, 1280x800, `CB_WIRE_TRACE=1`, throwaway data folder (emptied before 1-1), no save of the owner touched. 1-1 from the
+title through Jobs and the three idea cards; 3-2 and R-3 by the level hook. Inputs planned from `src/data/levels/`; no hook placed a part,
+wire or lead. Per job at least three re-placements of the scope probe and three of the meter leads, one far and back. Stills: `handplay4/`.
+No SCRIPT ERROR in any log.
+
+| Job | Result | Inputs | Final reading |
+|---|---|---|---|
+| 1-1 Torch (fresh save, title, Jobs, idea cards) | PASSED, $6.25 | about 75 | LED 15.0 mA; meter 7.03 V across the 470 ohm |
+| 3-2 Debounce | PASSED, $15.25 | about 70 | 1.0 V, bounce pattern 1 test; four ticks |
+| R-3 Television | PASSED, $43.00 (2 stars, $10 tip) | about 85 | scope on RAIL 323 / 217 V; after the swap 313 V lowest, ripple 5.88 V; meter 315 V |
+
+- Wire work per frame: 13-15 trace lines per job over 2 ms, worst 4.84 ms (a probe re-placement); none near a visible hitch. (The trace's
+  `sync` field is the whole board sync, not wire work.)
+- Leads settle with no snap and none hangs in the air once settled. Clicks beside leads land on the hole or part (1-1 hole beside the red
+  lead, wire start beside the black tip, R-3 right-click on the capacitor beside the meter tip). Hover tips on parts and wires name the right
+  thing.
+- Medium, Q36: after a placement the moved cable is missing for about 0.6 s on llvmpipe and, on R-3, the meter cables vanished too
+  (`R-3-03-probe-rail-0s6-meter-cables-missing.jpg`, back at 3.1 s in `R-3-04`); 1-1 shows a kinked rope at 0.6 s that settles by 2.6 s.
+  Fixed for the leads that did not move (6280fb7, check failed first); the moved cable itself is still drawn only once its curve is built.
+- Medium, Q37 (not proven): on 3-2 after a far re-placement across the button the scope cable's end stayed at the button's skirt
+  (`3-2-03`, `3-2-04`, `3-2-05`). Medium-low, Q38 (not proven): a ring under the meter's reading bar took no click. Low, Q39: wording of
+  the same-node tip, the burnt-LED tip, no tip on a lead.
+
+Not done: close up and hand back on 3-2 and R-3; fail paths; other sizes; the GPU look; pad and touch. The R-3 layout change made after
+this play (isolation box left of the tray, bin right; 633c55c) was checked by flows and GPU stills (`wires/morning-R-3-v1.jpg`,
+`morning-R-3-v2.jpg`), not replayed by hand.
