@@ -11,6 +11,8 @@ extends SceneTree
 ##   godot --headless --path godot -s res://tests/look2_wires_flow.gd
 var fails := 0
 var checks := 0
+var deepest := 0.0          ## the deepest sample of any wire in any solid over the run (m); reported at the end
+var deepest_at := ""
 var wb: Workbench
 
 func ok(cond: bool, what: String) -> void:
@@ -93,18 +95,23 @@ func audit(tag: String) -> void:
 		for sl in solids: js.solids.append([sl[0].position.x, sl[0].position.y, sl[0].position.z, sl[0].size.x, sl[0].size.y, sl[0].size.z, str(sl[1])])
 		var fh := FileAccess.open(OS.get_environment("WIRES_DUMP") + "/" + tag.replace(" ", "_").replace(",", "") + ".json", FileAccess.WRITE)
 		fh.store_string(JSON.stringify(js)); fh.close()
-	var bad := 0; var first := ""
+	var bad := 0; var first := ""; var worst := -1.0
 	for w in ws:
 		var hits := CableRoute.penetrations(w[1], float(w[2]), solids)
 		if not hits.is_empty():
 			bad += 1
+			# the report names the deepest sample, not the first (the first sample of a lead that runs on into a solid can be 0.04 mm deep
+			# and the run 17 mm: 2-3 meter lead, 12-01). Pass and fail are unchanged: any sample in a solid fails the check.
+			var hd: Array = hits[0]
+			for hh in hits: if float(hh[2]) > float(hd[2]): hd = hh
+			if float(hd[2]) > deepest: deepest = float(hd[2]); deepest_at = "%s: %s into %s by %.2f mm at %s" % [tag, w[0], hd[1], float(hd[2]) * 1000.0, str(hd[0])]
 			if OS.get_environment("WIRES_LINE") != "" and str(w[0]) == OS.get_environment("WIRES_LINE"):
 				var L: PackedVector3Array = w[1]
 				print("    LINE n=%d first %s last %s" % [L.size(), str(L[0]), str(L[L.size() - 1])])
 				for li in L.size(): if (L[li] as Vector3).distance_to(hits[0][0]) < 0.008: print("      #%d %s" % [li, str(L[li])])
-			if OS.get_environment("WIRES_VERBOSE") != "": print("    hit [%s] %s into %s by %.2f mm at %s (%d samples) solid %s local %s" % [tag, w[0], hits[0][1], float(hits[0][2]) * 1000.0, str(hits[0][0]), hits.size(), str(hits[0][3][0]), str(hits[0][3][3])])
-			if first == "": first = "%s into %s by %.1f mm at %s" % [w[0], hits[0][1], float(hits[0][2]) * 1000.0, str(hits[0][0])]
-	ok(ws.size() > 0 and bad == 0, "%s: %d wires, %d go through a solid%s" % [tag, ws.size(), bad, (" (first: " + first + ")") if first != "" else ""])
+			if OS.get_environment("WIRES_VERBOSE") != "": print("    hit [%s] %s into %s by %.2f mm (deepest) at %s (%d samples) solid %s local %s" % [tag, w[0], hd[1], float(hd[2]) * 1000.0, str(hd[0]), hits.size(), str(hd[3][0]), str(hd[3][3])])
+			if float(hd[2]) > worst: worst = float(hd[2]); first = "%s into %s by %.1f mm at %s, %d samples" % [w[0], hd[1], float(hd[2]) * 1000.0, str(hd[0]), hits.size()]
+	ok(ws.size() > 0 and bad == 0, "%s: %d wires, %d go through a solid%s" % [tag, ws.size(), bad, (" (deepest: " + first + ")") if first != "" else ""])
 	# wire through wire: two centre lines closer than the sum of their radii (less a 0.1 mm touch) away from their ends
 	var cross := 0; var cfirst := ""
 	for i in ws.size():
@@ -412,6 +419,7 @@ func _initialize() -> void:
 		if Testbed.load_device(wb, str(d.id)):
 			await _frames(6)
 			await audit("testbed " + str(d.id))
+	print("look2_wires_flow: deepest penetration %.2f mm%s" % [deepest * 1000.0, (" (" + deepest_at + ")") if deepest_at != "" else ""])
 	print("look2_wires_flow: %d checks, %d failed" % [checks, fails])
 	if fails == 0: print("OK")
 	quit(1 if fails > 0 else 0)
