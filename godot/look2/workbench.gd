@@ -1285,7 +1285,7 @@ func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: fl
 			rp.retarget(a, da, b, db, _rope_near(a, b, r, rp)); rp.he = he; _rope_wake_after(rp)
 			if not gd.is_empty(): _guides[key]["s"] = float(ch.s); _guides_pack()
 		elif not rp.born and same_guide: rp.set_ends(a, da, b, db); rp.he = he; rp.ver += 1; if not gd.is_empty(): _guides[key]["s"] = float(ch.s); _guides_pack()
-		else: rp = null
+		else: rp = null   # NOTE (Q37, 12-01): this else binds to the one-line `if` before it, so a born rope moved far (or into another guide) is not laid again and keeps its old ends. Not changed here: laying it again costs a main-thread birth per frame (5-1 drag 0.5 -> 2 ms)
 	if rp == null:
 		rp = Rope.new(key, r, slack, lateral, body)
 		rp.rank = rank; rp.hp = hp; rp.he = he
@@ -1373,12 +1373,40 @@ func _rope_bind(key: String, mi: MeshInstance3D, r: float, sides := 8, extra := 
 		if om.visible and _drawn_ends_are(om, rp):
 			keep = true
 			if not same: mi.mesh = om.mesh
+		elif om.visible and om.mesh != null and om.mesh.has_meta("path") and (om.mesh.get_meta("path") as PackedVector3Array).size() >= 2:
+			# 12-01 (Q36): a lead whose end was moved (a probe or a meter lead put somewhere else) keeps its old line until the new curve is
+			# born, with the moved end carried to where the tip now is (the line is stretched, each point by its share of the way along)
+			keep = true
+			mi.mesh = _carried(om.mesh, rp, r, sides)
 	if _rope_gid >= 0:   # a batch is in the air: its ropes are not read now, the mesh is shown when the batch is published
 		_bind_pending[key] = true
 		if mi != null and not same: mi.visible = keep
 		return
 	if mi != null: mi.visible = (rp != null and rp.born) or keep
 	if rp != null and rp.born and (not same or rp.pubs != int(old[4])): _rope_apply(rp)
+
+## the line a mesh shows, with its two ends carried to the rope's own `a` and `b`: a point `s` of the way along the line moves by the
+## share (1 - s) of the first end's shift and s of the last end's. A stand-in for the lead while its new curve is laid.
+func _carried(old_mesh: Mesh, rp: Rope, r: float, sides: int) -> ArrayMesh:
+	var ln: PackedVector3Array = old_mesh.get_meta("path")
+	var n := ln.size()
+	var cum := PackedFloat32Array(); cum.resize(n)
+	for i in range(1, n): cum[i] = cum[i - 1] + ln[i].distance_to(ln[i - 1])
+	var total := maxf(cum[n - 1], 1e-6)
+	var d0 := rp.a - ln[0]; var d1 := rp.b - ln[n - 1]
+	# a stand-in for a few frames: at most 14 points on 6 sides keep it cheap on the main thread (a probe dragged over pins builds one per step)
+	var step := maxi(1, int(ceil(float(n - 1) / 13.0)))
+	var out := PackedVector3Array()
+	var i := 0
+	while true:
+		var t := cum[i] / total
+		out.append(ln[i] + d0 * (1.0 - t) + d1 * t)
+		if i == n - 1: break
+		i = mini(i + step, n - 1)
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, Rope.tube_arrays(out, r, mini(sides, 6)))
+	am.set_meta("path", out); am.set_meta("radius", r); am.set_meta("rope", old_mesh.get_meta("rope", rp.n))
+	return am
 
 ## the mesh shows a line from the rope's own `a` to its `b` (within a millimetre)
 func _drawn_ends_are(mi: MeshInstance3D, rp: Rope) -> bool:

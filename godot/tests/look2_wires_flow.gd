@@ -161,9 +161,9 @@ func _lead_lies(l: PackedVector3Array, r: float, solids: Array) -> String:
 	return ""
 
 ## part pins the scope probe is accepted on (the engine refuses a hole that is not connected to anything), far from where it is
-func probe_pins(want: int) -> Array:
+func probe_pins(want: int, who := "ch1") -> Array:
 	var out: Array = []
-	var cur = wb.backend.probes.get("ch1", null)
+	var cur = wb.backend.probes.get(who, null)
 	var cands: Array = []
 	for p in wb.backend.parts:
 		for pin in p.get("pins", []): cands.append([int(pin[0]), int(pin[1])])
@@ -171,9 +171,9 @@ func probe_pins(want: int) -> Array:
 	for c in cands:
 		if out.size() >= want: break
 		if out.has(c) or (cur != null and c[0] == cur[0] and c[1] == cur[1]): continue
-		var r: Dictionary = wb.backend.set_probe("ch1", c)
+		var r: Dictionary = wb.backend.set_probe(who, c)
 		if bool(r.get("ok", false)): out.append(c)
-	if cur != null: wb.backend.set_probe("ch1", cur)
+	if cur != null: wb.backend.set_probe(who, cur)
 	wb.sync_board()
 	return out
 
@@ -388,6 +388,7 @@ func _initialize() -> void:
 	wb.start_job("1-1"); await _frames(5)   # starts the campaign (a new game), so the unlocks below are kept
 	var jobs: Array = Workbench.BENCH_JOBS
 	var blinks := {}
+	var relaid := {}   # moves after which a moved lead was not born on the first frame: the lead the check is about
 	if OS.get_environment("WIRES_JOBS") != "": jobs = Array(OS.get_environment("WIRES_JOBS").split(","))   # a quick run while fixing (the suite runs all)
 	for t in jobs:
 		wb.backend.unlock_through(t); wb.start_job(t); await _frames(5)
@@ -408,25 +409,33 @@ func _initialize() -> void:
 		await audit(t + " drawing a wire")
 		wb.set_tool("select")
 		# 0.7: onto a part pin far away (an empty hole is refused by the engine, so this state never moved the probe before)
+		var orig = wb.backend.probes.get("ch1", null)
 		var far := probe_pins(1)
 		var shown := _leads_shown()
 		if not far.is_empty(): wb.backend.set_probe("ch1", far[0])
 		wb.sync_board()
-		# 12-01 (hand play: after a far probe move the meter leads vanished for a moment and came back): a lead whose two ends did not
-		# move stays drawn on every frame while the moved lead is laid again
-		for fi in 40:
-			await _frames(1)
-			for k in shown:
-				var bd: Array = wb._rope_binds.get(k, [])
-				var rp: Rope = wb._ropes.get(k, null)
-				var still: bool = rp != null and rp.a.distance_to(shown[k][0]) < 0.001 and rp.b.distance_to(shown[k][1]) < 0.001
-				if still and (bd.is_empty() or not is_instance_valid(bd[0]) or not (bd[0] as MeshInstance3D).is_visible_in_tree()):
-					var why := "%s: %s hidden on frame %d" % [t, k, fi]
-					if not blinks.has(why.get_slice(" hidden", 0)): blinks[why.get_slice(" hidden", 0)] = why
+		# 12-01 (hand play: after a far probe move the meter leads vanished for a moment and came back): every lead that was drawn
+		# stays drawn on every frame, the moved lead (Q36) too: its old line follows the tip until its new curve is born
+		await _watch(t + " probe", shown, blinks, relaid)
 		ok(not far.is_empty() and str(wb.backend.probes.get("ch1")) == str(far[0]), t + ": the probe moved to a far pin %s" % str(far))
 		await _frames(Workbench.SETTLE_FRAMES + 4)   # the supply leads and the other probe's leads are laid again once the probe has been still
 		await audit(t + " probe moved")
-	ok(blinks.is_empty(), "after a far probe move no lead whose ends stayed put disappears, on any job (%d: %s)" % [blinks.size(), str(blinks.values().slice(0, 8))])
+		# a lead's end moved more than 6 cm lays that lead again from nothing (a probe moved across a board this size never goes so far; the
+		# probe's pad and the meter leads' pads are moved by standing the board 12 cm aside, which is what such a move does to the ends;
+		# the scope probe also goes back to its first pad)
+		var home := wb.board.position
+		shown = _leads_shown()
+		wb.board.position = home + Vector3(0.12, 0.0, 0.0)
+		for k in ["probe1", "gnd1"]:   # the probe's cable and ground lead are laid again too (their rope is made out of date: the way a changed case rim does it)
+			if wb._ropes.has(k): (wb._ropes[k] as Rope).hp = 0
+		if orig != null: wb.backend.probes["ch1"] = orig   # the scope probe goes back to where it was, 12 cm further
+		wb.sync_board()
+		await _watch(t + " board aside", shown, blinks, relaid)
+		wb.board.position = home
+		wb.sync_board()
+		await _frames(Workbench.SETTLE_FRAMES + 4)
+	ok(relaid.size() >= 2, "the check meets a moved lead that is laid again from nothing (%d: %s)" % [relaid.size(), str(relaid.keys().slice(0, 6))])
+	ok(blinks.is_empty(), "after a far probe move no lead that was drawn disappears (the moved lead too), on any job (%d: %s)" % [blinks.size(), str(blinks.values().slice(0, 8))])
 	# the free bench's testbed devices
 	for d in ([] if OS.get_environment("WIRES_JOBS") != "" else Testbed.DEVICES):
 		wb.start_free(); await _frames(4)
@@ -446,3 +455,16 @@ func _leads_shown() -> Dictionary:
 		var rp: Rope = wb._ropes.get(k, null)
 		if rp != null and rp.born and not bd.is_empty() and is_instance_valid(bd[0]) and (bd[0] as MeshInstance3D).is_visible_in_tree(): out[k] = [rp.a, rp.b]
 	return out
+
+## 40 frames after a move: every lead that was drawn is still drawn (blinks collects the ones that were not)
+func _watch(tag: String, shown: Dictionary, blinks: Dictionary, relaid: Dictionary) -> void:
+	for fi in 40:
+		await _frames(1)
+		for k in shown:
+			var bd: Array = wb._rope_binds.get(k, [])
+			var rp: Rope = wb._ropes.get(k, null)
+			var moved: bool = rp != null and (rp.a.distance_to(shown[k][0]) >= 0.001 or rp.b.distance_to(shown[k][1]) >= 0.001)
+			if fi == 0 and moved and not rp.born: relaid[tag + " " + str(k)] = true
+			if rp != null and (bd.is_empty() or not is_instance_valid(bd[0]) or not (bd[0] as MeshInstance3D).is_visible_in_tree()):
+				var why := "%s: %s%s hidden on frame %d" % [tag, k, " (moved)" if moved else "", fi]
+				if not blinks.has(why.get_slice(" hidden", 0)): blinks[why.get_slice(" hidden", 0)] = why
