@@ -26,7 +26,18 @@ static func world_box(bb: AABB, name: String) -> Array: return [bb, name, Transf
 ## A box in the frame `xf` (local -> world) in the solid format; a scaled frame falls back to its world AABB.
 static func frame_box(xf: Transform3D, local: AABB, name: String) -> Array:
 	var b := xf.basis
-	if absf(b.x.length() - 1.0) > 0.01 or absf(b.y.length() - 1.0) > 0.01 or absf(b.z.length() - 1.0) > 0.01: return world_box(xf * local, name)
+	if absf(b.x.length() - 1.0) > 0.01 or absf(b.y.length() - 1.0) > 0.01 or absf(b.z.length() - 1.0) > 0.01:
+		# a scaled mesh (the meter): the scale goes into the box and the frame keeps its rotation, so a tilted body is checked as the tilted
+		# box the player sees. Before (12-01) it fell back to the world AABB of the tilted mesh, which held the meter's jacks 10-12 mm inside
+		# it. Only a sheared frame (columns not at right angles) still falls back to the world box.
+		var sx := b.x.length(); var sy := b.y.length(); var sz := b.z.length()
+		if sx < 1e-6 or sy < 1e-6 or sz < 1e-6: return world_box(xf * local, name)
+		var nx := b.x / sx; var ny := b.y / sy; var nz := b.z / sz
+		if absf(nx.dot(ny)) > 0.001 or absf(ny.dot(nz)) > 0.001 or absf(nx.dot(nz)) > 0.001: return world_box(xf * local, name)
+		var sc := Vector3(sx, sy, sz)
+		var lp := local.position * sc; var ls := local.size * sc
+		var nxf := Transform3D(Basis(nx, ny, nz), xf.origin)
+		return [xf * local, name, nxf.affine_inverse(), AABB(lp, ls)]
 	return [xf * local, name, xf.affine_inverse(), local]
 
 ## A tube segment a-b of radius r as an oriented box along the segment (tight for a diagonal tube, unlike its AABB).
