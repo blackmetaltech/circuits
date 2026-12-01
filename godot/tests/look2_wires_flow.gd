@@ -229,6 +229,9 @@ func budget(t: String) -> void:
 	var here: Array = [int(cur[0]), int(cur[1])]
 	var steps := 0; var seen := {str(here): true}
 	wb.wire_max_us = 0
+	var off_frames := 0; var off_first := ""   # Q37: frames on which a drawn lead's end was not at its terminal or the probe's tip
+	var p_prev: Vector3 = wb.lead_ends["probe1"][0] if wb.lead_ends.has("probe1") else Vector3.INF
+	var w_prev := _wall_of("probe1")
 	while steps < 12:
 		pins.sort_custom(func(x, y): return (x[0] - here[0]) ** 2 + (x[1] - here[1]) ** 2 < (y[0] - here[0]) ** 2 + (y[1] - here[1]) ** 2)
 		var next: Array = []
@@ -239,9 +242,21 @@ func budget(t: String) -> void:
 		if next.is_empty(): break
 		here = next; steps += 1
 		await process_frame
+		var off := _ends_off(false)
+		if not off.is_empty():
+			off_frames += 1
+			if off_first == "": off_first = "step %d: %s" % [steps, off[0]]
+		if wb.lead_ends.has("probe1") and p_prev != Vector3.INF and (wb.lead_ends["probe1"][0] as Vector3).distance_to(p_prev) > FAR_MOVE: far_seen["%s drag step %d" % [t, steps]] = true
+		if wb.lead_ends.has("probe1") and p_prev != Vector3.INF and (wb.lead_ends["probe1"][0] as Vector3).distance_to(p_prev) > FAR_MOVE and _wall_of("probe1") != w_prev: guide_seen["%s drag step %d (wall %d to %d)" % [t, steps, w_prev, _wall_of("probe1")]] = true
+		if wb.lead_ends.has("probe1"): p_prev = wb.lead_ends["probe1"][0]; w_prev = _wall_of("probe1")
 	if steps < 2 and here != [int(cur[0]), int(cur[1])]:   # a job with one pin to go to (1-4): the legal moves are that pin and back
 		wb.backend.set_probe("ch1", [int(cur[0]), int(cur[1])]); steps += 1
 		await process_frame
+		var off := _ends_off(false)
+		if not off.is_empty():
+			off_frames += 1
+			if off_first == "": off_first = "step %d: %s" % [steps, off[0]]
+	ok(off_frames == 0, "%s: while the probe is dragged every drawn lead ends at its terminal and the probe's tip on every frame (within 1 mm; %d of %d frames off%s)" % [t, off_frames, steps, (": " + off_first) if off_first != "" else ""])
 	var dms := float(wb.wire_max_us) / 1000.0
 	print("    [%s] probe dragged over %d pins (threads): worst frame %.2f ms of main-thread wire work, %d blocking waits" % [t, steps, dms, wb.rope_blocking_waits])
 	ok(steps >= 2 and dms < DRAG_BUDGET_MS, "%s: a probe dragged over %d pins: worst main-thread frame %.2f ms (under %.0f ms)" % [t, steps, dms, DRAG_BUDGET_MS])
@@ -412,11 +427,22 @@ func _initialize() -> void:
 		var orig = wb.backend.probes.get("ch1", null)
 		var far := probe_pins(1)
 		var shown := _leads_shown()
+		var tip0: Vector3 = wb.lead_ends["probe1"][0] if wb.lead_ends.has("probe1") else Vector3.INF
+		var wall0 := _wall_of("probe1")
 		if not far.is_empty(): wb.backend.set_probe("ch1", far[0])
 		wb.sync_board()
 		# 12-01 (hand play: after a far probe move the meter leads vanished for a moment and came back): every lead that was drawn
 		# stays drawn on every frame, the moved lead (Q36) too: its old line follows the tip until its new curve is born
-		await _watch(t + " probe", shown, blinks, relaid)
+		var ends_late: Array = []
+		await _watch(t + " probe", shown, blinks, relaid, ends_late)
+		# Q37 (3-2 hand play: the scope cable's end stayed at the old place after the probe was put far away): from ENDS_FRAMES frames after a
+		# far move on, every drawn lead and its rope end at its terminals and the probe's tip (within 1 mm), on every frame of the watch
+		var tip1: Vector3 = wb.lead_ends["probe1"][0] if wb.lead_ends.has("probe1") else Vector3.INF
+		var wall1 := _wall_of("probe1")
+		var mv := tip0.distance_to(tip1) if tip0 != Vector3.INF and tip1 != Vector3.INF else 0.0
+		if mv > FAR_MOVE: far_seen[t + " probe moved"] = true
+		if mv > FAR_MOVE and wall0 != wall1: guide_seen[t + " probe moved (wall %d to %d)" % [wall0, wall1]] = true
+		ok(ends_late.is_empty(), "%s: after the probe moved %.0f mm, every lead ends at its terminals and the tip from frame %d on (%d late%s)" % [t, mv * 1000.0, ENDS_FRAMES, ends_late.size(), (": " + str(ends_late[0])) if not ends_late.is_empty() else ""])
 		ok(not far.is_empty() and str(wb.backend.probes.get("ch1")) == str(far[0]), t + ": the probe moved to a far pin %s" % str(far))
 		await _frames(Workbench.SETTLE_FRAMES + 4)   # the supply leads and the other probe's leads are laid again once the probe has been still
 		await audit(t + " probe moved")
@@ -434,6 +460,7 @@ func _initialize() -> void:
 		wb.board.position = home
 		wb.sync_board()
 		await _frames(Workbench.SETTLE_FRAMES + 4)
+	ok(far_seen.size() >= 1 and guide_seen.size() >= 1, "the Q37 checks meet a probe moved more than %.0f mm (%d: %s) and one moved onto another rim guide (%d: %s)" % [FAR_MOVE * 1000.0, far_seen.size(), str(far_seen.keys().slice(0, 4)), guide_seen.size(), str(guide_seen.keys().slice(0, 4))])
 	ok(relaid.size() >= 2, "the check meets a moved lead that is laid again from nothing (%d: %s)" % [relaid.size(), str(relaid.keys().slice(0, 6))])
 	ok(blinks.is_empty(), "after a far probe move no lead that was drawn disappears (the moved lead too), on any job (%d: %s)" % [blinks.size(), str(blinks.values().slice(0, 8))])
 	# the free bench's testbed devices
@@ -456,10 +483,42 @@ func _leads_shown() -> Dictionary:
 		if rp != null and rp.born and not bd.is_empty() and is_instance_valid(bd[0]) and (bd[0] as MeshInstance3D).is_visible_in_tree(): out[k] = [rp.a, rp.b]
 	return out
 
-## 40 frames after a move: every lead that was drawn is still drawn (blinks collects the ones that were not)
-func _watch(tag: String, shown: Dictionary, blinks: Dictionary, relaid: Dictionary) -> void:
+const FAR_MOVE := 0.06      ## a lead end moved further than this is laid again (Workbench._route)
+const ENDS_FRAMES := 2      ## frames after a move by which every drawn lead reaches its new ends
+var far_seen := {}
+var guide_seen := {}
+## the rim wall a lead's requested ends put its guide on (RimGuide.choose, as Workbench._route does); -1: no guide
+func _wall_of(k: String) -> int:
+	if not wb.lead_ends.has(k): return -1
+	var gd: Array = wb._guide_ends(wb.lead_ends[k][0], wb.lead_ends[k][1])
+	if gd.is_empty(): return -1
+	return int(RimGuide.choose(wb._rim, gd[0], gd[1]).wall)
+
+## the drawn leads whose ends are not where the bench asks for them (Workbench.lead_ends), more than 1 mm off; `rope`: the rope's own ends too
+## (not while the threads run: a batch in the air holds the rope's ends of the frame it was launched in)
+func _ends_off(rope := true) -> Array:
+	var out: Array = []
+	for k in wb._rope_binds:
+		var bd: Array = wb._rope_binds[k]
+		if bd.is_empty() or bd[0] == null or not is_instance_valid(bd[0]) or not wb.lead_ends.has(k): continue
+		var mi := bd[0] as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null or not mi.mesh.has_meta("path"): continue
+		var ln: PackedVector3Array = mi.mesh.get_meta("path")
+		if ln.size() < 2: continue
+		var want: Array = wb.lead_ends[k]
+		var d0 := (mi.global_transform * ln[0]).distance_to(want[0]); var d1 := (mi.global_transform * ln[ln.size() - 1]).distance_to(want[1])
+		if d0 > 0.001 or d1 > 0.001: out.append("%s drawn %.1f / %.1f mm off its ends" % [k, d0 * 1000.0, d1 * 1000.0]); continue
+		var rp: Rope = wb._ropes.get(k, null)
+		if rope and rp != null and (rp.a.distance_to(want[0]) > 0.001 or rp.b.distance_to(want[1]) > 0.001): out.append("%s rope %.1f / %.1f mm off its ends" % [k, rp.a.distance_to(want[0]) * 1000.0, rp.b.distance_to(want[1]) * 1000.0])
+	return out
+
+## 40 frames after a move: every lead that was drawn is still drawn (blinks collects the ones that were not); `late`, when given, collects
+## the frames from ENDS_FRAMES on where a lead does not end at its terminals (Q37)
+func _watch(tag: String, shown: Dictionary, blinks: Dictionary, relaid: Dictionary, late = null) -> void:
 	for fi in 40:
 		await _frames(1)
+		if late != null and fi + 1 >= ENDS_FRAMES:
+			for e in _ends_off(): (late as Array).append("frame %d: %s" % [fi + 1, e])
 		for k in shown:
 			var bd: Array = wb._rope_binds.get(k, [])
 			var rp: Rope = wb._ropes.get(k, null)

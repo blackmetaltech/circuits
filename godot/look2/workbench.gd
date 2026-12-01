@@ -1165,6 +1165,8 @@ func solids(skip: Array = [], _except_key := "") -> Array:
 		# 0.7 (W6): the bench's still solids are collected (and indexed) only when the bench changed; the probe bodies, which follow the
 		# pointer while a probe is dragged, every time
 		if not _static_ok or _static.is_empty():
+			_bin.append_array([_static, _grid, _grid_out, _grid_in])   # (the old index is freed on a worker, see _bin)
+			if _bin.size() > BIN_MAX and _rope_gid < 0: _bin.clear()
 			var dyn_nodes: Array = [cables_root]
 			for pn in [probe_node, probe2_node]: if pn != null: dyn_nodes.append(pn)
 			_static = CableRoute.collect(self, dyn_nodes)
@@ -1259,8 +1261,10 @@ var _rope_since := -1
 const ROPE_BIRTHS := 1      ## constructive routes per frame
 const ROPE_ITERS := 16      ## rope iterations per call
 const ROPE_WORK := 900      ## point-iterations per frame, all ropes
+var lead_ends := {}          ## lead key -> [a, b]: the ends the bench last asked for (the drawn lead reaches them; tests/look2_wires_flow, Q37)
 func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float, lateral := 0.0, body := Vector3.INF) -> PackedVector3Array:
 	var t0 := Time.get_ticks_usec()
+	lead_ends[key] = [a, b]
 	if _rope_gid >= 0:
 		# a batch is running on the worker threads: nothing here touches the ropes meanwhile (and nothing waits for them); the call is
 		# replayed, with the latest ends, when the batch is published. Until then the lead keeps the line it was last drawn with.
@@ -1282,10 +1286,15 @@ func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: fl
 		var ch: Dictionary = RimGuide.choose(_rim, gd[0], gd[1], rp.g_wall) if not gd.is_empty() else {}
 		var same_guide := (rp.g_wall >= 0) == (not gd.is_empty()) and (gd.is_empty() or (int(ch.wall) == rp.g_wall and bool(gd[2]) == rp.a_out))
 		if rp.born and same_guide and a.distance_to(rp.a) < 0.06 and b.distance_to(rp.b) < 0.06 and absf(a.distance_to(b) - rp.a.distance_to(rp.b)) < 0.06:
-			rp.retarget(a, da, b, db, _rope_near(a, b, r, rp)); rp.he = he; _rope_wake_after(rp)
+			rp.retarget(a, da, b, db, [] if Rope.CURVE else _rope_near(a, b, r, rp)); rp.he = he; _rope_wake_after(rp)   # (Rope.CURVE: the curve is built again on the worker; the solids near the ends are not read, and looking them up was 0.1 ms a frame per moved lead)
 			if not gd.is_empty(): _guides[key]["s"] = float(ch.s); _guides_pack()
-		elif not rp.born and same_guide: rp.set_ends(a, da, b, db); rp.he = he; rp.ver += 1; if not gd.is_empty(): _guides[key]["s"] = float(ch.s); _guides_pack()
-		else: rp = null   # NOTE (Q37, 12-01): this else binds to the one-line `if` before it, so a born rope moved far (or into another guide) is not laid again and keeps its old ends. Not changed here: laying it again costs a main-thread birth per frame (5-1 drag 0.5 -> 2 ms)
+		elif not rp.born and same_guide:
+			rp.set_ends(a, da, b, db); rp.he = he; rp.ver += 1
+			if not gd.is_empty(): _guides[key]["s"] = float(ch.s); _guides_pack()
+		else:
+			# Q37 (12-01): moved more than 6 cm or onto another rim guide: laid again. (This `else` was on the line above, after a one-line
+			# `if`, and bound to that `if`: such a lead kept its old ends.) Its old line stays on show, carried to the new ends, until it is born
+			_let_go(rp); rp = null
 	if rp == null:
 		rp = Rope.new(key, r, slack, lateral, body)
 		rp.rank = rank; rp.hp = hp; rp.he = he
@@ -1377,23 +1386,36 @@ func _rope_bind(key: String, mi: MeshInstance3D, r: float, sides := 8, extra := 
 			# 12-01 (Q36): a lead whose end was moved (a probe or a meter lead put somewhere else) keeps its old line until the new curve is
 			# born, with the moved end carried to where the tip now is (the line is stretched, each point by its share of the way along)
 			keep = true
-			mi.mesh = _carried(om.mesh, rp, r, sides)
+			mi.mesh = _carried(om.mesh, rp.a, rp.b, r, sides)
 	if _rope_gid >= 0:   # a batch is in the air: its ropes are not read now, the mesh is shown when the batch is published
 		_bind_pending[key] = true
 		if mi != null and not same: mi.visible = keep
+		_ends_follow(key, mi, r, sides)
 		return
 	if mi != null: mi.visible = (rp != null and rp.born) or keep
 	if rp != null and rp.born and (not same or rp.pubs != int(old[4])): _rope_apply(rp)
+	_ends_follow(key, mi, r, sides)
 
-## the line a mesh shows, with its two ends carried to the rope's own `a` and `b`: a point `s` of the way along the line moves by the
+## Q37 (12-01): a drawn lead whose ends are not where the bench last asked for them (a probe dragged while its rope's new line is worked out on
+## the threads, or laid again after a far move) shows its line carried to those ends (_carried, at most 14 points) until the rope publishes
+## a line that ends there: the cable stays on the probe's tip on every frame.
+func _ends_follow(key: String, mi: MeshInstance3D, r: float, sides: int) -> void:
+	if mi == null or not is_instance_valid(mi) or not mi.visible or mi.mesh == null or not mi.mesh.has_meta("path") or not lead_ends.has(key): return
+	var ln: PackedVector3Array = mi.mesh.get_meta("path")
+	if ln.size() < 2: return
+	var w: Array = lead_ends[key]
+	if ln[0].distance_to(w[0]) < 0.0005 and ln[ln.size() - 1].distance_to(w[1]) < 0.0005: return
+	mi.mesh = _carried(mi.mesh, w[0], w[1], r, sides)
+
+## the line a mesh shows, with its two ends carried to `a` and `b` (the rope's new ends, or the ones the bench last asked for): a point `s` of the way along the line moves by the
 ## share (1 - s) of the first end's shift and s of the last end's. A stand-in for the lead while its new curve is laid.
-func _carried(old_mesh: Mesh, rp: Rope, r: float, sides: int) -> ArrayMesh:
+func _carried(old_mesh: Mesh, a: Vector3, b: Vector3, r: float, sides: int) -> ArrayMesh:
 	var ln: PackedVector3Array = old_mesh.get_meta("path")
 	var n := ln.size()
 	var cum := PackedFloat32Array(); cum.resize(n)
 	for i in range(1, n): cum[i] = cum[i - 1] + ln[i].distance_to(ln[i - 1])
 	var total := maxf(cum[n - 1], 1e-6)
-	var d0 := rp.a - ln[0]; var d1 := rp.b - ln[n - 1]
+	var d0 := a - ln[0]; var d1 := b - ln[n - 1]
 	# a stand-in for a few frames: at most 14 points on 6 sides keep it cheap on the main thread (a probe dragged over pins builds one per step)
 	var step := maxi(1, int(ceil(float(n - 1) / 13.0)))
 	var out := PackedVector3Array()
@@ -1405,7 +1427,7 @@ func _carried(old_mesh: Mesh, rp: Rope, r: float, sides: int) -> ArrayMesh:
 		i = mini(i + step, n - 1)
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, Rope.tube_arrays(out, r, mini(sides, 6)))
-	am.set_meta("path", out); am.set_meta("radius", r); am.set_meta("rope", old_mesh.get_meta("rope", rp.n))
+	am.set_meta("path", out); am.set_meta("radius", r); am.set_meta("rope", old_mesh.get_meta("rope", 0))
 	return am
 
 ## the mesh shows a line from the rope's own `a` to its `b` (within a millimetre)
@@ -1427,9 +1449,12 @@ func _rope_apply(rp: Rope) -> void:
 		am.set_meta("path", rp.line); am.set_meta("radius", float(bd[1])); am.set_meta("rope", rp.n)
 		(mi as MeshInstance3D).mesh = am
 		(mi as MeshInstance3D).visible = true
+		_ends_follow(rp.key, mi, float(bd[1]), int(bd[2]))   # a line from a batch that took older ends (the latest are asked again after it)
 	if (bd[3] as Callable).is_valid(): (bd[3] as Callable).call(rp.line, rp.n)
 
 func _rope_drop(key: String) -> void:
+	lead_ends.erase(key)
+	if _ropes.has(key): _let_go(_ropes[key])
 	_ropes.erase(key); _rope_binds.erase(key); _routed.erase(key); _rope_order.clear(); _route_pending.erase(key); _last_line.erase(key); _bind_pending.erase(key)
 	if _guides.erase(key) and not _rim.is_empty(): _guides_pack()
 
@@ -1454,6 +1479,14 @@ func ropes_busy() -> int:
 
 var _rope_gid := -1
 var _rope_jobs: Array = []
+## Q37 (12-01): what a rope or the bench lets go of (grid snapshots, solids, priors) is put here and freed by the next rope batch on a worker.
+## Freeing an old grid when a rope was given a new snapshot took 1.3 ms of a drag frame on 5-1. Bounded: over BIN_MAX entries with no batch
+## to take them, they are freed here (a bench that changes while every lead is at rest).
+var _bin: Array = []
+const BIN_MAX := 64
+func _let_go(rp: Rope) -> void:
+	_bin.append_array([rp.in_grid, rp.in_grid_out, rp.in_grid_in, rp.in_solids, rp.in_prior, rp.in_segs])
+	if _bin.size() > BIN_MAX and _rope_gid < 0: _bin.clear()
 var collect_us := 0         ## the bench's solids collected (once per change of the bench): counted apart from the wire work
 
 ## 0.7 (B): the frame never waits for the rope threads. A batch is launched when none is running, solved on worker threads from a
@@ -1542,12 +1575,13 @@ func _rope_tick() -> void:
 			if Rope.CURVE: prior = _curve_priors(rp)   # the rest curve keeps off every lead laid before it, wherever its route goes
 			else:
 				for kk in _routed: if _route_rank(kk) < rp.rank and (_routed[kk][2] as AABB).intersects(cor): prior.append(_routed[kk])
+			_let_go(rp)
 			rp.in_solids = _solids; rp.in_prior = prior; rp.in_grid = snap
 			rp.birth_job = true; rp.gen = _gen
 			rp.sides = int((_rope_binds.get(rp.key, [null, 0.0, 8])[2]))
 			jobs.append(rp)
-		elif not rp.rest: jobs.append(rp)
-		elif not rp.polished and Engine.get_process_frames() - _probe_move_frame >= POLISH_STILL: rp.in_grid = snap; jobs.append(rp)   # at rest: its drawn line is polished, once the hand is still
+		elif not rp.rest: _let_go(rp); jobs.append(rp)
+		elif not rp.polished and Engine.get_process_frames() - _probe_move_frame >= POLISH_STILL: _let_go(rp); rp.in_grid = snap; jobs.append(rp)   # at rest: its drawn line is polished, once the hand is still
 	if not jobs.is_empty():
 		for rp in jobs:
 			rp.in_grid_out = snap_out; rp.in_grid_in = snap_in
@@ -1562,11 +1596,17 @@ func _rope_tick() -> void:
 			rp.in_sig = sg
 			rp.sides = int((_rope_binds.get(rp.key, [null, 0.0, 8])[2]))
 		_rope_jobs = jobs
+		var bin := _bin
+		_bin = []
 		if rope_sync:
 			for rp in jobs: (rp as Rope).work(ROPE_ITERS)
+			bin.clear()
 			_rope_publish()
 		else:
-			_rope_gid = WorkerThreadPool.add_group_task(func(i: int) -> void: (jobs[i] as Rope).work(ROPE_ITERS), jobs.size(), -1, false, "ropes")
+			var task := func(i: int) -> void:
+				if i == 0: bin.clear()   # what the ropes let go of (nothing in this batch reads it)
+				(jobs[i] as Rope).work(ROPE_ITERS)
+			_rope_gid = WorkerThreadPool.add_group_task(task, jobs.size(), -1, false, "ropes")
 	wire_us += Time.get_ticks_usec() - t0
 
 ## (Rope.CURVE) the rest curves of every lead laid before `rp` (CableRoute.prior_of), in the lay order
@@ -1608,7 +1648,7 @@ func _lead_tube(line: PackedVector3Array, r: float, sides := 8) -> Mesh:
 func rope_reset_all() -> void:
 	_rope_finish()
 	_solids_at = -1; _static_ok = false
-	_ropes.clear(); _rope_binds.clear(); _routed.clear(); _rope_order.clear(); _dirty.clear(); _guides.clear(); _route_pending.clear(); _last_line.clear(); _bind_pending.clear()
+	_ropes.clear(); _rope_binds.clear(); lead_ends.clear(); _routed.clear(); _rope_order.clear(); _dirty.clear(); _guides.clear(); _route_pending.clear(); _last_line.clear(); _bind_pending.clear()
 	_probe_sig.clear(); _lead_sig = ""
 	_rope_since = Engine.get_process_frames(); rope_rest_frames = -1
 	var t0 := Time.get_ticks_usec(); var ca0 := _collect_acc
