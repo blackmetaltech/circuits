@@ -51,9 +51,10 @@ In a campaign the repairs open after chapter 6. To go straight to one: `make run
   lead on R-3 bends in square steps into its cup; the mains flex has no plug at the isolation box, and on 4-1 the blue flex crosses the
   parts; on 3-2 the scope probe's cable loops outside the case's left wall and runs tight round the button; on 5-1 the yellow lead curls at
   the case rim; on R-1 the black lead lies on the board's wires and over the tray's front label. When a probe or meter lead is moved, its
-  cable now stays on screen (the old line follows the tip) until the new curve is laid. Moving the scope probe far (over about 6 cm) can
-  leave its cable attached to the old spot (Q37, cause found, not fixed: laying it again costs too much frame time on 5-1). The wire check
-  fails 25 of 783 checks, none of them a lead through an object by more than 0.58 mm. Art read of the leads: 5 of 10.
+  cable now stays on screen (the old line follows the tip) until the new curve is laid. Moving the scope probe far (over about 6 cm) now lays
+  its cable again (Q37 fixed); while you keep dragging, the cable is a stretched copy of its old line, which can cross the button or the
+  case wall, and the new curve appears once your hand is still. The wire check fails 24 of 850 checks, none of them a lead through an
+  object by more than 0.58 mm. Art read of the leads: 5 of 10.
 - R-3: the isolation box now stands left of the tray with its plate to you; the parts bin is right of the tray. The repair card now docks left under
   the ticket on R-1, R-2 and R-3 and covers no instrument, parts bin or board at 1280x800, 1920x1080 and 2560x1440; the ticket above it
   scrolls.
