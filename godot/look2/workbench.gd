@@ -832,8 +832,16 @@ func _layout_for_ticket() -> void:
 		# meter closed every way out: the L and N leads went through the meter. Now on free mat in the work view, the outlet facing a clear
 		# run to the board: on a case job right of the case (between it and the meter, behind the lid), the outlet facing front over the
 		# lid; on a repair (no lid, the gadget's tray reaches further right) in front of the tray, the outlet facing it
-		if repair_desk != null: iso_box.position = Vector3(0.153, 0.0, 0.15); iso_box.rotation_degrees.y = 180.0
+		# 12-01 (R-3 still: in front of the meter it stood large in the foreground, vent side to the camera, over the meter's jacks): on a
+		# repair it stands left of the tray, its plate and outlet turned to the camera and towards the L and N pads on the board's left edge
+		if repair_desk != null: iso_box.position = REPAIR_ISO_AT; iso_box.rotation_degrees.y = REPAIR_ISO_YAW
 		else: iso_box.position = Vector3(0.124, 0.0, 0.03); iso_box.rotation_degrees.y = 0.0
+	# the parts bin: front left of the case; on the television (its card docks on the left, under the ticket) front right, where the card
+	# cannot reach it
+	if sort_box:
+		var crt_job := repair_desk != null and repair_desk.is_crt()
+		sort_box.position = REPAIR_BIN_AT if crt_job else SORT_BOX_AT; sort_box.rotation_degrees.y = REPAIR_BIN_YAW if crt_job else 6.0
+		sort_box.front_z = REPAIR_BIN_AT.z if crt_job else SortBox.FRONT_Z; sort_box.position.z = sort_box.front_z - (sort_box.rows * SortBox.CD + SortBox.WALL) * 0.5
 	if mcu: mcu.position = Vector3(-0.21, 0.003, -0.08); mcu.rotation_degrees.y = 20.0   # Sigrid: behind-left of the case, not in the foreground over the rail
 
 ## Drawer rows: the ticket's shoebox (job) or the whole catalogue (free bench), grouped by kind.
@@ -2402,6 +2410,10 @@ func _end_name(pad: Vector2i) -> String:
 ## ------------------------------------------------------------------------------------------------ the sorting box (the parts tray)
 
 const SORT_BOX_AT := Vector3(-0.17, 0.0, 0.127)   ## front left of the case, below the ticket at 1280x800
+const REPAIR_BIN_AT := Vector3(0.115, 0.0, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
+const REPAIR_BIN_YAW := -6.0
+const REPAIR_ISO_AT := Vector3(-0.14, 0.0, -0.01)## R-3: the isolation transformer left of the tray
+const REPAIR_ISO_YAW := 30.0
 var sort_box: SortBox
 var tray_idx := {}          ## family key -> value index shown in its compartment
 var _tray_sig := ""

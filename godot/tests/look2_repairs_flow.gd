@@ -119,20 +119,34 @@ func _arrive(id: String, kind: String) -> void:
 
 ## Q8: the repair card on the right never covers the meter, the supply or the scope (it sat over the meter and the supply knobs).
 ## Headless draws on a square canvas, so the card and the instruments are placed for 16:9 and 16:10 canvases with the camera's maths.
+## 12-01 (R-3 still: the card lay over the parts bin and its tags): the parts bin is held too, and the three window sizes are stood in for
+## (the canvas is 1920 wide at 16:10 and 1080 high at 16:9; at 1280x800 the fonts grow to 16 real px, so the card is taller), each with the
+## work view's own pose for that aspect.
 func _card_clear(id: String, when: String) -> void:
 	for i in 40: wb._update_camera(0.1)
 	await _frames(3)
 	var hit: Array = []
-	for vs in [Vector2(1920, 1080), Vector2(1920, 1200)]:
+	var ui = wb.ui
+	for win in [Vector2(1280, 800), Vector2(1920, 1080), Vector2(2560, 1440)]:
+		var vs := Vector2(1920.0, 1920.0 / win.aspect()) if win.aspect() < 1920.0 / 1080.0 else Vector2(1080.0 * win.aspect(), 1080.0)
+		ui.fs_win_w = int(win.x); ui.refit(); wb.repair_desk._refresh(true); await _frames(3)
 		var cr: Rect2 = wb.repair_desk.card_rect(vs)
-		for inst in [wb.dmm, wb.psu, wb.scope]:
-			if inst == null: continue
-			var bb := CableRoute.merged(inst, [], true); var pts: Array = []
-			for i in 8: pts.append((inst as Node3D).global_transform * (bb.position + bb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
-			var ir: Rect2 = wb._pose_rect(wb.g_tgt, wb.g_yaw, wb.g_pitch, wb.g_dist, vs.aspect(), pts)
-			var ov := cr.intersection(ir)
-			if ov.get_area() > 400.0: hit.append("%s at %s: %s by %s" % [str(inst.name), str(vs), str(Rect2i(cr)), str(Vector2i(ov.size))])
-	ok(hit.is_empty(), "%s %s: the repair card covers no instrument at 16:9 and 16:10 (%s)" % [id, when, str(hit)])
+		var poses: Array = [[wb.g_tgt, wb.g_yaw, wb.g_pitch, wb.g_dist]]
+		if wb.view == 2: poses = [wb.repair_desk.view_pose(wb.work_pose(vs.aspect()))]
+		# open, view 1 too (key 1: the whole bench, every instrument in frame; the R-3 still that showed the card over the bin)
+		if when == "open": poses.append([wb.board_centre() + Workbench.V1_TGT, deg_to_rad(Workbench.V1_YAW), deg_to_rad(Workbench.V1_PITCH), Workbench.V1_DIST * (1.78 / clampf(vs.aspect(), 1.3, 2.4))])
+		for pose in poses:
+			for inst in [wb.dmm, wb.psu, wb.scope, wb.sort_box, wb.iso_box]:
+				if inst == null or not (inst as Node3D).is_visible_in_tree(): continue
+				var bb := CableRoute.merged(inst, [], true); var pts: Array = []
+				for i in 8: pts.append((inst as Node3D).global_transform * (bb.position + bb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
+				var ir: Rect2 = wb._pose_rect(pose[0], pose[1], pose[2], pose[3], vs.aspect(), pts)
+				var ov := cr.intersection(ir)
+				if ov.get_area() > 400.0: hit.append("%s at %s, view %s: %s by %s" % [_inst_name(inst), str(win), "work" if pose == poses[0] and wb.view == 2 else "1", str(Rect2i(cr)), str(Vector2i(ov.size))])
+	ui.fs_win_w = 0; ui.refit(); wb.repair_desk._refresh(true); await _frames(3)
+	ok(hit.is_empty(), "%s %s: the repair card covers no instrument (nor the isolation transformer) and not the parts bin at 1280x800, 1920x1080 and 2560x1440 (%s)" % [id, when, str(hit)])
+
+func _inst_name(n: Node) -> String: return n.get_script().resource_path.get_file().get_basename() if n.get_script() else str(n.name)
 
 func _open(id: String) -> void:
 	var gd0: RepairGadget = wb.case_node
@@ -428,6 +442,7 @@ func _r3() -> void:
 	ok(gd.tv != null and gd.screen_mat != null and gd.hv_lead != null, "R-3: the set, its screen and the EHT lead from the anode cap are there")
 	await _frames(80)
 	await _views("R-3", true)
+	await _card_clear("R-3", "open")   # 12-01: the open work view, where the card lay over the bin on R-3
 	var neck := _on_screen(gd.tv.to_global(Vector3(0, 0.259, -0.105)))
 	var vs3: Vector2 = wb.get_viewport().get_visible_rect().size
 	var away := absf(wrapf(gd.body.rotation.y - gd._yaw_front, -PI, PI))

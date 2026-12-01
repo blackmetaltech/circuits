@@ -13,6 +13,7 @@ const CD := 0.044          ## compartment depth
 const WALL := 0.002
 const H := 0.022
 const FRONT_Z := 0.135    ## world z of the box's front edge (the parent is the bench origin)
+var front_z := FRONT_Z    ## this bench's front edge (R-3 stands the box further back, right of the tray)
 const TAG_H := 0.0125     ## the paper tag's height: a small tag, 18 to 20 px type at the work view (audit A5)
 const TAG_PX := 0.000078  ## metres per font pixel of the tag's text (the board-first camera is 1.3x closer: 0.000100 gave 25 to 27 px)
 const SAMPLE_SCALE := 1.0  ## 0.7 (audit A5): a sample is the same size as the part on the board (it was 1.7x: the LED read twice its board size)
@@ -67,7 +68,7 @@ func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 	var shown := mini(per, fams.size() - page * per)
 	rows = clampi(int(ceil(float(shown) / float(COLS))), 1, ROWS)   # 0.4.1 (Sigrid): no empty bins; a two-part ticket gets one row
 	_shell(rows)
-	position.z = FRONT_Z - (rows * CD + WALL) * 0.5   # the front edge stays put; a tall box grows toward the back, off the camera's lower edge
+	position.z = front_z - (rows * CD + WALL) * 0.5   # the front edge stays put; a tall box grows toward the back, off the camera's lower edge
 	var w := COLS * CW + WALL; var d := rows * CD + WALL
 	for s in per:
 		var fi := page * per + s
