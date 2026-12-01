@@ -53,8 +53,9 @@ In a campaign the repairs open after chapter 6. To go straight to one: `make run
   the case rim; on R-1 the black lead lies on the board's wires and over the tray's front label. When you move the probe far, its cable
   disappears for a moment until it is laid again (the other leads now stay). The wire check fails 26 of 782 checks, none of them a lead
   through an object by more than 0.61 mm. Art read of the leads: 5 of 10.
-- R-3: the isolation box now stands left of the tray with its plate to you; the parts bin is right of the tray. On R-1 and R-2 the
-  repair card on the right covers the meter's left edge in the work view.
+- R-3: the isolation box now stands left of the tray with its plate to you; the parts bin is right of the tray. The repair card now docks left under
+  the ticket on R-1, R-2 and R-3 and covers no instrument, parts bin or board at 1280x800, 1920x1080 and 2560x1440; the ticket above it
+  scrolls.
 - On a long ticket the scrollbar sits over the price.
 - Chapters 7 and 8 are not built: the campaign goes from chapter 6 to the repairs.
 - Hand-played to a pass by mouse and key: 1-1, R-1, 3-2, 2-3, 4-1, 5-3, 6-2, R-2 and R-3 (1-1, 3-2 and R-3 again on 12-01 after the new

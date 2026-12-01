@@ -289,12 +289,11 @@ func _clip(p: Vector3, m: Material) -> void:
 func card_rect(vs: Vector2) -> Rect2:
 	var w := card_w(vs)
 	var ph := panel.get_combined_minimum_size().y
-	var top := vs.y * 0.56   # a fixed top, never from the card's own height (R6: it is huge for a frame while the card rebuilds)
 	# Q13: the long safety card, read once, is a modal: centred on the dimmed bench (it covered the meter's edge on the right)
 	if safety_modal(): return Rect2(floorf((vs.x - w) * 0.5), maxf(16.0, floorf((vs.y - ph) * 0.5)), w, ph)
-	# the television fills the middle and its view puts the scope and the supply on the right: its card goes on the left, under the ticket
-	if is_crt(): return Rect2(30.0, vs.y * 0.36, w, ph)
-	return Rect2(vs.x - w - 16, top, w, ph)
+	# Q35: one rule for every repair: docked left, under the ticket. On the right it covered the meter's left edge on R-1 and R-2
+	# (the meter, the supply and the scope stand right of the bench; the left of the frame holds only the ticket and the mat)
+	return Rect2(30.0, vs.y * 0.34, w, ph)
 
 ## Q13: R-3 with its safety card still unread
 func safety_modal() -> bool:

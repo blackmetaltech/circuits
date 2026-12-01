@@ -136,7 +136,7 @@ func _card_clear(id: String, when: String) -> void:
 		# open, view 1 too (key 1: the whole bench, every instrument in frame; the R-3 still that showed the card over the bin)
 		if when == "open": poses.append([wb.board_centre() + Workbench.V1_TGT, deg_to_rad(Workbench.V1_YAW), deg_to_rad(Workbench.V1_PITCH), Workbench.V1_DIST * (1.78 / clampf(vs.aspect(), 1.3, 2.4))])
 		for pose in poses:
-			for inst in [wb.dmm, wb.psu, wb.scope, wb.sort_box, wb.iso_box]:
+			for inst in [wb.dmm, wb.psu, wb.scope, wb.sort_box, wb.iso_box, wb.board]:
 				if inst == null or not (inst as Node3D).is_visible_in_tree(): continue
 				var bb := CableRoute.merged(inst, [], true); var pts: Array = []
 				for i in 8: pts.append((inst as Node3D).global_transform * (bb.position + bb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
@@ -288,6 +288,7 @@ func _r1() -> void:
 	await _frames(40)
 	ok(gd.door != null and gd.door.transform.basis.get_euler().length() > 1.0, "R-1 open: the cassette door stands open")
 	await _views("R-1", true)
+	await _card_clear("R-1", "open")   # 12-01 (Q35): the open work view and view 1 on R-1 too
 	var c0 := str(gd.counter.text); await wb.get_tree().create_timer(2.0).timeout
 	ok(str(gd.counter.text) != c0, "R-1: the tape counter moves while it plays (%s -> %s)" % [c0, gd.counter.text])
 	ok(gd.reels.size() == 2 and gd.flywheel != null and gd.capstan != null and gd.belt != null, "R-1: the cassette's two reels, the capstan, the flywheel and the belt are there")
@@ -360,6 +361,7 @@ func _r2() -> void:
 	await _frames(40)
 	ok(gd.door.transform.basis.get_euler().length() > 1.2, "R-2 open: the lid stands up on its hinge")
 	await _views("R-2", true)
+	await _card_clear("R-2", "open")   # 12-01 (Q35): the open work view and view 1 on R-2 too
 	ok(gd.disc != null and wb.parts3d.has("f1") and (wb.parts3d.f1 as Part3D).anim.has("glow"), "R-2: the disc on its spindle and the laser pickup are there")
 	var vleg: float = await _meter([20, 15], [2, 14])
 	ok(absf(vleg - 1.417) < 0.03, "R-2: the meter on Re's ground leg reads %.3f V (oracle 1.417 V; it should be 0 V)" % vleg)
