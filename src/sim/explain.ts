@@ -15,11 +15,23 @@ function capFirst(s: string): string { return s === '' ? s : s[0]!.toUpperCase()
 export function sig(x: number, n = 3): number {
   if (!Number.isFinite(x) || x === 0) return x;
   const a = Math.abs(x);
+  if (a < NOISE_FLOOR) return 0;   // H15: 2.87e-10 V is the solver's rounding, the reading is 0
   let up = 1, down = 1;
   while (a * up < pow10(n - 1)) up *= 10;
   while (a / down >= pow10(n)) down *= 10;
   const v = up > 1 ? Math.round(x * up) / up : Math.round(x / down) * down;
   return v;
+}
+/** Readings below this (volts, amps, watts, in their own unit) are solver noise and read as zero in every text. */
+export const NOISE_FLOOR = 1e-9;
+/** A number as the player reads it: never an exponent, never float noise (4 significant digits unless asked for more), noise-floor values as 0. */
+export function plainNumber(x: number, digits = 4): string {
+  if (!Number.isFinite(x)) return String(x);
+  if (Math.abs(x) < NOISE_FLOOR) return '0';
+  const r = sig(x, digits), a = Math.abs(r);
+  if (a >= 1e21) return String(r);
+  let d = 0; while (d < 20 && Math.abs(Number(r.toFixed(d)) - r) > a * 1e-12) d++;
+  return r.toFixed(d);
 }
 function pow10(k: number): number { let r = 1; for (let i = 0; i < k; i++) r *= 10; return r; }
 const PREFIXES: readonly (readonly [string, number])[] = [['G', 1e9], ['M', 1e6], ['k', 1e3], ['', 1], ['m', 1e-3], ['µ', 1e-6], ['n', 1e-9], ['p', 1e-12]];
@@ -292,12 +304,20 @@ function explainChapter5(f: BenchFailure, ctx: ExplainContext): Explained | null
     const a = ctx.amp, ic = (b: number): number => ceCollectorCurrent({ r1: a.r1, r2: a.r2, re: a.re, vcc: a.vcc, beta: b }), icLo = ic(a.beta.low), icHi = ic(a.beta.high), icMid = ic(a.beta.mid);
     const vc = a.vcc - icMid * a.rc, gain = id === 'gain' ? value / 0.2 : NaN;
     const vars: Vars = { value: Number.isFinite(value) ? sig(value, 3) : 0, gain: Number.isFinite(gain) ? sig(gain, 3) : 0, cond: condText, icLo: sig(icLo * 1000, 3), icHi: sig(icHi * 1000, 3), icMid: sig(icMid * 1000, 3), betaLo: a.beta.low, betaHi: a.beta.high, rc: si(a.rc, 'Ω'), re: si(a.re, 'Ω'), vc: sig(vc, 3), vcc: a.vcc, rePrime: si(0.02585 / Math.max(icMid, 1e-9), 'Ω'), gainRe: sig((a.rc * a.rload / (a.rc + a.rload)) / (a.re + 0.02585 / Math.max(icMid, 1e-9)), 3), swing: sig(value, 3), ratio: sig(icHi / Math.max(icLo, 1e-12), 2) };
-    if (a.re < 1) return { key: 'explain.amp.noRe', vars };
+    // H17: name the leg most likely missing or wrong, in the order the signal travels; these texts carry no reading, so the gain and the distortion rows of one build give one line
+    const lo = num('lo'), dead = !Number.isFinite(value) || (id === 'gain' && Math.abs(value) < 0.05 * lo);
+    const leg = a.cin === false ? 'noCin' : a.rc <= 0 ? 'noRc' : a.cout === false ? 'noCout' : a.r1 <= 0 ? 'noR1' : a.r2 <= 0 && (dead || id === 'thd') ? 'noR2' : a.r1 > 0 && a.r2 > a.r1 ? 'swapped' : a.re < 1 ? 'noRe' : null;
+    const LEG_KEY = { noCin: 'explain.amp.noCin', noRc: 'explain.amp.noRc', noCout: 'explain.amp.noCout', noR1: 'explain.amp.noR1', noR2: 'explain.amp.noR2', swapped: 'explain.amp.swapped', noRe: 'explain.amp.noRe' } as const;
+    if (leg) return { key: LEG_KEY[leg], vars: { ...vars, r1: si(a.r1, 'Ω'), r2: si(a.r2, 'Ω'), vb: sig((a.vcc * a.r2) / Math.max(a.r1 + a.r2, 1), 3) } };
+    if (dead) return { key: 'explain.amp.dead', vars };
+    if (id === 'thd') return { key: 'explain.amp.thd', vars: { ...vars, thd: sig(value, 3) } };
     if (a.r2 <= 0 || icHi / Math.max(icLo, 1e-12) > 1.5 || vc < 1.5 || vc > a.vcc - 0.5) return { key: again ? 'explain.amp.bias.again' : 'explain.amp.bias.first', vars };
     return { key: 'explain.amp.clip', vars };
   }
   if (mode === 'amplifierexam' && ctx.ce && (id === 'ic' || id === 'vce') && (f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan')) {
-    const c = ctx.ce, ib = (c.vcc - c.vbe) / c.rb, ic = c.beta * ib, vce = c.vcc - ic * c.rc;
+    const c = ctx.ce;
+    if (c.rb <= 0 || c.rc <= 0 || c.joined) return { key: c.joined ? 'explain.ceexam.joined' : 'explain.ceexam.wiring', vars: { which: c.rb <= 0 && c.rc <= 0 ? 'RB and RC are' : c.rb <= 0 ? 'RB is' : 'RC is' } };
+    const ib = (c.vcc - c.vbe) / c.rb, ic = c.beta * ib, vce = c.vcc - ic * c.rc;
     return { key: 'explain.ceexam.miss', vars: { rb: si(c.rb, 'Ω'), rc: si(c.rc, 'Ω'), ib: sig(ib * 1e6, 3), ic: sig(ic * 1000, 3), vce: sig(Math.max(vce, 0.2), 3), vcc: c.vcc, vbe: c.vbe, beta: c.beta } };
   }
   return null;
@@ -381,7 +401,7 @@ export interface MissCtx {
 }
 const sigm = (x: number, lo: number, hi: number): number => {
   const span = Math.abs(hi - lo), mid = Math.max(Math.abs(hi), Math.abs(lo), 1e-12);
-  return sig(x, span / mid < 0.01 ? 5 : 3);
+  return sig(x, span / mid < 0.01 ? 4 : 3);
 };
 export function explainLevelMiss(f: BenchFailure, ctx: MissCtx = {}): Explained | null {
   const v = f.vars, value = Number(v.value), lo = Number(v.lo), hi = Number(v.hi), probe = String(v.probe ?? '');
@@ -457,8 +477,8 @@ export interface ExplainContext {
   sw?: { loadName: string; rb: number; rpin: number; vpin: number; vfan: number; rfan: number; beta: number; icLimit: number; pRated: number; part: string };
   fet?: { part: string; vgs: number; vstrip: number; rstrip: number; vth: { minimum: number; typical: number; maximum: number }; theta: number; vleak: number; rpd: number };
   gate?: { nDiodes: number; rc: number; rl: number; vcc: number; vlow: number; hasPulldown: boolean };
-  amp?: { r1: number; r2: number; rc: number; re: number; vcc: number; rsrc: number; rload: number; beta: { low: number; mid: number; high: number } };
-  ce?: { rb: number; rc: number; beta: number; vcc: number; vbe: number };
+  amp?: { r1: number; r2: number; rc: number; re: number; vcc: number; rsrc: number; rload: number; beta: { low: number; mid: number; high: number }; cin?: boolean; cout?: boolean };
+  ce?: { rb: number; rc: number; beta: number; vcc: number; vbe: number; joined?: boolean };
   /** Chapter 6: the op-amp and comparator channels on the board (as built) and the ticket's fixed figures. */
   oa?: OaCtx;
   /** Chapter 9: the repair ticket's gadget figures. */
