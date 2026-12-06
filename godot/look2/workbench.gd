@@ -155,11 +155,11 @@ func _pick_quality() -> String:
 	if dev.contains("nvidia") or dev.contains("rtx") or dev.contains("radeon rx"): return "high"
 	return "medium"
 
-## Anti-aliasing per tier: high = 4x MSAA for edges plus TAA for shading and thin leads; medium = 2x MSAA; low = 2x MSAA on Compatibility, FXAA elsewhere.
+## Anti-aliasing per tier: high = 4x MSAA, no TAA (12-06: with TAA, a powered bench blinked every 16 frames, the length of its jitter cycle, the parts bin worst: look2_still_flow); medium = 2x MSAA; low = 2x MSAA on Compatibility, FXAA elsewhere.
 func _aa() -> void:
 	var vp := get_viewport()
 	match quality:
-		"high": vp.msaa_3d = Viewport.MSAA_4X; vp.use_taa = true; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		"high": vp.msaa_3d = Viewport.MSAA_4X; vp.use_taa = false; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		"medium": vp.msaa_3d = Viewport.MSAA_2X; vp.use_taa = false; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		_:
 			# FXAA does not exist in the Compatibility renderer the low tier runs on (0.4.1: it warned and did nothing, so the low tier
