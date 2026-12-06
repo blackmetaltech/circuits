@@ -2,7 +2,7 @@
 
 Everything in `docs/API-CH1.md` .. `API-CH5.md` still holds. Level data: `src/data/levels/R-1.ts`, `R-2.ts`, `R-3.ts` (each header carries its hand calculation and the
 solver's numbers); oracles: `src/engine/repairs.test.ts`; the three tickets are also in the arrived-faulty list of `src/engine/repair.test.ts`. Strings:
-`src/locales/repairs.en.ts`. Parts: `src/data/parts/repairs.ts`. Engine status: R-1 .. R-3 have a Godot front end (workbench and repair desk) and no wiki page or stills yet. R-4 .. R-7 (below) are engine and tests only and are gated.
+`src/locales/repairs.en.ts`. Parts: `src/data/parts/repairs.ts`. Engine status: R-1 .. R-7 have a Godot front end (workbench and repair desk; R-4 .. R-7 in `godot/look2/repairs/gadget_forms.gd`) and no wiki page or stills yet. R-4 .. R-7 (below) were first engine and tests only and gated; the gate is lifted level by level (see "Gating").
 
 ## Ids, chapter and unlocking
 
@@ -193,7 +193,7 @@ of the marking.
 
 ---
 
-# R-4 .. R-7: boombox, handheld game, video recorder, pager (engine only, gated)
+# R-4 .. R-7: boombox, handheld game, video recorder, pager
 
 Level data: `src/data/levels/R-4.ts` .. `R-7.ts` (each header: the hand calculation and the solver's numbers). Oracles: `src/engine/repairs-gadgets.test.ts` (33 tests). Strings: `src/locales/repairs.en.ts`.
 Concept cards: `src/engine/primer.ts` (`cardR4` .. `cardR7`, demo values in `PRIMER_DEMO`). Customers (region packs, id -> global / in): `boombox` Max / Kabir, `handheld` Pia / Meera,

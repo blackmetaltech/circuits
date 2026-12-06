@@ -37,7 +37,7 @@ function volts(e: Engine<NodeState>, red: [number, number], black: [number, numb
 const vpp = (e: Engine<NodeState>, ch: 'ch1' | 'ch2', n = 200): number => { const s = tk(e).live.scope[ch].slice(-n); return Math.max(...s) - Math.min(...s); };
 
 /** Levels whose front end exists: not `gated`, in the ticket list and the chapter map (docs/API-REPAIRS.md "Gating"). The rest are gated. */
-const UNGATED = ['R-4'];
+const UNGATED = ['R-4', 'R-5'];
 describe('the four newer repairs are chapter 9, in order, open by id, and gated until their front end exists', () => {
   it('R-4 .. R-7 follow R-3 in a chain and carry a gadget of their own kind; a gated one is left out of the ticket list and chapter map, an ungated one is in both; all open by id', () => {
     expect(['R-4', 'R-5', 'R-6', 'R-7'].map((id) => [def(id).chapter, def(id).after, def(id).gadget?.kind, def(id).gated === true])).toEqual([

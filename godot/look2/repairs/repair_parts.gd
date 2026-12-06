@@ -8,6 +8,9 @@ extends RefCounted
 const P := MeshKit.PITCH
 const T := MeshKit.BOARD_T
 
+## the job being built (set by the workbench before the board is made); a part may be drawn to fit its neighbours
+static var job := ""
+
 static func has(pid: String) -> bool: return pid in ["motor-capstan", "laser-cd", "crt-tube", "speaker-8", "bat-spring", "cells-aa", "fuse", "ind-pwr"]
 
 static func build(n: Part3D, pid: String) -> void:
@@ -92,16 +95,17 @@ static func anode(n: Part3D) -> void:
 static func speaker(n: Part3D) -> void:
 	var L := 6.0 * P
 	var c := Vector3(L * 0.5, 0.0, 0.0)
-	PartsLab._cyl(n, 0.0135, 0.0050, MeshKit.mat(Color(0.12, 0.12, 0.13), 0.5, 0.6), c + Vector3(0, 0.0030, 0), Vector3.ZERO, 40)
-	var ring := TorusMesh.new(); ring.inner_radius = 0.0095; ring.outer_radius = 0.0125; ring.rings = 40; ring.ring_segments = 8
+	var k := 1.0 if job == "R-4" else 0.45   # R-5's speaker is drawn compact: it sits among the cell holders and the cable has to pass them
+	PartsLab._cyl(n, 0.0135 * k, 0.0050, MeshKit.mat(Color(0.12, 0.12, 0.13), 0.5, 0.6), c + Vector3(0, 0.0030, 0), Vector3.ZERO, 40)
+	var ring := TorusMesh.new(); ring.inner_radius = 0.0095 * k; ring.outer_radius = 0.0125 * k; ring.rings = 40; ring.ring_segments = 8
 	n._body(ring, MeshKit.m("rubber"), c + Vector3(0, 0.0058, 0))
-	var cone := CylinderMesh.new(); cone.top_radius = 0.0040; cone.bottom_radius = 0.0100; cone.height = 0.0040; cone.radial_segments = 40
+	var cone := CylinderMesh.new(); cone.top_radius = 0.0040 * k; cone.bottom_radius = 0.0100 * k; cone.height = 0.0040; cone.radial_segments = 40
 	var cn := Node3D.new(); n.add_child(cn); cn.position = c + Vector3(0, 0.0052, 0); n.anim["cone"] = cn
 	MeshKit.add(cn, cone, MeshKit.mat(Color(0.78, 0.74, 0.62), 0.85, 0.0, {"normal": 0.4}), Vector3(0, 0.0010, 0))
-	var cap := SphereMesh.new(); cap.radius = 0.0040; cap.height = 0.0040; cap.is_hemisphere = true; cap.radial_segments = 20; cap.rings = 6
+	var cap := SphereMesh.new(); cap.radius = 0.0040 * k; cap.height = 0.0040 * k; cap.is_hemisphere = true; cap.radial_segments = 20; cap.rings = 6
 	MeshKit.add(cn, cap, MeshKit.m("grey_plastic"), Vector3(0, 0.0030, 0))
 	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0020, 0), Vector3(c.x + (float(i) - 0.5) * 0.014, 0.0035, 0)])
-	n._labels.append(MeshKit.label(n, "8 ohm", 0.000040, c + Vector3(0, 0.0058, 0.0118), Color(0.85, 0.85, 0.82), true))
+	n._labels.append(MeshKit.label(n, "8 ohm", 0.000040, c + Vector3(0, 0.0058, 0.0118 * k), Color(0.85, 0.85, 0.82), true))
 
 ## R-5: the battery spring: a steel tab on a small plastic block with a coil spring that presses on the cell. The faulty one (drift above 1)
 ## has a white crust of leaked cell on the tab and the spring's first turns.
@@ -128,11 +132,11 @@ static func cells(n: Part3D) -> void:
 	var L := 6.0 * P
 	var shell := MeshKit.mat(Color(0.16, 0.30, 0.52), 0.35, 0.3, {"clearcoat": 0.3})
 	for s in [-1, 1]:
-		PartsLab._cyl(n, 0.0050, 0.0380, shell, Vector3(L * 0.5, 0.0058, s * 0.0058), Vector3(0, 0, PI / 2), 24)
-		PartsLab._cyl(n, 0.0020, 0.0016, MeshKit.m("steel"), Vector3(L * 0.5 + 0.0190 * (1.0 if s > 0 else -1.0), 0.0058, s * 0.0058), Vector3(0, 0, PI / 2), 12)
-	PartsLab._box(n, Vector3(0.0200, 0.0010, 0.0016), MeshKit.m("steel"), Vector3(L * 0.5 - 0.0170, 0.0108, 0), 0.0003)
-	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0030, 0), Vector3(L * 0.5 + (float(i) - 0.5) * 0.034, 0.0058, -0.0058 if i == 0 else 0.0058)])
-	n._labels.append(MeshKit.label(n, "3 V", 0.000045, Vector3(L * 0.5, 0.0108, 0.0), Color(0.92, 0.92, 0.88), true))
+		PartsLab._cyl(n, 0.0046, 0.0260, shell, Vector3(L * 0.5, 0.0054, s * 0.0052), Vector3(0, 0, PI / 2), 24)
+		PartsLab._cyl(n, 0.0020, 0.0016, MeshKit.m("steel"), Vector3(L * 0.5 + 0.0136 * (1.0 if s > 0 else -1.0), 0.0054, s * 0.0052), Vector3(0, 0, PI / 2), 12)
+	PartsLab._box(n, Vector3(0.0120, 0.0010, 0.0016), MeshKit.m("steel"), Vector3(L * 0.5 - 0.0050, 0.0102, 0), 0.0003)
+	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0030, 0), Vector3(L * 0.5 + (float(i) - 0.5) * 0.024, 0.0054, -0.0052 if i == 0 else 0.0052)])
+	n._labels.append(MeshKit.label(n, "3 V", 0.000045, Vector3(L * 0.5, 0.0102, 0.0), Color(0.92, 0.92, 0.88), true))
 
 ## R-6: the fuse in its clips: a glass cartridge, brass caps, a thin element along the glass (a gap in it once it has opened).
 static func fuse(n: Part3D) -> void:

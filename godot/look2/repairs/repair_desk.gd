@@ -194,7 +194,7 @@ func _parts_live(dt: float) -> void:
 		if n.anim.has("cone"):   # R-4: the speakers on the board move with their channel (left of column 12, right of it)
 			var right := int(n.part.get("x", 0)) >= 12
 			var a := clampf(float(gadget_q.get("value" if right else "extra", 0.0)) / 1.2, 0.0, 1.4) if on and gadget.kind == "boombox" else 0.0
-			(n.anim.cone as Node3D).position.y = 0.0052 + sin(Time.get_ticks_msec() * 0.044) * 0.0012 * a
+			(n.anim.cone as Node3D).position.y = 0.0038 + sin(Time.get_ticks_msec() * 0.044) * 0.0010 * a
 		if n.anim.has("glow"):
 			var mw := float(gadget_q.get("extra", 0.0)) if on and gadget.kind == "cd" else 0.0
 			(n.anim.glow as StandardMaterial3D).emission_energy_multiplier = clampf(mw / 5.0, 0.0, 1.4) * 2.0
@@ -386,7 +386,7 @@ func _status() -> Array:
 		# R10 (11-30): the ripple to three digits, as the engine's test rows give it ("5.83 V", was "6 V")
 		"crt": nums = "DC rail lowest %d V, ripple %s V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), EngineBench._g(float(g.get("extra", 0.0)), 3), roundi(float(g.hi))]
 		"boombox": nums = "Each side should give %s to %s V peak to peak." % [EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
-		"handheld": nums = "Supply lowest %s V, average %s V; it needs at least 2.4 V and 2.6 V." % [EngineBench._g(float(g.get("extra", 0.0)), 3), EngineBench._g(float(g.value), 3)]
+		"handheld": nums = "It needs at least 2.4 V at the lowest and 2.6 V on average."
 		"vcr": nums = "The 5 V rail reads %s V; the set needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
 		"pager": nums = "Output %s V, ripple %s V; the chip needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.get("extra", 0.0)), 3), EngineBench._g(float(g.lo), 1), EngineBench._g(float(g.hi), 1)]
 	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"],
