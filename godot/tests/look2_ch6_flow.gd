@@ -143,6 +143,11 @@ func _exam_boxes(vals: Array) -> void:
 	boxes = wb.find_children("*", "LineEdit", true, false)
 	for i in mini(boxes.size(), vals.size()): (boxes[i] as LineEdit).text = str(vals[i])
 	if not boxes.is_empty(): (boxes[0] as LineEdit).text_submitted.emit(str((boxes[0] as LineEdit).text)); await _frames(3)
+	# H25: Enter asks "Lock in these answers? You cannot change them." first (an editable answer, 2-2, locks straight away); Yes locks
+	var yes := wb.find_child("LockYes", true, false) as Button
+	if yes != null:
+		ok(not wb.backend.predictions_done() and (wb.find_child("LockAsk", true, false) as Control).visible, "Enter in a box asks before it locks (nothing is locked yet)")
+		yes.pressed.emit(); await _frames(3)
 	ok(wb.backend.predictions_done(), "Enter in a box locks the predictions in: %s" % wb.note)
 
 ## The op-amp and comparator chips are DIP-8 bodies with the pin-1 dimple and their part name on top.
