@@ -452,7 +452,7 @@ func probe_pins(want: int, who := "ch1") -> Array:
 ## "Wire work" is everything the bench spends on leads in a frame: routing, lead meshes, publishing (Workbench.wire_us); collecting the
 ## bench's solids once per change of the bench is counted apart. In a headless run a frame takes microseconds, so "at rest" in threads
 ## mode is waited for in time (REST_SECONDS), not in frames.
-const DRAG_REPS := 3                ## the drag row is the median of this many passes over the pins (the budget is the same)
+const DRAG_REPS := 5                ## the drag row is the median of this many passes over the pins (the budget is the same)
 const DRAG_BUDGET_MS := 2.0
 const SETTLE_BUDGET_MS := 3.0
 const REST_FRAMES := 36
@@ -538,7 +538,7 @@ func budget(t: String) -> void:
 			if off_first == "": off_first = "step %d: %s" % [steps, off[0]]
 	ok(off_frames == 0, "%s: while the probe is dragged every drawn lead ends at its terminal and the probe's tip on every frame (within 1 mm; %d of %d frames off%s)" % [t, off_frames, steps, (": " + off_first) if off_first != "" else ""])
 	var dms := float(wb.wire_max_us) / 1000.0
-	print("    [%s] probe dragged over %d pins (threads): worst frame %.2f ms of main-thread wire work, %d blocking waits" % [t, steps, dms, wb.rope_blocking_waits])
+	print("    [%s] probe dragged over %d pins (threads): worst frame %.2f ms of main-thread wire work (passes %s), %d blocking waits" % [t, steps, dms, str(rep_worst.map(func(u): return snappedf(float(u) / 1000.0, 0.01))), wb.rope_blocking_waits])
 	ok(steps >= 2 and dms < DRAG_BUDGET_MS, "%s: a probe dragged over %d pins: worst main-thread frame %.2f ms (under %.0f ms)" % [t, steps, dms, DRAG_BUDGET_MS])
 	ok(wb.rope_blocking_waits == 0, "%s: the main thread waited for a rope thread %d times (none)" % [t, wb.rope_blocking_waits])
 	# the drag's batches finish on their own; the audits that follow solve in the frame again
