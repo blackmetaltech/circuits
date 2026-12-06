@@ -55,6 +55,18 @@ func _run() -> void:
 	var v0 = wb.place_item.get("value", null)
 	await _btn(JOY_BUTTON_RIGHT_SHOULDER); await _frames(2)
 	ok(wb.place_item.get("value", null) != v0, "RB over the compartment steps the value in hand (%s -> %s)" % [str(v0), str(wb.place_item.get("value", null))])
+	# H27: RT held with LB / RB is a decade step (x10 or / 10) on the value in hand; RT alone still turns the part, when it is let go; held with a bumper it does not turn it
+	var v1 := float(wb.place_item.get("value", 0.0))
+	var rot0: int = wb.place_rot
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0); await _frames(2)
+	await _btn(JOY_BUTTON_LEFT_SHOULDER); await _frames(2)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0); await _frames(2)
+	var v2 := float(wb.place_item.get("value", 0.0))
+	ok(v2 < v1, "RT held + LB steps the value in hand down by a decade (%s -> %s)" % [str(v1), str(v2)])
+	ok(v2 / v1 <= 0.2 or v2 == float(wb.sort_box.slots[si].fam.items.map(func(x): return float(x.value)).min()), "...a whole decade, or the smallest value there is (%s -> %s)" % [str(v1), str(v2)])
+	ok(wb.place_rot == rot0, "RT held with a bumper does not turn the part (rot %d)" % wb.place_rot)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0); await _frames(2); await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0); await _frames(2)
+	ok(wb.place_rot == (rot0 + 1) % 4, "RT alone still turns the part in hand (rot %d -> %d)" % [rot0, wb.place_rot])
 	await _btn(JOY_BUTTON_B); await _frames(2)
 	ok(wb.tool == "select", "B drops the part in hand")
 	wb.ui.visible = true
