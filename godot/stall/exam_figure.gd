@@ -154,7 +154,7 @@ static func _draw_caps(ci: CanvasItem, r: Rect2, fig: Dictionary, ink: Color, as
 	for i in 2:
 		var x := 254.0 + float(i) * 76.0
 		_wire(ci, [P.call(x, ty), P.call(x, 100)], ink, w); _cap_v(ci, P.call(x, 100), k, ink, w); _wire(ci, [P.call(x, 114), P.call(x, by)], ink, w)
-		S.text(ci, f, uf.call(a.get("c2", 3) if i == 0 else a.get("c3", 6)), P.call(x + 12, 112), fs, ink)
+		S.text(ci, f, uf.call(a.get("c2", 3) if i == 0 else a.get("c3", 6)), P.call(x + 12 if i == 1 else x - 64, 112), fs, ink)   # the first one's value on its left: the two crossed at the slip size
 	_wire(ci, [P.call(52, by), P.call(330, by)], ink, w)
 	_gnd(ci, P.call(190, by), k, ink, w)
 	# card (b): a charged capacitor, a switch, an empty one
@@ -162,7 +162,7 @@ static func _draw_caps(ci: CanvasItem, r: Rect2, fig: Dictionary, ink: Color, as
 	var ty2 := 262.0; var by2 := 366.0
 	_wire(ci, [P.call(86, by2), P.call(86, 322)], ink, w); _cap_v(ci, P.call(86, 308), k, ink, w); _wire(ci, [P.call(86, 294), P.call(86, ty2), P.call(160, ty2)], ink, w)
 	S.text(ci, f, "+", P.call(96, 300), fs, ink)
-	S.text(ci, f, "%s, %s V" % [uf.call(b.get("c1", 4)), EngineBench._g(float(b.get("v1", 100)))], P.call(14, 346), fs, ink)
+	S.text(ci, f, "%s, %s V" % [uf.call(b.get("c1", 4)), EngineBench._g(float(b.get("v1", 100)))], P.call(14, 382), fs, ink)   # under the capacitor (its plates crossed the words)
 	ci.draw_circle(P.call(160, ty2), 4.0 * k + 1.0, ink); ci.draw_circle(P.call(214, ty2), 4.0 * k + 1.0, ink)
 	ci.draw_line(P.call(160, ty2), P.call(206, ty2 - 28.0), ink, w)   # the switch blade, open
 	S.text(ci, f, "switch", P.call(150, ty2 - 36), fs, ink)
@@ -215,7 +215,7 @@ static func _draw_amp(ci: CanvasItem, r: Rect2, fig: Dictionary, ink: Color, ask
 	S.text(ci, f, "VCC = %s V" % EngineBench._g(float(a.get("vcc", 12))), P.call(62, 58), fs, ink)
 	# RB: from the rail down to the base lead
 	_wire(ci, [P.call(130, 78), P.call(130, 120)], ink, w); _zig(ci, P.call(130, 120), P.call(130, 200), 9.0 * k, ink, w); _wire(ci, [P.call(130, 200), P.call(130, 236), P.call(178, 236)], ink, w)
-	S.text(ci, f, "RB", P.call(70, 160), fs, ink); S.text(ci, f, kohm.call(float(a.get("rb", 565000))), P.call(60, 184), int(fs * 0.9), ink)
+	S.text(ci, f, "RB", P.call(64, 160), fs, ink); S.text(ci, f, kohm.call(float(a.get("rb", 565000))), P.call(14, 186), int(fs * 0.9), ink)   # left of the zigzag (it crossed the value at small size)
 	# the transistor: a base bar, a collector lead up and an emitter lead down with its arrow
 	ci.draw_line(P.call(178, 212), P.call(178, 260), ink, w * 1.8)
 	_wire(ci, [P.call(178, 224), P.call(212, 200), P.call(212, 160)], ink, w)

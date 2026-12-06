@@ -100,7 +100,7 @@ func p_source_r(r: Rect2) -> void:
 	bracket(Vector2(cx - 120, cy - 78), Vector2(cx + 100, cy - 78), QCOL.voltage, "big drop inside", -1)
 	var bx := maxf(r.position.x + r.size.x * 0.72, cx + 345.0)
 	arrow(Vector2(cx + 162, cy + 6), Vector2(cx + 222, cy + 6), QCOL.current, 4.0, 11.0)
-	txt(Vector2(cx + 206, cy - 44), "a stage", QCOL.current.darkened(0.25), 16, 0, true); txt(Vector2(cx + 206, cy - 18), "draws current", QCOL.current.darkened(0.25), 16, 0, true)
+	txt(Vector2(cx + 218, cy - 44), "a stage", QCOL.current.darkened(0.25), 16, 0, true); txt(Vector2(cx + 218, cy - 18), "draws current", QCOL.current.darkened(0.25), 16, 0, true)
 	var by := r.end.y - 38.0; var hb := clampf(by - (r.position.y + 40.0), 90.0, 150.0)
 	vbar(Vector2(bx - 60, by), hb, 1.0, QCOL.voltage, 26); vbar(Vector2(bx + 120, by), hb, clampf(vf("sensorUnderLoad", 0.0) / maxf(pf("emf", 0.36), 0.01), 0.02, 1.0), QCOL.voltage, 26)
 	txt(Vector2(bx - 60, by + 22), "EMF", INK, 16, 0, true); txt(Vector2(bx + 120, by + 22), "terminals", INK, 16, 0, true)

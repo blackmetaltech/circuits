@@ -48,5 +48,5 @@ void fragment() {
 	ROUGHNESS = 0.22;
 	SPECULAR = 0.6;
 	EMISSION = pic * on * hum * scan * vig * (mirror ? 1.3 : 1.6);
-	if (mirror) { ALBEDO = vec3(0.01, 0.011, 0.012); ROUGHNESS = 0.45; SPECULAR = 0.2; }   // the lamp must not wash the picture out (art read 11-30)
+	if (mirror) { ALBEDO = vec3(0.0); ROUGHNESS = 0.15; SPECULAR = 0.05; EMISSION += vec3(0.010, 0.011, 0.013) * (1.0 - on); }   // no diffuse: the lamp must not wash the glass to a tan card (art reads 11-30, 12-06); off, it reads as dark glass
 }
