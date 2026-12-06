@@ -15,7 +15,7 @@ func axes_xy(x0: float, x1: float, yc: float, ytop: float, ybot: float) -> void:
 func chip3(pt: Vector2, labels := ["IN", "GND", "OUT"], glow_amt := 0.0, w := 120.0, h := 90.0) -> Dictionary:
 	if glow_amt > 0.0: glow(pt, w * 0.5, QCOL.temperature, glow_amt)
 	rrect(Rect2(pt.x - w * 0.5, pt.y - h * 0.5, w, h), Color(0.18, 0.19, 0.22), INK, 3.0, 8.0)
-	var xs := [pt.x - w * 0.34, pt.x, pt.x + w * 0.34]; var ends := {}
+	var xs := [pt.x - w * 0.42, pt.x, pt.x + w * 0.42]; var ends := {}
 	for i in 3:
 		line(Vector2(xs[i], pt.y + h * 0.5), Vector2(xs[i], pt.y + h * 0.5 + 34), INK, 4.0); txt(Vector2(xs[i], pt.y + h * 0.5 + 54), labels[i], INK, 16, 0, true)
 	return {"in": Vector2(xs[0], pt.y + h * 0.5 + 34), "gnd": Vector2(xs[1], pt.y + h * 0.5 + 34), "out": Vector2(xs[2], pt.y + h * 0.5 + 34)}
@@ -41,17 +41,17 @@ func p_rms(r: Rect2) -> void:
 	for st in demo.get("settings", []): wmax = maxf(wmax, float(st.values.watts))
 	var x0 := r.position.x + r.size.x * 0.06
 	for k in 2:
-		var y := r.position.y + 90 + 150.0 * k
+		var y := r.position.y + 84 + 136.0 * k
 		var sx := x0 + 20
-		c.draw_circle(Vector2(sx, y), 26.0, Color(0.92, 0.9, 0.84)); c.draw_arc(Vector2(sx, y), 26.0, 0, TAU, 24, INK, 2.5, true)
+		dcirc(Vector2(sx, y), 26.0, Color(0.92, 0.9, 0.84)); darc(Vector2(sx, y), 26.0, 0, TAU, 24, INK, 2.5, true)
 		if k == 0: poly(sine_pts(sx - 16, sx + 16, y, 10.0, 1.0, 0.0, 24), QCOL.voltage, 3.0)
 		else: txt(Vector2(sx, y), "DC", QCOL.voltage.darkened(0.3), 16, 0, true)
 		line(Vector2(sx + 26, y), Vector2(sx + 120, y), INK, 3.0)
 		glow(Vector2(sx + 190, y), 40.0, QCOL.temperature, clampf(w / wmax, 0.0, 1.0) * 0.9); res(Vector2(sx + 120, y), Vector2(sx + 260, y), pf("rOhm", 160.0), 110.0)
 		txt(Vector2(sx + 190, y + 40), ohm(pf("rOhm", 160.0)), QCOL.resistance.darkened(0.1), 16, 0, true)
 		txt(Vector2(sx + 190, y - 50), "a sine, peak %s V" % num(peak) if k == 0 else "steady %s V" % num(vr), QCOL.voltage.darkened(0.3), 16, 0, true)
-	tag(Vector2(x0 + 210, r.position.y + 165), "equal heat", QCOL.power.darkened(0.1), 18)
 	var bx := r.position.x + r.size.x * 0.64; var yc := r.position.y + 150
+	tag(Vector2((x0 + 290 + bx) * 0.5, r.position.y + 152), "equal heat", QCOL.power.darkened(0.1), 18)
 	line(Vector2(bx, r.position.y + 60), Vector2(bx, r.end.y - 30), DIM, 2.0)
 	poly(sine_pts(bx, r.end.x - 20, yc, 70.0 * peak / maxf(peak, 1.0), 1.5), QCOL.voltage, 3.0)
 	line(Vector2(bx, yc - 70.0 * vr / maxf(peak, 1.0)), Vector2(r.end.x - 20, yc - 70.0 * vr / maxf(peak, 1.0)), QCOL.voltage.darkened(0.3), 3.0)
@@ -61,10 +61,10 @@ func p_rms(r: Rect2) -> void:
 
 func p_transformer(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.5; var cy := r.get_center().y + 10
-	c.draw_rect(Rect2(cx - 110, cy - 90, 220, 180), Color(0.55, 0.57, 0.62), true); c.draw_rect(Rect2(cx - 70, cy - 50, 140, 100), PAPER, true); c.draw_rect(Rect2(cx - 110, cy - 90, 220, 180), INK, false, 3.0)
-	c.draw_rect(Rect2(cx - 70, cy - 50, 140, 100), INK, false, 2.0)
-	for i in 9: c.draw_arc(Vector2(cx - 90, cy - 72 + i * 18), 14.0, -PI * 0.5, PI * 0.5, 10, Color(0.72, 0.40, 0.18), 5.0, true)
-	for i in 3: c.draw_arc(Vector2(cx + 90, cy - 30 + i * 30), 14.0, PI * 0.5, PI * 1.5, 10, Color(0.72, 0.40, 0.18), 5.0, true)
+	drect(Rect2(cx - 110, cy - 90, 220, 180), Color(0.55, 0.57, 0.62), true); drect(Rect2(cx - 70, cy - 50, 140, 100), PAPER, true); drect(Rect2(cx - 110, cy - 90, 220, 180), INK, false, 3.0)
+	drect(Rect2(cx - 70, cy - 50, 140, 100), INK, false, 2.0)
+	for i in 9: darc(Vector2(cx - 90, cy - 72 + i * 18), 14.0, -PI * 0.5, PI * 0.5, 10, Color(0.72, 0.40, 0.18), 5.0, true)
+	for i in 3: darc(Vector2(cx + 90, cy - 30 + i * 30), 14.0, PI * 0.5, PI * 1.5, 10, Color(0.72, 0.40, 0.18), 5.0, true)
 	txt(Vector2(cx - 90, cy + 112), "many turns", INK, 16, 0, true); txt(Vector2(cx + 90, cy + 112), "few turns", INK, 16, 0, true); txt(Vector2(cx, cy + 112 + 0), "", INK, 16)
 	poly(sine_pts(r.position.x + 30, cx - 150, cy, 70.0, 1.5), QCOL.voltage, 3.0); poly(sine_pts(cx + 150, r.end.x - 30, cy, 22.0, 1.5), QCOL.voltage, 3.0)
 	txt(Vector2(r.position.x + 120, cy - 100), "a big sine in", QCOL.voltage.darkened(0.3), 16, 0, true); txt(Vector2(r.end.x - 110, cy - 56), "a small sine out", QCOL.voltage.darkened(0.3), 16, 0, true)
@@ -72,13 +72,13 @@ func p_transformer(r: Rect2) -> void:
 
 func p_diode_iv(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.46; var cy := r.get_center().y - 20
-	rrect(Rect2(cx - 90, cy - 22, 180, 44), Color(0.10, 0.10, 0.11), INK, 2.0, 10.0); c.draw_rect(Rect2(cx + 50, cy - 22, 16, 44), Color(0.70, 0.71, 0.74), true)
+	rrect(Rect2(cx - 90, cy - 22, 180, 44), Color(0.10, 0.10, 0.11), INK, 2.0, 10.0); drect(Rect2(cx + 50, cy - 22, 16, 44), Color(0.70, 0.71, 0.74), true)
 	line(Vector2(cx - 90, cy), Vector2(cx - 140, cy), INK, 4.0); line(Vector2(cx + 90, cy), Vector2(cx + 140, cy), INK, 4.0)
 	txt(Vector2(cx - 140, cy - 22), "anode", INK, 16, 0, true); txt(Vector2(cx + 140, cy - 22), "cathode", INK, 16, 0, true); txt(Vector2(cx + 58, cy + 40), "the band", DIM, 16, 0)
 	diode(Vector2(cx - 70, cy + 104), Vector2(cx + 70, cy + 104)); arrow(Vector2(cx - 40, cy + 144), Vector2(cx + 40, cy + 144), QCOL.current, 4.0)
 
 func p_diode_bridge(r: Rect2) -> void:
-	var cx := r.position.x + r.size.x * 0.42; var cy := r.get_center().y; var s := minf(r.size.y * 0.33, 120.0)
+	var cx := r.position.x + r.size.x * 0.42; var s := minf(minf(r.size.y * 0.30, r.size.x * 0.17), 120.0); var cy := r.position.y + s + 44.0
 	var half := int(t / 2.0) % 2   # 0: positive half, 1: negative half
 	var L := Vector2(cx - s * 1.4, cy); var R := Vector2(cx + s * 1.4, cy); var T := Vector2(cx, cy - s); var B := Vector2(cx, cy + s)
 	var lit := OKC
@@ -87,9 +87,9 @@ func p_diode_bridge(r: Rect2) -> void:
 	for sg in segs:
 		var a: Vector2 = sg[0]; var b: Vector2 = sg[1]
 		var m := (a + b) * 0.5
-		if sg[2]: c.draw_circle(m, 34.0, Color(lit, 0.20))
+		if sg[2]: dcirc(m, 34.0, Color(lit, 0.20))
 		diode(a, b, false, lit if sg[2] else INK)
-	txt(L + Vector2(-90, 0), "AC in", QCOL.voltage.darkened(0.3), 16, 0, true); txt(R + Vector2(90, 0), "AC in", QCOL.voltage.darkened(0.3), 16, 0, true)
+	txt(L + Vector2(-38, 0), "AC in", QCOL.voltage.darkened(0.3), 16, 0, true); txt(R + Vector2(38, 0), "AC in", QCOL.voltage.darkened(0.3), 16, 0, true)
 	txt(T + Vector2(0, -26), "+ out", QCOL.voltage.darkened(0.3), 16, 0, true); txt(B + Vector2(0, 26), "− out", SLATE.darkened(0.2), 16, 0, true)
 	var lx := cx + s * 3.0
 	line(T, Vector2(lx, T.y), QCOL.voltage, 3.0); line(B, Vector2(lx, B.y), SLATE, 3.0); res(Vector2(lx, T.y), Vector2(lx, B.y), pf("rOhm", 360.0), 110.0); txt(Vector2(lx + 58, cy), "load", DIM, 16, -1)
@@ -130,7 +130,7 @@ func p_rating_margin(r: Rect2) -> void:
 
 func p_zener_iv(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.46; var cy := r.get_center().y - 20
-	rrect(Rect2(cx - 90, cy - 20, 180, 40), Color(0.80, 0.85, 0.82, 0.8), INK, 2.0, 16.0); c.draw_rect(Rect2(cx + 56, cy - 20, 14, 40), Color(0.10, 0.10, 0.11), true)
+	rrect(Rect2(cx - 90, cy - 20, 180, 40), Color(0.80, 0.85, 0.82, 0.8), INK, 2.0, 16.0); drect(Rect2(cx + 56, cy - 20, 14, 40), Color(0.10, 0.10, 0.11), true)
 	line(Vector2(cx - 90, cy), Vector2(cx - 140, cy), INK, 4.0); line(Vector2(cx + 90, cy), Vector2(cx + 140, cy), INK, 4.0)
 	txt(Vector2(cx + 63, cy + 40), "the band", DIM, 16, 0)
 	diode(Vector2(cx - 60, cy + 110), Vector2(cx + 60, cy + 110), true)
@@ -170,31 +170,34 @@ func p_worst_cases(r: Rect2) -> void:
 		txt(Vector2(cx + 50, y1 + 36), "lowest input, biggest load: a thin Zener arrow" if k == 0 else "highest input, no load: a thick Zener arrow, hot", INK, 16, 0, true)
 
 func p_linreg(r: Rect2) -> void:
-	var cx := r.position.x + r.size.x * 0.40; var cy := r.get_center().y - 30
-	var L := chip3(Vector2(cx, cy), ["IN", "GND", "OUT"], 0.7)
-	var yb := r.end.y - 50; var h := 130.0
-	vbar(Vector2(L["in"].x - 80, L["in"].y + 20 + h), h, 1.0, QCOL.voltage, 30); vbar(Vector2(L["out"].x + 80, L["out"].y + 20 + h), h, 0.5, QCOL.voltage, 30)
-	txt(Vector2(L["in"].x - 80, L["in"].y + 20 + h + 22), "IN", QCOL.voltage.darkened(0.3), 16, 0, true); txt(Vector2(L["out"].x + 80, L["out"].y + 20 + h + 22), "OUT", QCOL.voltage.darkened(0.3), 16, 0, true)
-	arrow(Vector2(L["in"].x, L["in"].y + 30), Vector2(L["in"].x, L["in"].y + 80), QCOL.current, 5.0); arrow(Vector2(L["out"].x, L["out"].y + 80), Vector2(L["out"].x, L["out"].y + 30), QCOL.current, 5.0)
+	var cx := r.position.x + r.size.x * 0.40; var chh := 64.0
+	var cy := r.position.y + clampf(r.size.y * 0.40, 82.0, 150.0)
+	var L := chip3(Vector2(cx, cy), ["IN", "GND", "OUT"], 0.7, 120.0, chh)
+	# the two bars stand at the foot of the picture, each named under itself, clear of the chip's pins and their names
+	var by := r.end.y - 40.0; var hb := clampf(r.size.y - 120.0, 70.0, 130.0)
+	vbar(Vector2(L["in"].x - 80, by), hb, 1.0, QCOL.voltage, 30); vbar(Vector2(L["out"].x + 80, by), hb, 0.5, QCOL.voltage, 30)
+	txt(Vector2(L["in"].x - 80, by + 22), "IN", QCOL.voltage.darkened(0.3), 16, 0, true); txt(Vector2(L["out"].x + 80, by + 22), "OUT", QCOL.voltage.darkened(0.3), 16, 0, true)
+	var al := clampf(r.end.y - 10.0 - (L["in"].y + 30.0), 20.0, 50.0)
+	arrow(Vector2(L["in"].x, L["in"].y + 30), Vector2(L["in"].x, L["in"].y + 30 + al), QCOL.current, 5.0); arrow(Vector2(L["out"].x, L["out"].y + 30 + al), Vector2(L["out"].x, L["out"].y + 30), QCOL.current, 5.0)
 	txt(Vector2(cx + 150, cy - 10), "the difference is burnt as heat in the chip", QCOL.temperature.darkened(0.15), 16, -1, true)
-	txt(Vector2(cx, cy - 76), "the same current in and out", QCOL.current.darkened(0.25), 16, 0, true)
+	txt(Vector2(cx, cy - chh * 0.5 - 24), "the same current in and out", QCOL.current.darkened(0.25), 16, 0, true)
 
 func p_theta(r: Rect2) -> void:
 	var th := cf("theta", 60.0); var tc := rf("chipC", 100.0); var air := pf("airC", 30.0)
 	var ths := [pf("thetaBare", 60.0), pf("thetaSmall", 30.0), pf("thetaLarge", 12.0)]; var names := ["bare", "small heatsink", "large heatsink"]
 	var tmax := 160.0
 	for k in 3:
-		var cx := r.position.x + r.size.x * (0.18 + 0.30 * k); var cy := r.get_center().y - 20
+		var cx := r.position.x + r.size.x * (0.18 + 0.30 * k); var cy := r.position.y + clampf(r.size.y * 0.40, 92.0, 190.0)
 		var on := absf(float(ths[k]) - th) < 0.51
-		if on: rrect(Rect2(cx - 90, cy - 110, 180, 230), Color(QCOL.temperature, 0.08), QCOL.temperature, 2.0, 10.0)
+		if on: rrect(Rect2(cx - 90, cy - 66, 180, 190), Color(QCOL.temperature, 0.08), QCOL.temperature, 2.0, 10.0)
 		var fins: Variant = [0, 3, 6][k]
 		if fins > 0:
-			c.draw_rect(Rect2(cx - 45 - fins * 4, cy + 20, 90 + fins * 8, 14), Color(0.62, 0.64, 0.68), true)
-			for i in fins + 2: c.draw_rect(Rect2(cx - 45 - fins * 4 + i * (90 + fins * 8) / (fins + 1.0) - 3, cy + 34, 6, 28 + fins * 3), Color(0.62, 0.64, 0.68), true)
+			drect(Rect2(cx - 45 - fins * 4, cy + 20, 90 + fins * 8, 14), Color(0.62, 0.64, 0.68), true)
+			for i in fins + 2: drect(Rect2(cx - 45 - fins * 4 + i * (90 + fins * 8) / (fins + 1.0) - 3, cy + 34, 6, 20 + fins * 2), Color(0.62, 0.64, 0.68), true)
 		rrect(Rect2(cx - 36, cy - 30, 72, 50), Color(0.18, 0.19, 0.22), INK, 2.0, 6.0)
 		if on: glow(Vector2(cx, cy - 6), 40.0, QCOL.temperature, clampf((tc - air) / 140.0, 0.0, 1.0))
-		txt(Vector2(cx, cy + 100), names[k], INK, 16, 0, true); txt(Vector2(cx, cy + 128), "%s °C/W" % num(float(ths[k])), QCOL.resistance.darkened(0.1), 16, 0, true)
-		thermo(Vector2(cx + 70, cy + 40), 110.0, (clampf(tc, air, tmax) - air) / (tmax - air) if on else 0.05)
+		txt(Vector2(cx, cy + 82), names[k], INK, 16, 0, true); txt(Vector2(cx, cy + 110), "%s °C/W" % num(float(ths[k])), QCOL.resistance.darkened(0.1), 16, 0, true)
+		thermo(Vector2(cx + 70, cy + 40), clampf(r.size.y * 0.35, 80.0, 110.0), (clampf(tc, air, tmax) - air) / (tmax - air) if on else 0.05)
 	tag(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 24), "chip %s °C in %s °C air" % [num(tc), num(air)], QCOL.temperature.darkened(0.15), 18)
 
 func p_predrop(r: Rect2) -> void:
@@ -227,7 +230,7 @@ func _adj(r: Rect2, r1: float, r2: float, outlabel: String, vout: float) -> void
 	bracket(Vector2(ox - 56, out.y + 20), Vector2(ox - 56, out.y + 100), QCOL.voltage, "%s V" % num(vf("vref", 1.25)) if v.has("vref") else "1.25 V", -1)
 	dots(PackedVector2Array([Vector2(ox, out.y + 16), Vector2(ox, y3)]), QCOL.current, 6, 70.0)
 	txt(Vector2(inn.x - 20, inn.y + 30), "IN", DIM, 16, 1)
-	if outlabel != "": tag(Vector2(ox + 230, out.y), outlabel, QCOL.voltage.darkened(0.3), 18); txt(Vector2(ox + 230, out.y + 34), "with IN at %s V" % num(pf("vin", 12.0)), DIM, 16, 0)
+	if outlabel != "": tag(Vector2(ox + 20, out.y - 16), outlabel, QCOL.voltage.darkened(0.3), 18, -1); txt(Vector2(ox + 20, out.y + 18), "with IN at %s V" % num(pf("vin", 12.0)), DIM, 16, -1)
 
 func p_minload(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.30; var cy := r.get_center().y - 30
@@ -235,5 +238,5 @@ func p_minload(r: Rect2) -> void:
 	var out: Vector2 = L["out"]
 	line(out, Vector2(out.x + 150, out.y), QCOL.voltage, 3.0); arrow(Vector2(out.x + 30, out.y - 18), Vector2(out.x + 120, out.y - 18), QCOL.current, 4.0)
 	txt(Vector2(out.x + 150, out.y - 44), "a little current must flow out of OUT", QCOL.current.darkened(0.25), 16, 0, true)
-	txt(Vector2(cx + 240, cy + 80), "the chip needs a minimum load: %s mA" % num(vf("minLoadMa", 3.5)), QCOL.current.darkened(0.25), 18, -1, true)
-	txt(Vector2(cx + 240, cy + 112), "its ADJ pin leaks %s µA, which adds to R2's current" % num(vf("iadjUa", 50.0)), DIM, 16, -1)
+	txt(Vector2(out.x + 40, cy + 66), "the chip needs a minimum load: %s mA" % num(vf("minLoadMa", 3.5)), QCOL.current.darkened(0.25), 18, -1, true)
+	txt(Vector2(out.x + 40, cy + 98), "its ADJ pin leaks %s µA, which adds to R2's current" % num(vf("iadjUa", 50.0)), DIM, 16, -1)

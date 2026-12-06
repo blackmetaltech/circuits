@@ -43,7 +43,7 @@ func p_divider_ratio(r: Rect2) -> void:
 	var ma := rf("ma", 0.6)
 	dots(PackedVector2Array([Vector2(cx, y0), Vector2(cx, y1)]), QCOL.current, 8, clampf(ma * 80.0, 20.0, 160.0))
 	arrow(Vector2(cx - 60, y0 + 40), Vector2(cx - 60, y0 + 110), QCOL.current, 4.0); txt(Vector2(cx - 70, y0 + 76), "%s mA" % num(ma), QCOL.current.darkened(0.25), 17, 1, true)
-	ring(Vector2(cx - 150, (y0 + y1) * 0.5), 36.0, QCOL.power); txt(Vector2(cx - 150, (y0 + y1) * 0.5), "%s mW" % num(rf("mw", 1.0)), QCOL.power.darkened(0.1), 16, 0, true)
+	ring(Vector2(cx - 150, (y0 + y1) * 0.5 + 40.0), 36.0, QCOL.power); txt(Vector2(cx - 150, (y0 + y1) * 0.5 + 40.0), "%s mW" % num(rf("mw", 1.0)), QCOL.power.darkened(0.1), 16, 0, true)
 
 func p_parallel_r(r: Rect2) -> void:
 	var ra := pf("rA", 3900.0); var rb := pf("rB", 36000.0)
@@ -75,59 +75,64 @@ func p_loaded_divider(r: Rect2) -> void:
 func p_wire_length(r: Rect2) -> void:
 	var x0 := r.position.x + r.size.x * 0.08; var x1 := r.end.x - r.size.x * 0.08; var y := r.position.y + 100
 	var w := x1 - x0
-	c.draw_rect(Rect2(x0, y + 10, w, 14), Color(0.88, 0.80, 0.62), true); c.draw_rect(Rect2(x0, y + 10, w, 14), INK, false, 1.5)
+	drect(Rect2(x0, y + 10, w, 14), Color(0.88, 0.80, 0.62), true); drect(Rect2(x0, y + 10, w, 14), INK, false, 1.5)
 	for i in 11:
-		var x := x0 + w * i / 10.0; c.draw_line(Vector2(x, y + 24), Vector2(x, y + 36 if i % 5 == 0 else y + 31), DIM, 2.0)
+		var x := x0 + w * i / 10.0; dl(Vector2(x, y + 24), Vector2(x, y + 36 if i % 5 == 0 else y + 31), DIM, 2.0)
 		if i % 5 == 0: txt(Vector2(x, y + 54), "%d cm" % (i * 10), DIM, 16, 0)
 	line(Vector2(x0, y), Vector2(x1, y), QCOL.resistance, 6.0)
 	for k in 3:
 		var cm := pf("cm%d" % (k + 1), 30.0 * (k + 1)); var x := x0 + w * cm / 100.0
 		var ry: float = r.position.y + 14.0 + 0.0
-		c.draw_rect(Rect2(x - 5, y - 14, 10, 14), Color(0.30, 0.31, 0.34), true)
+		drect(Rect2(x - 5, y - 14, 10, 14), Color(0.30, 0.31, 0.34), true)
 		tag(Vector2(x, y - 34 - 0.0 * k), "%s Ω" % num(vf("r%d" % int(cm))), QCOL.resistance.darkened(0.1), 17)
 	# a two-core cable with a short, and the loop the current takes
 	var cy := r.end.y - 100.0
 	line(Vector2(x0, cy - 12), Vector2(x1 - 140, cy - 12), INK, 5.0); line(Vector2(x0, cy + 12), Vector2(x1 - 140, cy + 12), INK, 5.0)
 	var sx := x1 - 140.0
 	line(Vector2(sx, cy - 12), Vector2(sx, cy + 12), Color(0.8, 0.15, 0.1), 5.0)
-	for k in 6: c.draw_line(Vector2(sx, cy) + Vector2(cos(k * 1.05), sin(k * 1.05)) * 12.0, Vector2(sx, cy) + Vector2(cos(k * 1.05), sin(k * 1.05)) * 26.0, QCOL.power, 2.0)
+	for k in 6: dl(Vector2(sx, cy) + Vector2(cos(k * 1.05), sin(k * 1.05)) * 12.0, Vector2(sx, cy) + Vector2(cos(k * 1.05), sin(k * 1.05)) * 26.0, QCOL.power, 2.0)
 	arrow(Vector2(x0 + 60, cy - 28), Vector2(x0 + 200, cy - 28), QCOL.current, 4.0); arrow(Vector2(x0 + 200, cy + 30), Vector2(x0 + 60, cy + 30), QCOL.current, 4.0)
 	txt(Vector2(x0 + 20, cy + 50), "the cable's two cores touch at a spot: out along one, back along the other", DIM, 16, -1)
 
 func p_per_metre(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.34; var cy := r.get_center().y
-	c.draw_circle(Vector2(cx, cy), 92.0, Color(0.55, 0.40, 0.25)); c.draw_circle(Vector2(cx, cy), 30.0, Color(0.88, 0.80, 0.62)); c.draw_arc(Vector2(cx, cy), 92.0, 0, TAU, 40, INK, 3.0, true)
-	for k in 6: c.draw_arc(Vector2(cx, cy), 40.0 + k * 8.0, 0.4, 5.6, 24, Color(0.35, 0.24, 0.14), 3.0, true)
+	dcirc(Vector2(cx, cy), 92.0, Color(0.55, 0.40, 0.25)); dcirc(Vector2(cx, cy), 30.0, Color(0.88, 0.80, 0.62)); darc(Vector2(cx, cy), 92.0, 0, TAU, 40, INK, 3.0, true)
+	for k in 6: darc(Vector2(cx, cy), 40.0 + k * 8.0, 0.4, 5.6, 24, Color(0.35, 0.24, 0.14), 3.0, true)
 	var tx := r.position.x + r.size.x * 0.58
-	c.draw_rect(Rect2(tx, cy - 22, 300, 44), Color(0.95, 0.84, 0.30), true); c.draw_rect(Rect2(tx, cy - 22, 300, 44), INK, false, 2.0)
-	for i in 21: c.draw_line(Vector2(tx + 15 * i, cy - 22), Vector2(tx + 15 * i, cy - (4 if i % 5 else -2)), INK, 2.0)
+	drect(Rect2(tx, cy - 22, 300, 44), Color(0.95, 0.84, 0.30), true); drect(Rect2(tx, cy - 22, 300, 44), INK, false, 2.0)
+	for i in 21: dl(Vector2(tx + 15 * i, cy - 22), Vector2(tx + 15 * i, cy - (4 if i % 5 else -2)), INK, 2.0)
 	txt(Vector2(tx + 150, cy + 44), "1 m", INK, 16, 0)
 	tag(Vector2(cx, cy - 118), "%s Ω per metre of loop" % num(vf("opm", 0.36)), QCOL.resistance.darkened(0.1), 18)
 
 ## a galvanometer: a dial with its zero in the middle; needle -1..1
 func galv(pt: Vector2, needle: float, label := "") -> void:
 	var rr := 34.0
-	c.draw_circle(pt, rr, Color(0.96, 0.94, 0.88)); c.draw_arc(pt, rr, 0, TAU, 32, INK, 2.5, true)
-	for k in 5: var a := PI + PI * k / 4.0; c.draw_line(pt + Vector2(cos(a), sin(a)) * (rr - 8.0), pt + Vector2(cos(a), sin(a)) * (rr - 2.0), INK, 2.0)
+	dcirc(pt, rr, Color(0.96, 0.94, 0.88)); darc(pt, rr, 0, TAU, 32, INK, 2.5, true)
+	for k in 5: var a := PI + PI * k / 4.0; dl(pt + Vector2(cos(a), sin(a)) * (rr - 8.0), pt + Vector2(cos(a), sin(a)) * (rr - 2.0), INK, 2.0)
 	var ang := -PI * 0.5 + clampf(needle, -1.0, 1.0) * 1.05
-	c.draw_line(pt + Vector2(0, 8), pt + Vector2(cos(ang), sin(ang)) * (rr - 6.0) + Vector2(0, 8), QCOL.current, 3.0, true); dot(pt + Vector2(0, 8), 4.0, INK)
-	if label != "": txt(pt + Vector2(0, rr + 20), label, DIM, 16, 0)
+	dl(pt + Vector2(0, 8), pt + Vector2(cos(ang), sin(ang)) * (rr - 6.0) + Vector2(0, 8), QCOL.current, 3.0, true); dot(pt + Vector2(0, 8), 4.0, INK)
+	if label != "": txt(pt + Vector2(0, -(rr + 20)), label, DIM, 16, 0)
 
 func _bridge(r: Rect2, jock_cm: float, needle: float, show_ratio := false) -> Dictionary:
-	var x0 := r.position.x + r.size.x * 0.10; var x1 := r.end.x - r.size.x * 0.10; var yw := r.end.y - 50; var w := x1 - x0
-	var yt := r.position.y + 84
-	c.draw_rect(Rect2(x0, yw - 4, w, 8), QCOL.resistance, true); txt(Vector2(x0, yw + 26), "A", INK, 16, 0, true); txt(Vector2(x1, yw + 26), "B", INK, 16, 0, true); txt(Vector2(x0 + w * 0.5, yw + 26), "100 cm wire", DIM, 16, 0)
+	var x0 := r.position.x + r.size.x * 0.10; var x1 := r.end.x - r.size.x * 0.10; var w := x1 - x0
+	# the ratio page has a second row of words under the wire (the two sides), so its wire stands higher
+	var yw := r.end.y - (88.0 if show_ratio else 50.0)
+	var yt := r.position.y + (72.0 if show_ratio else 84.0)
+	drect(Rect2(x0, yw - 4, w, 8), QCOL.resistance, true); txt(Vector2(x0, yw + 26), "A", INK, 16, 0, true); txt(Vector2(x1, yw + 26), "B", INK, 16, 0, true)
+	var jx := x0 + w * jock_cm / 100.0
+	# the wire's name goes to the middle, or to the side away from the jockey's tag when that is near the middle
+	var wx := x0 + w * 0.5 if absf(jx - (x0 + w * 0.5)) > 100.0 else x0 + w * 0.82
+	txt(Vector2(wx, yw + 26), "100 cm wire", DIM, 16, 0)
 	var xc := x0 + w * 0.5
 	line(Vector2(x0, yw), Vector2(x0, yt), INK, 3.0); line(Vector2(x1, yw), Vector2(x1, yt), INK, 3.0)
 	line(Vector2(x0, yt), Vector2(x0 + 30, yt), INK, 3.0); res(Vector2(x0 + 30, yt), Vector2(xc - 30, yt), pf("rKnown", 360.0), 70.0, true)
 	line(Vector2(xc - 30, yt), Vector2(xc + 30, yt), INK, 3.0); res(Vector2(xc + 30, yt), Vector2(x1 - 30, yt), pf("rUnknown", 750.0), 70.0); line(Vector2(x1 - 30, yt), Vector2(x1, yt), INK, 3.0)
 	vlab(Vector2((x0 + xc) * 0.5, yt - 28), "R  " + ohm(pf("rKnown", 360.0))); vlab(Vector2((xc + x1) * 0.5, yt - 28), "X  ?")
 	dot(Vector2(xc, yt), 6.0, INK); txt(Vector2(xc, yt + 22), "C", INK, 16, 0, true)
-	var jx := x0 + w * jock_cm / 100.0
 	var gy := (yt + yw) * 0.5 + 2.0
 	line(Vector2(xc, yt), Vector2(xc, gy - 40), INK, 3.0); galv(Vector2(xc, gy), needle); line(Vector2(xc, gy + 42), Vector2(xc, gy + 56), INK, 3.0)
 	line(Vector2(xc, gy + 56), Vector2(jx, gy + 56), INK, 3.0); line(Vector2(jx, gy + 56), Vector2(jx, yw), INK, 3.0)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(jx, yw - 4), Vector2(jx - 9, yw - 22), Vector2(jx + 9, yw - 22)]), Color(0.30, 0.31, 0.34))
+	dpoly(PackedVector2Array([Vector2(jx, yw - 4), Vector2(jx - 9, yw - 22), Vector2(jx + 9, yw - 22)]), Color(0.30, 0.31, 0.34))
 	tag(Vector2(jx, yw + 26), "l = %s cm" % num(jock_cm), INK, 16)
 	var cell_y := r.end.y - 4.0
 	return {"x0": x0, "x1": x1, "yw": yw, "jx": jx, "yt": yt, "gy": gy}
@@ -145,10 +150,10 @@ func p_null(r: Rect2) -> void:
 
 func p_ratio(r: Rect2) -> void:
 	var kl := pf("balanceCm", 63.7)
-	var b := _bridge(r, kl, 0.0)
+	var b := _bridge(r, kl, 0.0, true)
 	var jx: float = b.jx; var yw: float = b.yw
-	bracket(Vector2(b.x0, yw + 52), Vector2(jx, yw + 52), QCOL.resistance, "", 1); bracket(Vector2(jx, yw + 52), Vector2(b.x1, yw + 52), QCOL.resistance, "", 1)
-	txt(Vector2((b.x0 + jx) * 0.5, yw + 76), "R side: %s cm" % num(kl), INK, 16, 0, true); txt(Vector2((jx + b.x1) * 0.5, yw + 76), "X side: %s cm" % num(100.0 - kl), INK, 16, 0, true)
+	bracket(Vector2(b.x0, yw + 50), Vector2(jx, yw + 50), QCOL.resistance, "", 1); bracket(Vector2(jx, yw + 50), Vector2(b.x1, yw + 50), QCOL.resistance, "", 1)
+	txt(Vector2((b.x0 + jx) * 0.5, yw + 74), "R side: %s cm" % num(kl), INK, 16, 0, true); txt(Vector2((jx + b.x1) * 0.5, yw + 74), "X side: %s cm" % num(100.0 - kl), INK, 16, 0, true)
 	txt(Vector2(r.position.x + r.size.x * 0.5, r.position.y + 14), "balanced: the needle is at zero", OKC, 16, 0, true)
 
 func p_box(r: Rect2) -> void:
@@ -159,7 +164,7 @@ func p_box(r: Rect2) -> void:
 	# the ghost inside
 	var gx := bx + 26; var gy := by + bh * 0.5
 	pack(Vector2(gx, gy + 36), Vector2(gx, gy - 36), 2, false); res(Vector2(gx + 50, by + 30), Vector2(gx + 50, by + 90), pf("rSeries", 1000.0), 50.0); res(Vector2(gx + 110, by + 30), Vector2(gx + 110, by + 90), pf("rAcross", 1000.0), 50.0)
-	c.draw_rect(Rect2(bx + 8, by + 8, bw - 16, bh - 16), Color(1, 1, 1, 0.15), true)
+	drect(Rect2(bx + 8, by + 8, bw - 16, bh - 16), Color(1, 1, 1, 0.15), true)
 	txt(Vector2(bx + bw * 0.5, by + bh - 20), "(parts inside)", DIM, 16, 0)
 	var ax := r.position.x + r.size.x * 0.52
 	arrow(Vector2(ax, by + bh * 0.5), Vector2(ax + 70, by + bh * 0.5), INK, 5.0)
@@ -204,9 +209,9 @@ func p_copy(r: Rect2) -> void:
 
 func _wire_amber(x0: float, x1: float, y: float) -> void:
 	for i in 40:
-		var f := i / 40.0; c.draw_rect(Rect2(lerpf(x0, x1, f), y - 5, (x1 - x0) / 40.0 + 1.0, 10), QCOL.voltage.lerp(SLATE, f), true)
+		var f := i / 40.0; drect(Rect2(lerpf(x0, x1, f), y - 5, (x1 - x0) / 40.0 + 1.0, 10), QCOL.voltage.lerp(SLATE, f), true)
 	for i in 11:
-		var x := lerpf(x0, x1, i / 10.0); c.draw_line(Vector2(x, y + 7), Vector2(x, y + 15 if i % 5 == 0 else y + 12), DIM, 2.0)
+		var x := lerpf(x0, x1, i / 10.0); dl(Vector2(x, y + 7), Vector2(x, y + 15 if i % 5 == 0 else y + 12), DIM, 2.0)
 
 func p_gradient(r: Rect2) -> void:
 	var x0 := r.position.x + r.size.x * 0.28; var x1 := r.end.x - r.size.x * 0.06; var yw := r.end.y - 70
@@ -217,13 +222,13 @@ func p_gradient(r: Rect2) -> void:
 	var cxm := r.position.x + r.size.x * 0.12
 	line(Vector2(x0, yt), Vector2(cxm + 50, yt), QCOL.voltage, 3.0)
 	pack(Vector2(cxm - 5, yt + 70), Vector2(cxm - 5, yt - 0), 2, false)
-	res(Vector2(cxm + 55, yt), Vector2(cxm + 155, yt), pf("rheostat", 3.6), 80.0); c.draw_line(Vector2(cxm + 80, yt - 34), Vector2(cxm + 120, yt - 6), INK, 3.0, true)
+	res(Vector2(cxm + 55, yt), Vector2(cxm + 155, yt), pf("rheostat", 3.6), 80.0); dl(Vector2(cxm + 80, yt - 34), Vector2(cxm + 120, yt - 6), INK, 3.0, true)
 	line(Vector2(cxm + 155, yt), Vector2(x1, yt), INK, 3.0)
-	txt(Vector2(cxm + 105, yt - 46), "rheostat", QCOL.resistance.darkened(0.1), 16, 0, true); txt(Vector2(cxm - 30, yt + 36), "driver %s V" % num(pf("driverV", 2.4)), QCOL.voltage.darkened(0.3), 16, 1, true)
+	txt(Vector2(cxm + 105, yt - 46), "rheostat", QCOL.resistance.darkened(0.1), 16, 0, true); txt(Vector2(cxm + 14, yt + 44), "driver %s V" % num(pf("driverV", 2.4)), QCOL.voltage.darkened(0.3), 16, -1, true)
 	var jx := lerpf(x0, x1, 0.62)
 	var m := meter(Vector2((x0 + x1) * 0.5, yw - 80), "A to l", "voltage", 17); leads(m, Vector2(x0, yw - 6), Vector2(jx, yw - 6))
-	c.draw_colored_polygon(PackedVector2Array([Vector2(jx, yw - 6), Vector2(jx - 8, yw - 20), Vector2(jx + 8, yw - 20)]), Color(0.30, 0.31, 0.34))
-	txt(Vector2(r.position.x + r.size.x * 0.5, yt + 44), "the same volts in every centimetre: %s V/cm" % num(vf("gradient", 0.018)), QCOL.voltage.darkened(0.35), 16, 0, true)
+	dpoly(PackedVector2Array([Vector2(jx, yw - 6), Vector2(jx - 8, yw - 20), Vector2(jx + 8, yw - 20)]), Color(0.30, 0.31, 0.34))
+	txt(Vector2((x0 + x1) * 0.5, yt + 22), "the same volts in every centimetre: %s V/cm" % num(vf("gradient", 0.018)), QCOL.voltage.darkened(0.35), 16, 0, true)
 
 func p_pot_balance(r: Rect2) -> void:
 	var l := cf("l", 50.0)
@@ -231,7 +236,7 @@ func p_pot_balance(r: Rect2) -> void:
 	_wire_amber(x0, x1, yw)
 	txt(Vector2(x0, yw + 34), "A", INK, 16, 0, true); txt(Vector2(x1, yw + 34), "B", INK, 16, 0, true)
 	var jx := lerpf(x0, x1, l / 100.0)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(jx, yw - 6), Vector2(jx - 9, yw - 22), Vector2(jx + 9, yw - 22)]), Color(0.30, 0.31, 0.34)); tag(Vector2(jx, yw + 34), "%s cm" % num(l), INK, 16)
+	dpoly(PackedVector2Array([Vector2(jx, yw - 6), Vector2(jx - 9, yw - 22), Vector2(jx + 9, yw - 22)]), Color(0.30, 0.31, 0.34)); tag(Vector2(jx, yw + 34), "%s cm" % num(l), INK, 16)
 	var yt := r.position.y + 50
 	pack(Vector2(x0 - 14, yw - 60), Vector2(x0 - 14, yt + 40), 2, false); txt(Vector2(x0 + 6, yt + 8), "driver %s V" % num(pf("driverV", 2.4)), QCOL.voltage.darkened(0.3), 16, -1, true)
 	line(Vector2(x0 - 14, yw - 60), Vector2(x0 - 14, yw), SLATE, 3.0); line(Vector2(x0 - 14, yw), Vector2(x0, yw), SLATE, 3.0)
@@ -240,7 +245,7 @@ func p_pot_balance(r: Rect2) -> void:
 	pack(Vector2(tx, yt + 110), Vector2(tx, yt + 50), 1, false); txt(Vector2(tx + 36, yt + 80), "test cell %s V" % num(pf("cellV", 1.2)), QCOL.voltage.darkened(0.3), 16, -1, true)
 	line(Vector2(tx, yt + 50), Vector2(x0, yt + 50), INK, 3.0); line(Vector2(x0, yt + 50), Vector2(x0, yw), INK, 3.0)
 	galv(Vector2(tx - 90, yt + 112), 0.0, "galvanometer"); line(Vector2(tx, yt + 110), Vector2(tx - 55, yt + 118), INK, 3.0); line(Vector2(tx - 125, yt + 118), Vector2(jx, yt + 118), INK, 3.0); line(Vector2(jx, yt + 118), Vector2(jx, yw - 22), INK, 3.0)
-	txt(Vector2(r.position.x + r.size.x * 0.52, yt + 10), "the jockey finds the point where the needle rests", DIM, 16, -1)
+	txt(Vector2(tx + 12, yt - 4), "the jockey finds the point", DIM, 16, -1); txt(Vector2(tx + 12, yt + 24), "where the needle rests", DIM, 16, -1)
 
 func p_pot_lengths(r: Rect2) -> void:
 	var x0 := r.position.x + r.size.x * 0.08; var x1 := r.end.x - r.size.x * 0.08; var w := x1 - x0
@@ -251,5 +256,5 @@ func p_pot_lengths(r: Rect2) -> void:
 		var jx := x0 + w * ll / 100.0
 		bracket(Vector2(x0, y - 30), Vector2(jx, y - 30), QCOL.voltage, "", -1)
 		txt(Vector2(x0 + (jx - x0) * 0.5, y - 62), ("balanced on the test cell alone: %s cm" if k == 0 else "balanced with the resistor across it: %s cm") % num(ll), INK, 16, 0, true)
-		c.draw_colored_polygon(PackedVector2Array([Vector2(jx, y - 6), Vector2(jx - 8, y - 20), Vector2(jx + 8, y - 20)]), Color(0.30, 0.31, 0.34))
+		dpoly(PackedVector2Array([Vector2(jx, y - 6), Vector2(jx - 8, y - 20), Vector2(jx + 8, y - 20)]), Color(0.30, 0.31, 0.34))
 	txt(Vector2(r.position.x + r.size.x * 0.5, r.end.y - 20), "volts along the wire are in proportion to length", DIM, 16, 0)
