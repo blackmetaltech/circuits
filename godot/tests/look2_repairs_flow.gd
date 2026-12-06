@@ -269,7 +269,7 @@ func _run() -> void:
 	wb = Workbench.new(); root.add_child(wb)
 	await _frames(20)
 	wb.start_job(); await _frames(10)
-	ok(Workbench.BENCH_JOBS.slice(30) == ["R-1", "R-2", "R-3", "R-4", "R-5", "R-6"], "chapter 9 follows 6-7 in the job list, R-3 then R-4 then R-5 then R-6")
+	ok(Workbench.BENCH_JOBS.slice(30) == ["R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"], "chapter 9 follows 6-7 in the job list, R-3 then R-4 then R-5 then R-6 then R-7")
 	ok(not wb._ticket_open("R-1"), "R-1 is locked on a fresh campaign (it needs 5-1)")
 	wb.backend.unlock_through("R-1")
 	ok(wb._ticket_open("R-1"), "R-1 opens after the jobs before it")
@@ -280,6 +280,7 @@ func _run() -> void:
 	await _r4()
 	await _r5()
 	await _r6()
+	await _r7()
 	ok(trap.count == 0, "zero script errors in the whole session (%d: %s)" % [trap.count, str(trap.lines.slice(0, 3))])
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)
@@ -776,6 +777,11 @@ func _r6() -> void:
 	await _card("R-6", "fixed")
 	wb.hand_back(); await _frames(70); await _step(0.5)
 	ok(wb.case_node.state == "handed" and gd.works, "R-6 goes back closed, the display lit")
+	var nb6 := _find_button("Next job")
+	ok(nb6 != null, "the ticket offers Next job after R-6")
+	if nb6: nb6.pressed.emit()
+	await _frames(10)
+	ok(wb.ticket_id == "R-7", "Next job after R-6 opens R-7 (%s)" % wb.ticket_id)
 
 ## ------------------------------------------------------------------------------------------------ R-7
 
@@ -810,7 +816,10 @@ func _r7() -> void:
 	await _power(true); await _step(1.5)
 	ok(bool(_g().works) and absf(float(_g().value) - 3.30) < 0.1, "R-7 right fix: OUT is %s V, the engine says it beeps" % str(_g().get("value", "")))
 	ok(str(gd.shown.get("lcd", "")) == "NEW MESSAGE" and bool(gd.shown.get("wobble", false)), "R-7 right fix: the LCD shows the message (%s) and the body shakes" % str(gd.shown.get("lcd", "")))
-	if not wb.backend.passed: wb.run_test(); await _frames(5)
+	if not wb.backend.passed: wb.run_test()
+	for _w in 900:   # the bench settles 30 ms per step on this job: a Test takes seconds, not frames
+		if wb.backend.passed: break
+		await process_frame
 	ok(wb.backend.passed, "R-7: the bench passes (%s)" % wb.note.left(70))
 	ok(ResultCheck.mismatches(wb).is_empty(), "R-7: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
 	await _card("R-7", "fixed")

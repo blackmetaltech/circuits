@@ -13,7 +13,7 @@ const TICKET := "5-1"   ## the chapter-5 showcase slice
 const BENCH_JOBS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4",
 	"4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5",
 	"6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7",
-	"R-1", "R-2", "R-3", "R-4", "R-5", "R-6"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
+	"R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
 const CH1 := BENCH_JOBS   # old name, kept for the flows
 var ticket_id := "1-1"
 
