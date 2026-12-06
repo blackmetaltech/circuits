@@ -12,7 +12,7 @@ export const primersCh5En: Record<string, string> = {
   'primers.npn.title': 'Base, collector, emitter',
   'primers.npn.text': 'A bipolar transistor has three legs: base, collector and emitter. A small current into the base lets a much bigger current flow from the collector to the emitter, often around a hundred times bigger: its current gain. The base has to sit about 0.65 V above the emitter, like a diode, before anything flows.',
   'primers.saturation.title': 'Fully on, it is a switch',
-  'primers.saturation.text': 'Give the base a little current and the transistor passes about its gain times that, dropping the rest of the supply across itself and heating. Give it more base current than the load needs and it can pass no more than the load allows: it is fully on, saturated, with only about {vsat} V across it. A switch should be either off or saturated, never in between.',
+  'primers.saturation.text': 'Give the base a little current and the transistor passes about its gain times that, dropping the rest of the supply across itself and heating. Give it more base current than the load needs and it can pass no more than the load allows: it is fully on, saturated, with only about {vsat} V across it. In the demo this is the {rbOn} kΩ setting. The demo starts at {rbOff} kΩ, where the transistor is barely on and {vOff} V of the supply is across it. A switch should be either off or saturated, never in between.',
   'primers.base_resistor.title': 'Size the base resistor',
   'primers.base_resistor.text': "The current gain varies from part to part and falls when the transistor is fully on, so for a switch give the base about a tenth of the load current, a forced gain of ten. A control pin, such as a microcontroller's (a small computer chip), is a source with a resistance of its own, like the black box of chapter two, and it can only give so much. The base resistor takes the pin's voltage less the 0.65 V, divided by the base current you want.",
   'primers.base_resistor.formula': 'Ib ≈ Ic / 10     Rb = (Vpin − 0.65 V) / Ib',
@@ -58,7 +58,7 @@ export const primersCh5En: Record<string, string> = {
   'primers.re_gain.text': 'With nothing under the emitter the gain is huge and set by the transistor itself, which varies: the output runs into its limits and it clips: its tops flatten, and that flattening is distortion. With a resistor under the emitter the gain becomes roughly the collector resistor over the emitter resistor: {g1} with {r1} Ω, {g2} with {r2} Ω, steady and clean.',
   'primers.input_r.title': 'The source loses a little',
   'primers.input_r.text': "The stage's input looks like a resistance to the source: the bias resistors and the base, side by side. The source's own resistance and that input resistance make a divider, so a little of the signal is lost before the stage even starts.",
-  'primers.input_r.formula': 'gain ≈ − RC / (RE + 26 mV / Ie)',
+  'primers.input_r.formula': 'signal reaching the stage = source × Rin / (Rsource + Rin)',
 
   'primers.labels.title': 'Names on a transistor',
   'primers.labels.text': "Exam cards give a transistor's quantities short names, shown on the picture: the base current, the collector current, the voltage from base to emitter (about 0.65 to 0.7 V), the voltage from collector to emitter, and the supply rail. Beta is the current gain: the collector current over the base current, while the transistor is not saturated.",
