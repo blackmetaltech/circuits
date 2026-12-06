@@ -23,5 +23,5 @@ void fragment() {
 	ROUGHNESS = orm.g;
 	METALLIC = orm.b;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
-	if (!FRONT_FACING) { ALBEDO *= 0.35; NORMAL = -NORMAL; }   // the inside of the shell, seen through the cut
+	if (!FRONT_FACING) { ALBEDO *= 0.75; NORMAL = -NORMAL; }   // the inside of the shell, seen through the cut
 }
