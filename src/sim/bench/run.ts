@@ -70,7 +70,10 @@ export function runBench(ckt: Circuit, specs: readonly BenchSpec[], o: BenchOpti
     rec.forEach((p, i) => { series[p] = [fns[i](Float64Array.from(st.x), st.state)]; });
     const settleSeries = (): number[] => series[settleProbe!];
     /** The headline probe at the last step the solver did accept (a stuck solve is never shown to the player: the explainer talks about this value). */
-    const lastGood = (): Record<string, string | number> => { const pr = probes[0]; const sr = pr === undefined ? undefined : series[pr]; return pr !== undefined && sr !== undefined && sr.length > 0 ? { probe: pr, value: sr[sr.length - 1]! } : {}; };
+    const lastGood = (): Record<string, string | number> => { const pr = probes[0]; const sr = pr === undefined ? undefined : series[pr]; if (pr === undefined || sr === undefined || sr.length === 0) return {};
+      const band = specs.find((x) => x.kind === 'level' && x.probe === pr);   // the level the reading is judged against (H2: said when the last reading is outside it)
+      return { probe: pr, value: sr[sr.length - 1]!, ...(band && band.kind === 'level' ? { lo: band.lo, hi: band.hi } : {}) };
+    };
     let m = 1, found = -1;   // m: next period index whose (m-1, m) difference is to be tested
     const maxP = o.maxPeriods ?? 50, tol = o.settleTol ?? 0.005;
     for (;;) {

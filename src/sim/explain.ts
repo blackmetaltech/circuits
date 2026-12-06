@@ -421,6 +421,12 @@ function explainStuck(f: BenchFailure, ctx: MissCtx = {}): Explained | null {
   if (what === undefined) return null;
   const unit = q === 'i' ? 'mA' : q === 'v' ? 'V' : 'W', k = q === 'i' ? 1000 : 1;
   const cond = String(v.cond ?? 'nominal');
+  // H2 (hand play, 4-2): a last reading that is already outside the band says so, with the number and the band, before it blames the wiring
+  const lo = Number(v.lo), hi = Number(v.hi);
+  if (v.lo !== undefined && v.hi !== undefined && Number.isFinite(lo) && Number.isFinite(hi) && (value < lo || value > hi)) {
+    const a = value < lo ? 'low' : 'high', span = (x: number): number => sig(x * k, 4);
+    return { key: hi >= 1e3 ? 'bench.stuck.out.atLeast' : lo <= 0 ? 'bench.stuck.out.atMost' : 'bench.stuck.out', vars: { what, value: sig(value * k, 3), lo: span(lo), hi: span(Math.min(hi, 1e5)), unit, side: a === 'low' ? 'under' : 'over', cond: cond === 'nominal' ? '' : ` in the ${cond} test` } };
+  }
   return { key: 'bench.stuck.last', vars: { what, value: sig(Math.abs(value) * k, 3), unit, cond: cond === 'nominal' ? '' : ` in the ${cond} test` } };
 }
 
