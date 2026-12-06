@@ -6,9 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { Engine } from '@core/kit';
 import { GAME } from '../game';
 import { LEVEL_DEFS } from '../data/levels';
+import type { LevelDef } from '../data/levels/types';
 import { refActions } from './replay';
 import { newTicketProgress, type NodeState } from './state';
 
+/** The level list, writable for the tests that swap in a variant of one level (a new object, so the bench memo starts empty) and put the original back. */
+const DEFS = LEVEL_DEFS as unknown as LevelDef[];
 const def = (id: string) => LEVEL_DEFS.find((d) => d.id === id)!;
 function open(id: string): Engine<NodeState> {
   const e = new Engine(GAME, { mode: 'learner' }); e.autosave = false;
@@ -54,13 +57,14 @@ describe('the four newer repairs are chapter 9, in order, open by id, and gated 
 });
 
 describe('R-4 boombox: signal tracing, an open coupling capacitor in the right channel', () => {
-  it('arrives silent on the right: 0.078 V peak to peak at 1 kHz against 1.2 V on the left, and the explainer names the capacitor and its reactance', () => {
+  it('arrives silent on the right: 0.078 V peak to peak at 1 kHz (5 % of the 1.55 V AMPR swings with no speaker load) against 1.2 V on the left, and the explainer names the capacitor and its reactance', () => {
     const e = open('R-4'); ok(e, 'power', true); adv(e, 30);
     const g = q(e, 'gadget'); expect(g.works).toBe(false); expect(g.extra).toBeGreaterThan(1.1); expect(g.value).toBeLessThan(0.1); expect(g.note).toMatch(/silent/);
+    ok(e, 'attachProbe', 1, [20, 6]); ok(e, 'attachProbe', 2, [23, 7]); adv(e, 3); expect(vpp(e, 'ch1')).toBeCloseTo(1.55, 1); expect(vpp(e, 'ch2') / vpp(e, 'ch1')).toBeCloseTo(0.0502, 2);   // SPKR over AMPR: 8 / sqrt(8^2 + 159^2)
     const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.level).toBeLessThan(0.01);
     const t = texts(b); expect(t.length).toBe(2);                                   // both conditions
     expect(t[0]).toMatch(/1 kHz test/); expect(t[1]).toMatch(/100 Hz test/);
-    expect(t[0]).toMatch(/lost between them, at the 1 mF electrolytic capacitor/); expect(t[0]).toMatch(/measures only 1 µF/); expect(t[0]).toMatch(/159 Ω in series with the 8 Ω speaker, so 5\.02 % of the swing/);
+    expect(t[0]).toMatch(/lost between them, at the 1 mF electrolytic capacitor/); expect(t[0]).toMatch(/measures only 1 µF, so it has gone open/); expect(t[0]).toMatch(/159 Ω in series with the 8 Ω speaker, so 5\.02 % of the swing/);
   });
   it('a DC meter cannot tell the channels apart; the scope on AMPR and SPKR against AMPL and SPKL can', () => {
     const a = open('R-4'); ok(a, 'power', true); adv(a, 80);
@@ -72,24 +76,35 @@ describe('R-4 boombox: signal tracing, an open coupling capacitor in the right c
     ok(a, 'attachProbe', 1, [8, 6]); ok(a, 'attachProbe', 2, [11, 7]); ok(a, 'advance', 3);
     expect(vpp(a, 'ch1')).toBeGreaterThan(1.1); expect(vpp(a, 'ch2')).toBeGreaterThan(1.1);   // the good channel keeps it to the speaker
   });
-  it('the ref repair (a fresh 1000 µF) passes both conditions: 1.14 V peak to peak at the worst (100 Hz), the gadget works and matches the left channel', () => {
+  it('the ref repair (a fresh 1000 µF) passes both conditions (1.19 V peak to peak at 100 Hz, 1.21 V at 1 kHz), the gadget works and matches the left channel', () => {
     const e = fixed('R-4'); const b = q(e, 'benchResult'); expect(b.pass).toBe(true); expect(b.measured.level).toBeGreaterThan(0.9); expect(b.measured.level).toBeLessThan(1.5);
     adv(e, 30); const g = q(e, 'gadget'); expect(g.works).toBe(true); expect(g.ratio).toBeCloseTo(1, 1);
   });
-  it('worst condition: a 100 µF part passes at 1 kHz and fails only the 100 Hz row (0.65 V), with the capacitor named; a 47 µF fails at 100 Hz too; 220 µF and 470 µF pass', () => {
-    for (const [c, pass] of [[100e-6, false], [47e-6, false], [220e-6, true], [470e-6, true]] as const) {
+  it('worst condition: a 100 µF part passes at 1 kHz and fails only the 100 Hz row (0.65 V), with the capacitor named; 47 µF and 220 µF fail at 100 Hz too (0.98 V is under the 1.0 V floor); 470 µF passes', () => {
+    for (const [c, pass] of [[100e-6, false], [47e-6, false], [220e-6, false], [470e-6, true]] as const) {
       const e = refBoard('R-4'); ok(e, 'setValue', 'p9', c); const b = bench(e); expect(b.pass, `${c}`).toBe(pass);
-      if (!pass) { const t = texts(b); expect(t.length, `${c}`).toBe(1); expect(t[0]).toMatch(/100 Hz test/); expect(t[0]).toMatch(/A bigger capacitor passes more of the low pitch/); }
+      if (!pass) { const t = texts(b); expect(t.length, `${c}`).toBe(1); expect(t[0]).toMatch(/100 Hz test/); expect(t[0]).toMatch(/A bigger capacitor passes more of the low pitch: fit the marked value or larger/); }
     }
     const e = refBoard('R-4'); ok(e, 'setValue', 'p9', 10e-6); const b = bench(e); expect(texts(b).length).toBe(2);   // too small even for 1 kHz
   });
-  it('wrong fixes keep their own reason: a new resistor, transistor or diode leaves the dried capacitor in place and the explainer still names it', () => {
+  it('the boundary does not depend on the luck of the part: a 220 µF electrolytic 20 % under its marking fails, and a 470 µF or 1000 µF one 20 % under still passes', () => {
+    const run = (c: number, drift: number) => { const e = refBoard('R-4'); ok(e, 'setValue', 'p9', c); tk(e).board.parts.find((p) => p.uid === 'p9')!.drift = drift; return bench(e); };
+    expect(run(220e-6, 1).measured.level).toBeCloseTo(0.978, 2); expect(run(220e-6, 0.8).measured.level).toBeCloseTo(0.896, 2); expect(run(220e-6, 0.8).pass).toBe(false);
+    expect(run(470e-6, 0.8).pass).toBe(true); expect(run(1000e-6, 0.8).pass).toBe(true);
+  });
+  it('the meter has no AC volts reading yet (R-4 and R-6 alike), so the jobs send the player to the scope for the signal', () => {
+    for (const [id, red, black] of [['R-4', [20, 6], [11, 15]], ['R-6', [12, 2], [2, 14]]] as const) {
+      const e = open(id); if (id === 'R-6') ok(e, 'readSafety'); ok(e, 'power', true); adv(e, 30); ok(e, 'setMeter', 'acv', [red, black]); ok(e, 'advance', 2);
+      const m = q(e, 'meter'); expect(m.valid, id).toBe(false); expect(m.value, id).toBeNull(); expect(m.text, id).toMatch(/not available yet/);
+    }
+  });
+  it('wrong fixes keep their own reason: a new resistor, transistor or diode leaves the open capacitor in place and the explainer still names it', () => {
     const e = open('R-4'); ok(e, 'setValue', 'x1', 680);                           // R1 of the right channel: a fresh part, the same value
     const b = bench(e); expect(b.pass).toBe(false); expect(texts(b)[0]).toMatch(/measures only 1 µF/);
   });
-  it('no degenerate win: a wire in place of the capacitor puts DC across the speaker and the bench refuses it (the speaker is rated 0.5 W)', () => {
-    const e = open('R-4'); ok(e, 'addWire', [[22, 5], [22, 7]]);                        // across the dried capacitor
-    const b = bench(e); expect(b.pass).toBe(false); console.log('WIRE', JSON.stringify(texts(b)));
+  it('no degenerate win: a wire across the capacitor joins AMPR to SPKR, and the bench refuses it (the straight-wire rule: nothing between them to test)', () => {
+    const e = open('R-4'); ok(e, 'addWire', [[22, 5], [22, 7]]);                        // across the open capacitor
+    const b = bench(e); expect(b.pass).toBe(false); expect(texts(b)).toEqual([expect.stringMatching(/SPKR is wired straight to AMPR, so nothing sits between them to test/)]);
   });
 });
 
@@ -115,7 +130,7 @@ describe('R-5 handheld game: voltage drop under load, a corroded battery contact
     expect(t[0]).toMatch(/battery spring contact: it measures 10 Ω, where a good one is 0\.05 Ω/); expect(t[0]).toMatch(/restarts/);
     expect(t.join(' ')).toMatch(/A larger capacitor smooths the dips but does not bring the average back/);
   });
-  it('the ref repair (a fresh spring) passes sound on and sound on with tired cells (0.8 Ω each): lowest VDD 2.90 V, average 2.94 V; the gadget works with the sound on', () => {
+  it('the ref repair (a fresh spring) passes sound on and sound on with tired cells (0.8 Ω for the pair): lowest VDD 2.90 V, average 2.94 V; the gadget works with the sound on', () => {
     const e = fixed('R-5'); const b = q(e, 'benchResult'); expect(b.pass).toBe(true); expect(b.measured.reset).toBeGreaterThan(2.8); expect(b.measured.screen).toBeGreaterThan(2.9);
     sound(e, true); adv(e, 40); const g = q(e, 'gadget'); expect(g.works).toBe(true); expect(g.resets).toBe(false);
   });
@@ -125,8 +140,13 @@ describe('R-5 handheld game: voltage drop under load, a corroded battery contact
     const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.screen).toBeLessThan(2.4); expect(Math.abs(b.measured.reset - b.measured.screen)).toBeLessThan(0.03);
     const t = texts(b); expect(t.some((x) => /A larger capacitor smooths the dips but does not bring the average back/.test(x))).toBe(true); expect(t.every((x) => /battery spring contact/.test(x))).toBe(true);
   });
-  it('the gold spring is a fresh part too (the drift goes with the swap) and passes; the worst row bites: tired cells alone push 6 Ω of contact under 2.4 V', () => {
+  it('the gold spring is a fresh part too (the drift goes with the swap, and it measures the same 0.05 Ω as the steel one) and passes', () => {
     const e = open('R-5'); ok(e, 'swapVariant', 'x1', 'gold'); expect(tk(e).board.parts.find((p) => p.uid === 'x1')!.drift).toBeUndefined(); expect(bench(e).pass).toBe(true);
+    const st = open('R-5'); ok(st, 'swapVariant', 'x1', 'steel'); expect(bench(st).measured.contact).toBeCloseTo(bench(e).measured.contact, 6);
+  });
+  it('no degenerate win: a second spring in parallel with the corroded one is refused (the bin has one spring, and the corroded one is it); with the corroded one deleted the new one is simply the fix', () => {
+    const e = open('R-5'); expect(no(e, 'placePart', 'bat-spring', null, 'steel', 11, 4, 0, false)).toMatch(/only 1 of bat-spring/);
+    ok(e, 'deletePart', 'x1'); ok(e, 'placePart', 'bat-spring', null, 'steel', 11, 2, 0, false); ok(e, 'addWire', [[9, 2], [11, 2]]); ok(e, 'addWire', [[17, 2], [19, 2]]); expect(bench(e).pass).toBe(true);
   });
   it('no degenerate win: with the spring taken out the path is open and the bench fails on the rail', () => {
     const e = open('R-5'); ok(e, 'deletePart', 'x1'); const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.screen ?? 0).toBeLessThan(0.5);
@@ -154,6 +174,8 @@ describe('R-6 video recorder: root cause, a shorted bridge diode behind an opene
     const e = open('R-6'); ok(e, 'readSafety'); ok(e, 'power', true); adv(e, 30);
     expect(Math.abs(volts(e, [20, 2], [2, 14]))).toBeLessThan(0.5); expect(Math.abs(volts(e, [20, 10], [2, 14]))).toBeLessThan(0.5);
     ok(e, 'attachProbe', 1, [12, 2]); ok(e, 'advance', 3); expect(vpp(e, 'ch1', 200)).toBeGreaterThan(0);   // the winding's end swings
+    ok(e, 'attachProbe', 2, [12, 6]); ok(e, 'advance', 3);   // across the whole winding (S1 to S2): 12 V rms is 17 V peak, 34 V peak to peak
+    const [a, b2] = [tk(e).live.scope.ch1.slice(-200), tk(e).live.scope.ch2.slice(-200)]; const d = a.map((x, i) => x - b2[i]!); expect(Math.max(...d) - Math.min(...d)).toBeGreaterThan(33); expect(Math.max(...d) - Math.min(...d)).toBeLessThan(35);
     ok(e, 'power', false);
     const ohm = (r: [number, number], b: [number, number]): number => { ok(e, 'setMeter', 'ohm', [r, b]); return q(e, 'meter').value as number; };
     expect(ohm([13, 2], [13, 8])).toBeGreaterThan(400);
@@ -192,7 +214,12 @@ describe('R-6 video recorder: root cause, a shorted bridge diode behind an opene
     const e = refBoard('R-6'); ok(e, 'deletePart', 'p4'); const b = bench(e); expect(b.pass).toBe(false);
     expect(b.measured.logic).toBeCloseTo(5, 1); expect(b.measured.headroom).toBeLessThan(10); expect(b.measured.ripple).toBeGreaterThan(2.5);
   });
-  it('no degenerate win: a wire in place of D3 puts the winding across itself and the fresh fuse opens: dead rail in every condition', () => {
+  it('a 1N4148 as the new D3 is refused by the ratings row: it carries pulses of 0.9 A against a repetitive peak rating of 0.5 A (the rail itself is fine)', () => {
+    const e = refBoard('R-6'); ok(e, 'deletePart', 'p4'); ok(e, 'placePart', '1n4148', null, 'DO35', 15, 14, 3, false); ok(e, 'addWire', [[15, 10], [15, 8]]);
+    const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.logic).toBeCloseTo(5, 1);
+    expect(texts(b).some((x) => /1N4148 signal diode carried pulses of 0\.9\d* A, but its repetitive peak current is only 0\.5 A/.test(x))).toBe(true);
+  });
+  it('no degenerate win: a wire in place of D3 shorts the winding on every other half cycle and the fresh fuse opens: dead rail in every condition', () => {
     const e = refBoard('R-6'); ok(e, 'deletePart', 'p4'); ok(e, 'addWire', [[15, 14], [15, 8]]);
     const b = bench(e); expect(b.pass).toBe(false); expect(texts(b).some((x) => /5 V rail is dead/.test(x))).toBe(true);
   });
@@ -204,7 +231,8 @@ describe('R-7 pager: a boost converter whose switch gets no base drive', () => {
     const g = q(e, 'gadget'); expect(g.works).toBe(false); expect(g.value).toBeCloseTo(1.23, 1); expect(g.note).toMatch(/No beep/);
     const b = bench(e); expect(b.pass).toBe(false); const t = texts(b); expect(t.length).toBe(4);                // OUT and the base drive, in both conditions
     expect(t[0]).toMatch(/cell 1\.5 V test/); expect(t[0]).toMatch(/220 Ω ¼ W resistor measures 22 MΩ/); expect(t[0]).toMatch(/base gets 36\.4 nA from OSC/);
-    expect(t[2]).toMatch(/tired cell 1\.1 V test/); expect([t[1], t[3]].every((x) => /The base gets [0-9.]+ nA on average/.test(x!))).toBe(true);
+    expect(t[2]).toMatch(/tired cell 1\.1 V, gain 100 test/); expect(t[2]).toMatch(/base gets 18\.2 nA from OSC/);   // the tired row uses the tired cell's own 1.1 V: (1.1 - 0.7) / 22 MΩ, not the fresh 1.5 V
+    expect([t[1], t[3]].every((x) => /The base gets [0-9.]+ nA on average/.test(x!))).toBe(true);
   });
   it('findable: the scope on SW is flat at the cell voltage (0.2 mV) against 3.7 V peak to peak of pulses once fixed; OUT reads 1.23 V against 3.30 V', () => {
     const a = open('R-7'); ok(a, 'power', true); adv(a, 12); ok(a, 'attachProbe', 1, [8, 4]); adv(a, 2);
@@ -219,13 +247,43 @@ describe('R-7 pager: a boost converter whose switch gets no base drive', () => {
   it('wrong fixes keep their own reason: a fresh coil, capacitor or diode with the same open resistor changes nothing, and the explainer still names the resistor', () => {
     const e = open('R-7'); ok(e, 'setValue', 'x3', 47e-6); ok(e, 'setValue', 'x5', 4.7e-6); const b = bench(e); expect(b.pass).toBe(false); expect(texts(b)[0]).toMatch(/measures 22 MΩ/);
   });
-  it('wrong fix: 47 kΩ and 4.7 kΩ in the base barely switch it (17 µA and 167 µA of base current), 1 kΩ passes the fresh cell and fails only the tired one (1.82 V), 680 Ω passes', () => {
-    for (const [r, pass, rows] of [[47000, false, 4], [4700, false, 4], [1000, false, 1], [680, true, 0]] as const) {
+  it('wrong fix: 47 kΩ and 4.7 kΩ in the base barely switch it (17 µA and 167 µA of base current on the fresh cell), 1 kΩ and 390 Ω fail only the tired cell at the lowest gain (1.24 V and 1.96 V), 330 Ω and 100 Ω pass', () => {
+    for (const [r, pass, rows] of [[47000, false, 4], [4700, false, 4], [1000, false, 1], [390, false, 1], [330, true, 0], [100, true, 0]] as const) {
       const e = refBoard('R-7'); ok(e, 'setValue', 'p1', r); const b = bench(e); expect(b.pass, `${r}`).toBe(pass); expect(texts(b).length, `${r}`).toBe(rows);
-      if (r === 1000) { expect(texts(b)[0]).toMatch(/tired cell 1\.1 V test/); expect(texts(b)[0]).toMatch(/base gets only 727 µA/); }
+      // the tired row: the base gets (1.1 V - 0.7 V) / (Rb + 100 Ω) while the pin is high, and the explainer teaches sizing for the lowest gain (a correction: it used to quote the fresh cell's 727 µA)
+      if (r === 390) { expect(texts(b)[0]).toMatch(/tired cell 1\.1 V, gain 100 test/); expect(texts(b)[0]).toMatch(/base gets only 816 µA while the pin is high/); expect(texts(b)[0]).toMatch(/Size the base resistor for the lowest gain/); }
+      if (r === 1000) { expect(texts(b)[0]).toMatch(/base gets 364 µA from OSC while the pin is high/); expect(texts(b)[0]).toMatch(/size the base resistor for the lowest gain, 100/); }
       if (r === 4700) expect(texts(b)[0]).toMatch(/hardly switching/);
     }
   });
+  it('the pass band holds at both ends of the transistor gain window: every E12 value that passes the bench passes at gain 100 and at gain 300, on both cells; 390 Ω and up fail', () => {
+    const idx = LEVEL_DEFS.findIndex((d) => d.id === 'R-7'), d0 = LEVEL_DEFS[idx]!;
+    const cond = (id: string, v: number, k: number) => ({ id, set: [{ target: 'batt', key: 'v', value: v }, { target: 'osc', key: 'v', value: v }, { target: '*tol', key: 'Bf', value: k }] });
+    const bin = d0.bin.find((b) => b.partId === 'res-cf')!.values as number[];
+    try {
+      for (const k of [-1, 1]) {
+        DEFS[idx] = { ...d0, bench: { ...d0.bench!, conditions: [cond('fresh', 1.5, k), cond('tired', 1.1, k)] } };   // a new object: the bench memo is per level object
+        for (const r of bin.filter((v) => v <= 1000)) {
+          const e = refBoard('R-7'); ok(e, 'setValue', 'p1', r); const b = bench(e);
+          if (r <= 330) expect(b.pass, `Rb ${r} at gain ${k < 0 ? 100 : 300}`).toBe(true);
+          if (k < 0 && r >= 390) expect(b.pass, `Rb ${r} at gain 100`).toBe(false);
+        }
+      }
+    } finally { DEFS[idx] = d0; }
+    expect(bin[0]).toBe(100); expect(bin.every((v, i) => i === 0 || v > bin[i - 1]!)).toBe(true);   // ascending E12
+  }, 300000);
+  it('every capacitor in the bin has settled at the bench: OUT after the bench settle is the same (within 1 %) as after twice as long', () => {
+    const idx = LEVEL_DEFS.findIndex((d) => d.id === 'R-7'), d0 = LEVEL_DEFS[idx]!;
+    const caps = d0.bin.find((b) => b.partId === 'cap-el')!.values as number[];
+    const outs = (settle: number): number[] => {
+      DEFS[idx] = { ...d0, bench: { ...d0.bench!, settle } };
+      return caps.map((c) => { const e = refBoard('R-7'); ok(e, 'setValue', 'p5', c); const b = bench(e); expect(b.pass, `${c}`).toBe(true); return b.measured.out as number; });
+    };
+    try {
+      const at = outs(d0.bench!.settle as number), long = outs(2 * (d0.bench!.settle as number));
+      at.forEach((v, i) => expect(Math.abs(v - long[i]!) / long[i]!, `${caps[i]} F: ${v} V against ${long[i]} V`).toBeLessThan(0.01));
+    } finally { DEFS[idx] = d0; }
+  }, 600000);
   it('no degenerate win: with the resistor taken out the switch is undriven and the bench fails; a jumper across the resistor feeds no base current through it and fails the drive row', () => {
     const e = open('R-7'); ok(e, 'deletePart', 'x1'); const b = bench(e); expect(b.pass).toBe(false); expect(texts(b).join(' ')).toMatch(/Nothing drives the base|not on the board/);
     const j = refBoard('R-7'); ok(j, 'addWire', [[9, 5], [9, 9]]); const bj = bench(j); expect(bj.pass).toBe(false); expect(texts(bj).some((x) => /a wire goes round it/.test(x))).toBe(true);

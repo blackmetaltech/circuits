@@ -573,6 +573,13 @@ function measureOhms(tk: TicketState, def: LevelDef): number | null {
 }
 
 // ---------------------------------------------------------------- candidate actions
+/** The values the ticket's reference repair fits for a part (those the bin allows), so the solvability search tries the answer as well as the ends of the bin when it places a new part (not on setValue: on a ready-made board a swap to the answer is the whole job). */
+function refValues(def: LevelDef, partId: string, allowed: readonly number[]): number[] {
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+  const out: number[] = [];
+  for (const r of def.ref.parts) { if (r.partId !== partId || r.value === null) continue; const v = allowed.find((a) => near(a, r.value!)); if (v !== undefined && !out.includes(v)) out.push(v); }
+  return out;
+}
 const SPOTS: Pad[] = [[3, 8], [9, 8], [15, 8], [3, 12], [9, 12], [15, 12], [20, 6]];
 export function candidateActions(s: Readonly<NodeState>, defs: readonly LevelDef[], full: boolean): { name: string; args?: unknown[] }[] {
   const out: { name: string; args?: unknown[] }[] = [];
@@ -586,12 +593,13 @@ export function candidateActions(s: Readonly<NodeState>, defs: readonly LevelDef
   for (const p of placed.slice(0, full ? 40 : 6)) {
     out.push({ name: 'deletePart', args: [p.uid] }, { name: 'rotatePart', args: [p.uid] });
     const d = getDef(p.partId);
-    if (d) { const vals = allowedValues(d, def.bin.find((b) => b.partId === p.partId) ?? null); if (vals && vals.length > 1) { out.push({ name: 'setValue', args: [p.uid, vals[0]] }, { name: 'setValue', args: [p.uid, vals[vals.length - 1]] }); } }
+    // a new value on an aged part (chapter 9 `drift`) is the repair itself, the way a player swaps it, so it is not offered as a shortcut: the oracle tests cover each value
+    if (d && p.drift === undefined) { const vals = allowedValues(d, def.bin.find((b) => b.partId === p.partId) ?? null); if (vals && vals.length > 1) { for (const v of [vals[0]!, vals[vals.length - 1]!]) out.push({ name: 'setValue', args: [p.uid, v] }); } }
   }
   for (const w of tk.board.wires.filter((x) => !x.fixed).slice(0, full ? 40 : 6)) out.push({ name: 'deleteWire', args: [w.wid] });
   for (const b of def.bin) {
     const d = getDef(b.partId); if (!d) continue;
-    const vals = allowedValues(d, b), pick = vals ? [vals[0]!, vals[Math.floor(vals.length / 2)]!, vals[vals.length - 1]!].filter((v, i, a) => a.indexOf(v) === i) : [null];
+    const vals = allowedValues(d, b), pick = vals ? [vals[0]!, vals[Math.floor(vals.length / 2)]!, ...refValues(def, b.partId, vals), vals[vals.length - 1]!].filter((v, i, a) => a.indexOf(v) === i) : [null];
     for (const v of pick) for (const sp of SPOTS.slice(0, full ? SPOTS.length : 4)) out.push({ name: 'placePart', args: [b.partId, v, null, sp[0], sp[1], 0, false] });
   }
   // wires between the interesting pads (pins and connectors), L-shaped

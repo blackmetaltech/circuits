@@ -3,14 +3,15 @@
 // node up, a 2N3906 pulls it down, two 1N4148 between their bases hold both just on (the bias that removes crossover distortion), 1 ohm in each emitter, and a coupling electrolytic (Cout, 1000 µF) between the stage
 // and the 8 ohm speaker. R1 and R2 (680 ohm) from 12 V and to GND sit the two bases a diode pair apart about the middle of the supply, so the output node idles near half the supply. The signal reaches the diode chain
 // through the channel's input capacitor (47 µF, the previous stage's own, fixed) from a source of 0.9 V peak behind 50 ohm. The left channel is the customer's own and fixed: it is the reference.
-// THE FAULT: the right channel's Cout, marked 1000 µF, has dried out to 0.001 x 1000 µF = 1 µF (drift 0.001). AMPR still idles at half supply and swings with the signal, so a DC meter finds nothing wrong (6.0 V on both
-// amp nodes, under 50 mV on both speakers); the speaker side SPKR sees almost no signal.
+// THE FAULT: the right channel's Cout, marked 1000 µF, has gone open: almost no capacitance is left (it measures 1 µF: 0.001 x 1000 µF, drift 0.001). AMPR still idles at half supply and swings with the signal, so a DC meter finds
+// nothing wrong (6.0 V on both amp nodes, under 50 mV on both speakers); the speaker side SPKR sees almost no signal.
 // HAND CALCULATION (checked against the solver in src/engine/repairs-gadgets.test.ts):
-//   arrived: Xc = 1 / (2 pi f C) = 1 / (2 pi x 1 kHz x 1 µF) = 159 ohm in series with 8 ohm: the speaker gets 8 / sqrt(8^2 + 159^2) = 5.0 % of the amp-node swing: 0.078 V peak to peak of 1.2 V (the solver: 0.0779 V; the
-//         speaker's 0.5 mH adds a little). At 100 Hz Xc is 1.59 kohm: 0.5 %.
-//   healthy: 1.2 V peak to peak on AMPL, AMPR, SPKL, SPKR at 1 kHz; the stage's gain is Rl / (Rl + Re + Rout), about 0.7 of the 1.7 V input. The worst row is 100 Hz (the bass): 1000 µF is 1.6 ohm there.
-//   fixes: 10 µF fails both rows (Xc 16 ohm at 1 kHz), 47 µF and 100 µF pass at 1 kHz and fail at 100 Hz (0.35 V and 0.65 V), 220 µF (0.98 V), 470 µF and 1000 µF pass. The bin offers 16 V and 25 V parts: the
-//         amp node idles at 6 V, and fitted backwards the part vents.
+//   arrived: Xc = 1 / (2 pi f C) = 1 / (2 pi x 1 kHz x 1 µF) = 159 ohm in series with 8 ohm: the speaker gets 8 / sqrt(8^2 + 159^2) = 5.0 % of the amp-node swing. With the capacitor open AMPR carries no speaker load and swings
+//         1.55 V peak to peak (1.21 V on the good channel, where the speaker loads it), so SPKR gets 5.0 % x 1.55 V = 0.078 V (the solver: 0.0779 V; the speaker's 0.5 mH adds a little). At 100 Hz Xc is 1.59 kohm: 0.5 %.
+//   healthy: 1.2 V peak to peak on AMPL, AMPR, SPKL, SPKR at 1 kHz (1.19 V on the speaker at 100 Hz); the stage's gain is Rl / (Rl + Re + Rout), about 0.7 of the 1.7 V input. The worst row is 100 Hz (the bass): 1000 µF is 1.6 ohm there.
+//   fixes and the band: the speaker must get 1.0 to 1.5 V (within 1.5 dB of the good channel). 10 µF fails both rows (Xc 16 ohm at 1 kHz), 47 µF and 100 µF pass at 1 kHz and fail at 100 Hz (0.35 V and 0.65 V), 220 µF reads 0.978 V
+//         at 100 Hz and fails: a 220 µF part 20 % under its marking (an ordinary electrolytic tolerance) reads 0.896 V, so a pass there would depend on the luck of the part. 470 µF (1.14 V; 1.11 V at -20 %) and 1000 µF
+//         (1.19 V; 1.18 V at -20 %) pass. The rule the explainer teaches: fit the marked value or larger. The bin offers 16 V and 25 V parts: the amp node idles at 6 V, and fitted backwards the part vents.
 //   shortcuts: a wire across Cout puts AMPR straight on SPKR (refused by the bench's own straight-wire rule: nothing between them to test).
 import { eseries } from '../eseries';
 import type { LevelDef } from './types';
@@ -88,7 +89,7 @@ export const LR_4: LevelDef = {
     h: 2e-5, settle: 0.03, window: 0.02, ic: 'op', ambientC: 25,
     conditions: [{ id: '1 kHz', set: sig(1000) }, { id: '100 Hz', set: sig(100) }],
     specs: [
-      { kind: 'metric', id: 'level', probe: 'v(spkr)', metric: 'vpp', lo: 0.9, hi: 1.5 },
+      { kind: 'metric', id: 'level', probe: 'v(spkr)', metric: 'vpp', lo: 1.0, hi: 1.5 },
       { kind: 'rating', id: 'ratings' },
     ],
     names: { level: 'ticket.R-4.spec.level' },
@@ -96,7 +97,7 @@ export const LR_4: LevelDef = {
   live: { frameSim: 0.002, h: 2e-5, thermalSpeed: 6 },
   stars: { head: 'cost', par: { cost: 20, parts: 9, power: 1e9, area: 300 } },
   explain: 'repair',
-  gadget: { kind: 'boombox', probe: 'v(spkr)', ref: 'v(spkl)', part: 'f13', lo: 0.9, hi: 1.5 },
+  gadget: { kind: 'boombox', probe: 'v(spkr)', ref: 'v(spkl)', part: 'f13', lo: 1.0, hi: 1.5 },
   measureFirst: true,
   measureFirstKey: 'bench.measureFirst.repair',
   measureArrived: true,

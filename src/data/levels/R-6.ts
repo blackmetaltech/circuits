@@ -3,9 +3,10 @@
 // unregulated RAW rail, and an LM7805 that makes the 5 V logic rail V5. On the rails: the tape-motor driver takes 140 mA from RAW and the logic and display 60 mA from V5 (fixture load-cc, as in 4-1 and R-3).
 // THE MAINS SIDE IS NOT OPENED: the transformer's primary sits behind the red keep-out with the card, as on 4-1 and R-3; the job is on the secondary, at 12 V rms. Nothing under the keep-out can be touched, and the
 // ticket opens with the mains safety card first.
-// THE FAULT: bridge diode D3 (the one from GND to AC1) has failed short and F1, the fusible resistor, has opened (both arrive burnt; the customer pays for neither: the bench's smoked-part rule). A shorted diode in a bridge lets the
-// secondary drive current straight through it and the opposite diode on every half cycle: the winding's 12 V rms (17 V peak) across 1.5 ohm winding + 0.15 ohm F1 + 0.5 ohm of the short is some 7 A peak: the fuse's I2t is gone in
-// the first cycle and it opens, as it is there to do. With F1 open the set has no supply at all: RAW and V5 read 0 V.
+// THE FAULT: bridge diode D3 (the one from GND to AC1) has failed short and the glass fuse F1 has opened (both arrive burnt; the customer pays for neither: the bench's smoked-part rule). A shorted diode in a bridge works on
+// every other half cycle: when AC2 swings below GND the forward diode D4 and the shorted D3 put the winding across itself (the winding's 12 V rms is 17 V peak across 1.5 ohm winding + 0.15 ohm F1 + about 0.5 ohm of the short
+// and D4: some 7 A peak, about 3.7 A rms over the half cycle), while on the other half cycle the bridge still rectifies into C1. A 1 A fast fuse at 3.7 A rms clears in tens of milliseconds (its I2t), a few mains cycles,
+// and it opens, as it is there to do. With F1 open the set has no supply at all: RAW and V5 read 0 V.
 // HAND CALCULATION (checked against the solver in src/engine/repairs.test.ts):
 //   healthy: Vpk = 12 V rms x 1.414 = 17 V at 230 V mains (15.3 V at 207 V), less two diode drops (about 1.8 V at the charging peak) and the drop over F1 and the winding at the charging pulses: RAW about 14 V mean
 //         at 230 V, 12 V at 207 V; ripple I / (2 f C) = 0.2 A / (2 x 50 Hz x 1000 µF) = 2 V peak to peak at worst (the solver: 1.45 V at 230 V, the pulses are shorter than half a cycle): the lowest RAW is about 11 V at 207 V (the LM7805 needs 7 V in for 5 V out: its dropout is 2 V).
@@ -39,7 +40,7 @@ const WIRES: [number, number][][] = [
 ];
 
 export const LR_6: LevelDef = {
-  id: 'R-6', chapter: 9, titleKey: 'ticket.R-6.title', briefKey: 'ticket.R-6.brief', customer: 'videorecorder', teaches: ['find-the-cause', 'shorted-diode', 'fusible-resistor', 'ohms-power-off', 'bridge-rectifier-failure'], mains: true,
+  id: 'R-6', chapter: 9, titleKey: 'ticket.R-6.title', briefKey: 'ticket.R-6.brief', customer: 'videorecorder', teaches: ['find-the-cause', 'shorted-diode', 'glass-fuse', 'ohms-power-off', 'bridge-rectifier-failure'], mains: true,
   board: {
     w: 24, h: 16,
     connectors: [
@@ -84,7 +85,7 @@ export const LR_6: LevelDef = {
   measureFirstKey: 'bench.measureFirst.repair',
   measureArrived: true,
   ref: { parts: PARTS, wires: WIRES },
-  hints: { nudge: 'ticket.R-6.hint.nudge', equation: { key: 'ticket.R-6.hint.equation', vars: { vpk: 17, r: 4.2, i: 3.9 } } },
+  hints: { nudge: 'ticket.R-6.hint.nudge', equation: { key: 'ticket.R-6.hint.equation', vars: { vpk: 17, r: 2.2, i: 7.3 } } },
   onBoard: 'ticket.R-6.onboard',
   specShort: 'ticket.R-6.short',
   coach: [

@@ -574,7 +574,7 @@ export interface RepCtx { kind: 'tape' | 'cd' | 'crt' | 'boombox' | 'handheld' |
   cap?: { part: string; marked: number; eff: number }; rSpk?: number;
   /** handheld: the contact spring as measured (ohms, aged), what a good one measures, the cells' internal resistance for this test and the cells' open voltage. */
   spring?: { part: string; r: number; rGood: number }; rCells?: number; rCellsTired?: number; vCells?: number;
-  /** pager: the base resistor as measured (absent: none on the board), the drive pin's high level and its output resistance, the base-emitter drop, the switch's beta. */
+  /** pager: the base resistor as measured (absent: none on the board), the drive pin's high level (the explainer uses the condition's own level: the cell and the pin fall together) and its output resistance, the base-emitter drop, the switch's beta. */
   rb?: number; rbPart?: string; vDrive?: number; rPin?: number; beta?: number;
   /** vcr: the fuse on the board (uid, rated amps; absent: none) and the transformer's rms volts. */
   fuse?: { part: string; irated: number };
@@ -616,7 +616,7 @@ function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
     if (c && Number.isFinite(f0) && c.eff > 0) {
       const xc = 1 / (2 * Math.PI * f0 * c.eff);
       Object.assign(vars, { ...pn(c.part), cm: si(c.marked, 'F'), ce: si(c.eff, 'F'), xc: sig(xc, 3), pct: sig((rl / dmath.hypot(rl, xc)) * 100, 3) });
-      if (value < lo) return { key: c.eff < 0.2 * c.marked ? 'explain.rep.boombox.dried' : xc > rl / 2 ? 'explain.rep.boombox.small' : 'explain.rep.boombox.stage', vars };
+      if (value < lo) return { key: c.eff < 0.2 * c.marked ? 'explain.rep.boombox.open' : xc > rl / 2 ? 'explain.rep.boombox.small' : 'explain.rep.boombox.stage', vars };
     }
     return { key: value > hi ? 'explain.rep.boombox.loud' : 'explain.rep.boombox.stage', vars };
   }
@@ -629,11 +629,11 @@ function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
     return { key: 'explain.rep.handheld.other', vars };
   }
   if (r.kind === 'pager' && (id === 'out' || id === 'ripple' || id === 'drive')) {
-    const vin = nodeNum(/cell ([\d.]+) V/) || 1.5, ib = r.rb !== undefined ? Math.max(0, ((r.vDrive ?? vin) - (r.vbe ?? 0.7)) / (r.rb + (r.rPin ?? 100))) : 0;
+    const vin = nodeNum(/cell ([\d.]+) V/) || 1.5, ib = r.rb !== undefined ? Math.max(0, (vin - (r.vbe ?? 0.7)) / (r.rb + (r.rPin ?? 100))) : 0;
     const vars: Vars = { ...(r.rbPart ? pn(r.rbPart) : { part: '', Part: '' }), v: sig(value, 3), lo: sig(lo, 3), hi: sig(hi, 3), vin: sig(vin, 3), cond: condText, ib: si(ib, 'A'), rb: r.rb !== undefined ? si(r.rb, 'Ω') : '-', need: sig(0.1 / (r.beta ?? 100) * 1000, 2) };
     if (id === 'ripple') return { key: 'explain.rep.pager.ripple', vars };
     if (id === 'drive') { Object.assign(vars, { ib: si(value, 'A'), lo: sig(lo * 1000, 2), hi: sig(hi * 1000, 2) }); return { key: value < lo && (r.rb ?? 0) > 0 && (r.rb ?? 0) < 2000 && value < 0.5 * lo ? 'explain.rep.pager.bypass' : 'explain.rep.pager.nobias', vars }; }
-    if (value < 1.7) return { key: r.rb === undefined ? 'explain.rep.pager.nobase' : ib * 1000 < 0.3 ? 'explain.rep.pager.nodrive' : 'explain.rep.pager.idle', vars };
+    if (value < 1.7) return { key: r.rb === undefined ? 'explain.rep.pager.nobase' : ib * 1000 < 0.5 ? 'explain.rep.pager.nodrive' : 'explain.rep.pager.idle', vars };
     return { key: value < lo ? 'explain.rep.pager.weak' : 'explain.rep.pager.high', vars };
   }
   if (r.kind === 'vcr' && (id === 'logic' || id === 'headroom') && value < 0.5) {
