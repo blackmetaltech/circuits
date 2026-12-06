@@ -371,10 +371,14 @@ func _layout() -> void:
 const FIT_MARGIN := 6.0
 
 func _every_card_fits() -> void:
+	if OS.get_environment("PRIMER_ONLY") != "": ok(false, "PRIMER_ONLY is set: a partial run never passes")
 	for sz in [Vector2i(1920, 1080), Vector2i(1280, 800)]:
 		root.size = sz; await _frames(4)
 		var n := 0; var low: Array = []; var tall: Array = []; var moved: Array = []
+		var clipped: Array = []; var overlapped: Array = []; var tiny: Array = []; var crossed: Array = []; var bodied: Array = []; var pushed: Array = []
 		for id in JOBS:
+			var only := OS.get_environment("PRIMER_ONLY")   # dev aid: PRIMER_ONLY=3-4,4-3 checks those jobs only (a partial run is not a PASS to record)
+			if only != "" and not ("," + only + ",").contains("," + id + ","): continue
 			var cards := wb.primers_for(id)
 			if cards.is_empty(): continue
 			_job(id); await _frames(4)
@@ -382,6 +386,37 @@ func _every_card_fits() -> void:
 			var rail: Control = null
 			for nd in wb.ui._rail_nodes: if is_instance_valid(nd) and nd is Control and (nd as Control).visible: rail = nd
 			var pc := PrimerCard.open(wb, cards); await _frames(3)
+			# the pictures are judged at the card's layout for this window size (the headless window keeps its own visible rect, so ask for the size's layout)
+			var real_vs: Vector2 = root.get_visible_rect().size
+			var layouts: Array = [Vector2(sz)]
+			for lay in layouts:
+				pc._layout(lay); await _frames(3)
+				for i in pc.flat.size():
+					pc.go(i); await _frames(3)
+					pc.painter.recording = true; pc.painter.record.clear(); pc.pic.queue_redraw(); await _frames(2)
+					var rec: Array = pc.painter.record.duplicate(); pc.painter.recording = false
+					var wh := "%s #%d (%dx%d)" % [id, i, int(lay.x), int(lay.y)]
+					var box := Rect2(Vector2.ZERO, pc.pic.size).grow(1.0)
+					for a in rec.size():
+						if str(rec[a].text).strip_edges() == "": continue
+						var ra: Rect2 = rec[a].rect
+						if not box.encloses(ra): clipped.append("%s '%s' %s in %s" % [wh, rec[a].text, str(ra), str(pc.pic.size)])
+						if sz.x >= 1920 and int(rec[a].px) < 16: tiny.append("%s '%s' %d px" % [wh, rec[a].text, int(rec[a].px)])
+						if float(rec[a].moved) > 24.0: pushed.append("%s '%s' %d px from where it was drawn" % [wh, rec[a].text, int(rec[a].moved)])
+						var ink := ra.grow(-2.0)
+						if not bool(rec[a].chip):
+							for sg in pc.painter.rsegs:
+								if PrimerPaint.seg_hits(sg[0], sg[1], ink): crossed.append("%s '%s' %s crossed by a line %s-%s" % [wh, rec[a].text, str(ra), str(sg[0]), str(sg[1])]); break
+						for bx in pc.painter.rboxes:
+							if ink.intersects(bx) and not bx.grow(2.0).encloses(ink): bodied.append("%s '%s' %s overlaps a part %s" % [wh, rec[a].text, str(ra), str(bx)]); break
+						for b in range(a + 1, rec.size()):
+							if str(rec[b].text).strip_edges() == "": continue
+							if rec[a].text == rec[b].text and ra.is_equal_approx(rec[b].rect): continue   # the same string drawn twice (a redraw), not two labels
+							var ia := ra.grow(4.0); var ib: Rect2 = rec[b].rect.grow(4.0)   # two labels keep 8 px between them
+							var ox := minf(ia.end.x, ib.end.x) - maxf(ia.position.x, ib.position.x)
+							var oy := minf(ia.end.y, ib.end.y) - maxf(ia.position.y, ib.position.y)
+							if ox > 0.5 and oy > 0.5: overlapped.append("%s '%s' %s x '%s' %s" % [wh, rec[a].text, str(ra), rec[b].text, str(rec[b].rect)])
+			pc._layout(real_vs); await _frames(3)
 			var nx: Array = []; var bx: Array = []; var ny: Array = []; var nr: Array = []   # H19 (Q15 again): Next and Back stay put across every page of every card
 			for i in pc.flat.size():
 				pc.go(i); await _frames(4); n += 1
@@ -394,6 +429,18 @@ func _every_card_fits() -> void:
 				if pr.size.y > need + FIT_MARGIN: tall.append("%s #%d height %d, content %d" % [id, i, int(pr.size.y), int(need)])
 			if nx.max() - nx.min() > 1 or bx.max() - bx.min() > 1 or ny.max() - ny.min() > 1 or nr.max() - nr.min() > 1: moved.append("%s next x %s..%s right %s..%s y %s..%s back x %s..%s" % [id, nx.min(), nx.max(), nr.min(), nr.max(), ny.min(), ny.max(), bx.min(), bx.max()])
 			pc.skip(); await _frames(2)
+		for line in clipped: print("    clipped ", line)
+		for line in overlapped: print("    overlap ", line)
+		for line in tiny: print("    tiny ", line)
+		for line in crossed: print("    crossed ", line)
+		for line in bodied: print("    bodied ", line)
+		for line in pushed: print("    pushed ", line)
+		ok(clipped.is_empty(), "%dx%d: no picture label is clipped by the picture's edge (%d: %s)" % [sz.x, sz.y, clipped.size(), str(clipped.slice(0, 6))])
+		ok(crossed.is_empty(), "%dx%d: no line runs through a picture label (%d: %s)" % [sz.x, sz.y, crossed.size(), str(crossed.slice(0, 6))])
+		ok(bodied.is_empty(), "%dx%d: no picture label sits half on a part (%d: %s)" % [sz.x, sz.y, bodied.size(), str(bodied.slice(0, 6))])
+		ok(pushed.is_empty(), "%dx%d: no label is placed more than 24 px from where its drawer put it (%d: %s)" % [sz.x, sz.y, pushed.size(), str(pushed.slice(0, 6))])
+		ok(overlapped.is_empty(), "%dx%d: no two picture labels come within 8 px (%d: %s)" % [sz.x, sz.y, overlapped.size(), str(overlapped.slice(0, 6))])
+		if sz.x >= 1920: ok(tiny.is_empty(), "%dx%d: no picture label under 16 px (%d: %s)" % [sz.x, sz.y, tiny.size(), str(tiny.slice(0, 6))])
 		ok(moved.is_empty(), "%dx%d: Next and Back keep their place on every page of every card of every job (%d cards moved: %s)" % [sz.x, sz.y, moved.size(), str(moved.slice(0, 3))])
 		ok(n > 100, "%dx%d: %d cards steps were measured for the fit check" % [sz.x, sz.y, n])
 		ok(low.is_empty(), "%dx%d: every card's bottom is above the toolbar's top (%s)" % [sz.x, sz.y, str(low.slice(0, 4))])

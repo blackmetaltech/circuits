@@ -45,13 +45,13 @@ func p_amps(r: Rect2) -> void:
 	var rp: Vector2 = L.at.r
 	var clip := Vector2(lr.end.x, lr.get_center().y)
 	var m := meter(Vector2(lr.end.x + 120, lr.get_center().y), "%s mA" % num(ma), "current", 18)
-	line(Vector2(m.position.x, m.get_center().y), clip, Color(0.12, 0.12, 0.12), 3.0); c.draw_rect(Rect2(clip.x - 8, clip.y - 10, 16, 20), Color(0.30, 0.31, 0.34), true)
+	line(Vector2(m.position.x, m.get_center().y), clip, Color(0.12, 0.12, 0.12), 3.0); drect(Rect2(clip.x - 8, clip.y - 10, 16, 20), Color(0.30, 0.31, 0.34), true)
 	vlab(rp + Vector2(0, 34), ohm(pf("rOhm", 750.0)))
 	var bar := Rect2(r.position.x + r.size.x * 0.12, r.end.y - 58, r.size.x * 0.76, 20)
-	c.draw_rect(bar, Color(0.86, 0.82, 0.74), true)
-	for i in 100: c.draw_line(Vector2(bar.position.x + bar.size.x * i / 100.0, bar.position.y), Vector2(bar.position.x + bar.size.x * i / 100.0, bar.end.y), Color(QCOL.current, 0.6), 1.5)
-	c.draw_rect(bar, INK, false, 2.0)
-	c.draw_rect(Rect2(bar.position.x, bar.position.y, maxf(3.0, bar.size.x * ma / 1000.0), bar.size.y), QCOL.current, true)
+	drect(bar, Color(0.86, 0.82, 0.74), true)
+	for i in 100: dl(Vector2(bar.position.x + bar.size.x * i / 100.0, bar.position.y), Vector2(bar.position.x + bar.size.x * i / 100.0, bar.end.y), Color(QCOL.current, 0.6), 1.5)
+	drect(bar, INK, false, 2.0)
+	drect(Rect2(bar.position.x, bar.position.y, maxf(3.0, bar.size.x * ma / 1000.0), bar.size.y), QCOL.current, true)
 	txt(Vector2(bar.get_center().x, bar.position.y - 20), "1000 mA make 1 A", INK, 16, 0, true)
 	txt(Vector2(bar.position.x + 8, bar.end.y + 20), "this %s mA" % num(ma), QCOL.current.darkened(0.25), 16, -1, true)
 
@@ -91,10 +91,10 @@ func p_led_way(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.20; var top := r.position.y + 28
 	# the 5 mm LED drawn large: dome, flat rim on the K side, long leg A, short leg K
 	var red := Color(0.86, 0.16, 0.12)
-	c.draw_circle(Vector2(cx, top + 56), 42, Color(red, 0.85)); c.draw_rect(Rect2(cx - 42, top + 56, 84, 40), Color(red, 0.85), true)
-	c.draw_rect(Rect2(cx - 50, top + 90, 100, 10), Color(0.80, 0.30, 0.25), true); c.draw_rect(Rect2(cx + 40, top + 56, 10, 44), Color(0.55, 0.12, 0.10), true)
-	c.draw_arc(Vector2(cx, top + 56), 42, PI, TAU, 24, INK, 2.0, true); c.draw_line(Vector2(cx - 42, top + 56), Vector2(cx - 42, top + 90), INK, 2.0, true); c.draw_line(Vector2(cx + 42, top + 56), Vector2(cx + 42, top + 90), INK, 2.0, true)
-	c.draw_line(Vector2(cx - 20, top + 100), Vector2(cx - 20, top + 170), INK, 4.0, true); c.draw_line(Vector2(cx + 20, top + 100), Vector2(cx + 20, top + 140), INK, 4.0, true)
+	dcirc(Vector2(cx, top + 56), 42, Color(red, 0.85)); drect(Rect2(cx - 42, top + 56, 84, 40), Color(red, 0.85), true)
+	drect(Rect2(cx - 50, top + 90, 100, 10), Color(0.80, 0.30, 0.25), true); drect(Rect2(cx + 40, top + 56, 10, 44), Color(0.55, 0.12, 0.10), true)
+	darc(Vector2(cx, top + 56), 42, PI, TAU, 24, INK, 2.0, true); dl(Vector2(cx - 42, top + 56), Vector2(cx - 42, top + 90), INK, 2.0, true); dl(Vector2(cx + 42, top + 56), Vector2(cx + 42, top + 90), INK, 2.0, true)
+	dl(Vector2(cx - 20, top + 100), Vector2(cx - 20, top + 170), INK, 4.0, true); dl(Vector2(cx + 20, top + 100), Vector2(cx + 20, top + 140), INK, 4.0, true)
 	txt(Vector2(cx - 30, top + 150), "A: long leg", INK, 16, 1, true); txt(Vector2(cx + 30, top + 125), "K: short leg", INK, 16, -1, true)
 	txt(Vector2(cx + 62, top + 70), "flat edge", DIM, 16, -1)
 	# the symbol
@@ -103,9 +103,9 @@ func p_led_way(r: Rect2) -> void:
 	txt(Vector2(sx - 70, top + 118), "A", INK, 16, 0, true); txt(Vector2(sx + 70, top + 118), "K", INK, 16, 0, true)
 	arrow(Vector2(sx - 56, top + 30), Vector2(sx + 56, top + 30), QCOL.current, 4.0); txt(Vector2(sx, top + 6), "current goes this way", QCOL.current.darkened(0.2), 16, 0, true)
 	# two small loops
-	var w := r.size.x * 0.20; var y := r.position.y + r.size.y * 0.56; var h := r.size.y * 0.30
-	var ra := Rect2(r.position.x + r.size.x * 0.66, r.position.y + 40, w, h)
-	var rb := Rect2(r.position.x + r.size.x * 0.66, y + 40, w, h * 0.7)
+	var w := r.size.x * 0.18; var y := r.position.y + r.size.y * 0.56; var h := r.size.y * 0.30
+	var ra := Rect2(r.position.x + r.size.x * 0.60, r.position.y + 40, w, h)
+	var rb := Rect2(r.position.x + r.size.x * 0.60, y + 40, w, h * 0.7)
 	for k in 2:
 		var rr: Rect2 = ra if k == 0 else rb
 		var L := rloop(Rect2(rr.position, Vector2(rr.size.x, rr.size.y)), {"left": [{"k": "pack", "cells": 4, "plus_at_a": false, "len": 50}], "top": [{"k": "led", "glow": 0.9 if k == 0 else 0.0, "len": 56, "id": "l"}] if k == 0 else [{"k": "led", "glow": 0.0, "len": 56, "id": "l"}]}, false, 8 if k == 0 else 0, 90.0)
@@ -116,7 +116,7 @@ func p_led_curve(r: Rect2) -> void:
 	var volts := cf("volts", 1.8); var ma := rf("ma", 1.0)
 	var lr := Rect2(r.position + Vector2(r.size.x * 0.16, 60), Vector2(r.size.x * 0.62, r.size.y - 60 - 90))
 	var L := rloop(lr, {"left": [{"k": "pack", "cells": 4, "plus_at_a": false, "id": "pack", "len": 100}], "top": [{"k": "led", "glow": clampf(ma / 30.0, 0.0, 1.5), "id": "l", "len": 90}]}, true, 10, spd(ma))
-	txt(L.at.pack + Vector2(0, 84), "adjustable", DIM, 16, 0, true)
+	txt(L.at.pack + Vector2(14, 84), "adjustable", DIM, 16, -1, true)   # beside the loop's left wire, not on it
 	var lp: Vector2 = L.at.l
 	bracket(Vector2(lp.x - 45, lp.y - 40), Vector2(lp.x + 45, lp.y - 40), QCOL.voltage, "%s V" % num(volts), -1)
 	meter(Vector2(lr.get_center().x, lr.end.y - 44), "%s mA" % num(ma), "current", 18)
@@ -134,8 +134,8 @@ func plot_overlay(id: String) -> void:
 	if id == "led_curve" and pm.is_valid():
 		var top: Vector2 = pm.call(plotd.x[0], vf("imax", 30.0)); var ymax: float = pa.position.y
 		if top.y > ymax:
-			c.draw_rect(Rect2(pa.position.x, ymax, pa.size.x, top.y - ymax), Color(RED_, 0.18), true); txt(Vector2(pa.position.x + 10, ymax + 20), "burns: over %s mA" % num(vf("imax", 30.0)), RED_, 16, -1, true)
-			c.draw_line(Vector2(pa.position.x, top.y), Vector2(pa.end.x, top.y), RED_, 2.0)
+			drect(Rect2(pa.position.x, ymax, pa.size.x, top.y - ymax), Color(RED_, 0.18), true); txt(Vector2(pa.position.x + 10, ymax + 20), "burns: over %s mA" % num(vf("imax", 30.0)), RED_, 16, -1, true)
+			dl(Vector2(pa.position.x, top.y), Vector2(pa.end.x, top.y), RED_, 2.0)
 
 func p_led_loop(r: Rect2) -> void:
 	var rr := cf("r", pf("rLow", 160.0)); var vl := rf("vled", 1.98); var vr := rf("vres", 2.8); var ma := rf("ma", 17.6)
@@ -150,9 +150,9 @@ func p_led_loop(r: Rect2) -> void:
 	# the pack's bar, split in two
 	var bx := lr.position.x - 82; var h := lr.size.y * 0.9; var base := Vector2(bx, lr.end.y)
 	var tot := maxf(vl + vr, 0.01)
-	c.draw_rect(Rect2(bx - 15, base.y - h * vr / tot, 30, h * vr / tot), Color(QCOL.voltage.lightened(0.3), 0.7), true)
-	c.draw_rect(Rect2(bx - 15, base.y - h, 30, h * vl / tot), QCOL.voltage, true)
-	c.draw_rect(Rect2(bx - 15, base.y - h, 30, h), INK, false, 2.0); c.draw_line(Vector2(bx - 15, base.y - h * vr / tot), Vector2(bx + 15, base.y - h * vr / tot), INK, 2.0)
+	drect(Rect2(bx - 15, base.y - h * vr / tot, 30, h * vr / tot), Color(QCOL.voltage.lightened(0.3), 0.7), true)
+	drect(Rect2(bx - 15, base.y - h, 30, h * vl / tot), QCOL.voltage, true)
+	drect(Rect2(bx - 15, base.y - h, 30, h), INK, false, 2.0); dl(Vector2(bx - 15, base.y - h * vr / tot), Vector2(bx + 15, base.y - h * vr / tot), INK, 2.0)
 	txt(Vector2(bx, base.y - h - 22), "%s V" % num(pf("packV", 4.8)), QCOL.voltage.darkened(0.3), 16, 0, true)
 
 func p_series(r: Rect2) -> void:
@@ -238,8 +238,8 @@ func p_margin(r: Rect2) -> void:
 	# two bars: fresh and tired
 	var fresh := rf("fresh", 4.0); var tired := rf("tired", 3.5); var drop := rf("drop", 12.0)
 	var bx := r.position.x + r.size.x * 0.66; var base_y := r.end.y - 70; var h := r.size.y - 150; var mx := maxf(fresh, 0.001)
-	vbar(Vector2(bx, base_y), h, 1.0, QCOL.current.lightened(0.15), 60); c.draw_rect(Rect2(bx - 30, base_y - h, 60, h * (1.0 - tired / mx)), Color(0.86, 0.82, 0.74), true)
-	c.draw_rect(Rect2(bx - 30, base_y - h, 60, h), INK, false, 2.0)
+	vbar(Vector2(bx, base_y), h, 1.0, QCOL.current.lightened(0.15), 60); drect(Rect2(bx - 30, base_y - h, 60, h * (1.0 - tired / mx)), Color(0.86, 0.82, 0.74), true)
+	drect(Rect2(bx - 30, base_y - h, 60, h), INK, false, 2.0)
 	var bx2 := bx + 110; vbar(Vector2(bx2, base_y), h, tired / mx, QCOL.current, 60)
 	txt(Vector2(bx, base_y + 24), "fresh", INK, 16, 0, true); txt(Vector2(bx2, base_y + 24), "tired", INK, 16, 0, true)
 	txt(Vector2(bx, base_y - h - 20), "%s mA" % num(fresh), QCOL.current.darkened(0.25), 16, 0, true); txt(Vector2(bx2, base_y - h - 20), "%s mA" % num(tired), QCOL.current.darkened(0.25), 16, 0, true)
@@ -312,7 +312,7 @@ func p_rating(r: Rect2) -> void:
 
 func plot_overlay_rating() -> void:
 	if pm.is_valid():
-		var a: Vector2 = pm.call(pf("ratedW", 0.25), plotd.y[0]); c.draw_line(Vector2(a.x, pa.position.y), Vector2(a.x, pa.end.y), DIM, 2.0)
+		var a: Vector2 = pm.call(pf("ratedW", 0.25), plotd.y[0]); dl(Vector2(a.x, pa.position.y), Vector2(a.x, pa.end.y), DIM, 2.0)
 
 func p_share_heat(r: Rect2) -> void:
 	var rated := [pf("ratedA", 0.25), pf("ratedB", 0.5), pf("ratedC", 1.0)]; var ts := [vf("ta"), vf("tb"), vf("tc")]
@@ -333,11 +333,11 @@ func p_share_heat(r: Rect2) -> void:
 func p_emf(r: Rect2) -> void:
 	var cx := r.get_center().x; var cy := r.get_center().y + 10
 	var box := Rect2(cx - 190, cy - 70, 380, 140)
-	c.draw_rect(box, Color(1, 1, 1, 0.2), true)
+	drect(box, Color(1, 1, 1, 0.2), true)
 	var o := box.position
 	var d := 12.0
-	for i in int(box.size.x / d): if i % 2 == 0: c.draw_line(Vector2(o.x + i * d, o.y), Vector2(o.x + i * d + 8, o.y), DIM, 2.0); c.draw_line(Vector2(o.x + i * d, box.end.y), Vector2(o.x + i * d + 8, box.end.y), DIM, 2.0)
-	for i in int(box.size.y / d): if i % 2 == 0: c.draw_line(Vector2(o.x, o.y + i * d), Vector2(o.x, o.y + i * d + 8), DIM, 2.0); c.draw_line(Vector2(box.end.x, o.y + i * d), Vector2(box.end.x, o.y + i * d + 8), DIM, 2.0)
+	for i in int(box.size.x / d): if i % 2 == 0: dl(Vector2(o.x + i * d, o.y), Vector2(o.x + i * d + 8, o.y), DIM, 2.0); dl(Vector2(o.x + i * d, box.end.y), Vector2(o.x + i * d + 8, box.end.y), DIM, 2.0)
+	for i in int(box.size.y / d): if i % 2 == 0: dl(Vector2(o.x, o.y + i * d), Vector2(o.x, o.y + i * d + 8), DIM, 2.0); dl(Vector2(box.end.x, o.y + i * d), Vector2(box.end.x, o.y + i * d + 8), DIM, 2.0)
 	var a := Vector2(box.position.x + 80, cy); var b := Vector2(box.position.x + 190, cy)
 	pack(a, b, 1, false); txt(Vector2((a.x + b.x) * 0.5, cy - 40), "ideal cell: %s V" % num(pf("emf", 4.8)), QCOL.voltage.darkened(0.3), 16, 0, true)
 	res(b, Vector2(box.end.x - 30, cy), pf("rInside", 1.6), 90.0); vlab(Vector2((b.x + box.end.x - 30) * 0.5, cy + 36), "inside: " + ohm(pf("rInside", 1.6)))
@@ -354,22 +354,23 @@ func p_sag(r: Rect2) -> void:
 	var top := r.position.y + 54; var h := r.size.y - 100
 	# the bar: what the terminals give (amber) and what the inside takes (brass), words beside it
 	var bx := r.position.x + 40.0; var bw := 34.0
-	c.draw_rect(Rect2(bx - bw * 0.5, top, bw, h), Color(0.86, 0.82, 0.74), true)
-	c.draw_rect(Rect2(bx - bw * 0.5, top + h * lost / emf, bw, h * vt / emf), QCOL.voltage, true)
-	c.draw_rect(Rect2(bx - bw * 0.5, top, bw, h * lost / emf), Color(QCOL.resistance, 0.6), true)
-	c.draw_rect(Rect2(bx - bw * 0.5, top, bw, h), INK, false, 2.0)
+	drect(Rect2(bx - bw * 0.5, top, bw, h), Color(0.86, 0.82, 0.74), true)
+	drect(Rect2(bx - bw * 0.5, top + h * lost / emf, bw, h * vt / emf), QCOL.voltage, true)
+	drect(Rect2(bx - bw * 0.5, top, bw, h * lost / emf), Color(QCOL.resistance, 0.6), true)
+	drect(Rect2(bx - bw * 0.5, top, bw, h), INK, false, 2.0)
 	txt(Vector2(r.position.x + 4, top - 22), "EMF %s V" % num(emf), QCOL.voltage.darkened(0.3), 16, -1, true)
 	txt(Vector2(bx + bw * 0.5 + 10, top + h * lost / emf * 0.5), "lost inside %s V" % num(lost), QCOL.resistance.darkened(0.1), 16, -1, true)
-	txt(Vector2(bx + bw * 0.5 + 10, top + h * lost / emf + h * vt / emf * 0.5), "at the terminals %s V" % num(vt), QCOL.voltage.darkened(0.35), 16, -1, true)
+	var ty0 := top + h * lost / emf + h * vt / emf * 0.5
+	txt(Vector2(bx + bw * 0.5 + 10, ty0 - 14), "at the terminals", QCOL.voltage.darkened(0.35), 16, -1, true); txt(Vector2(bx + bw * 0.5 + 10, ty0 + 14), "%s V" % num(vt), QCOL.voltage.darkened(0.35), 16, -1, true)
 	# the battery opened up (dashed), and the load across its terminals
 	var box := Rect2(r.position.x + r.size.x * 0.56, top + 30, 110, h - 60)
 	for i in int(box.size.y / 12.0):
 		if i % 2 == 0:
-			c.draw_line(Vector2(box.position.x, box.position.y + i * 12), Vector2(box.position.x, box.position.y + i * 12 + 8), DIM, 2.0); c.draw_line(Vector2(box.end.x, box.position.y + i * 12), Vector2(box.end.x, box.position.y + i * 12 + 8), DIM, 2.0)
+			dl(Vector2(box.position.x, box.position.y + i * 12), Vector2(box.position.x, box.position.y + i * 12 + 8), DIM, 2.0); dl(Vector2(box.end.x, box.position.y + i * 12), Vector2(box.end.x, box.position.y + i * 12 + 8), DIM, 2.0)
 	var mx := box.get_center().x; var ty := top; var by := top + h
 	pack(Vector2(mx, box.position.y + 76), Vector2(mx, box.position.y + 8), 1, false)
 	res(Vector2(mx, box.end.y - 8), Vector2(mx, box.end.y - 84), ri, 56.0)
-	txt(Vector2(box.position.x - 6, box.end.y - 46), "inside", QCOL.resistance.darkened(0.1), 16, 1, true)
+	txt(Vector2(box.end.x + 6, box.end.y - 46), "inside", QCOL.resistance.darkened(0.1), 16, -1, true)
 	line(Vector2(mx, ty), Vector2(mx, box.position.y + 8), INK, 4.0); line(Vector2(mx, box.position.y + 76), Vector2(mx, box.end.y - 84), INK, 4.0); line(Vector2(mx, box.end.y - 8), Vector2(mx, by), INK, 4.0)
 	var lx := box.end.x + 70.0
 	line(Vector2(mx, ty), Vector2(lx, ty), QCOL.voltage, 4.0); line(Vector2(mx, by), Vector2(lx, by), SLATE, 4.0)

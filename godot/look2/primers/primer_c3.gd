@@ -5,10 +5,11 @@ extends PrimerC2
 
 ## a capacitor drawn as two facing plates at centre pt (width w, gap g), n violet + signs on the top plate and n - signs on the bottom
 func plates(pt: Vector2, w: float, gap: float, n := 0, thick := 8.0, col := QCOL.charge) -> void:
-	c.draw_rect(Rect2(pt.x - w * 0.5, pt.y - gap * 0.5 - thick, w, thick), INK, true); c.draw_rect(Rect2(pt.x - w * 0.5, pt.y + gap * 0.5, w, thick), INK, true)
+	drect(Rect2(pt.x - w * 0.5, pt.y - gap * 0.5 - thick, w, thick), INK, true); drect(Rect2(pt.x - w * 0.5, pt.y + gap * 0.5, w, thick), INK, true)
 	for k in n:
 		var x := pt.x - w * 0.5 + w * (k + 0.5) / float(maxi(n, 1))
-		txt(Vector2(x, pt.y - gap * 0.5 - thick - 14), "+", col, 20, 0, true); txt(Vector2(x, pt.y + gap * 0.5 + thick + 14), "−", col.lerp(QCOL.field, 0.5), 20, 0, true)
+		var up := 28.0 if (k % 2 == 1 and w / float(maxi(n, 1)) < 26.0) else 0.0   # signs closer than 26 px stagger onto a second row, none dropped
+		txt(Vector2(x, pt.y - gap * 0.5 - thick - 14 - up), "+", col, 20, 0, true); txt(Vector2(x, pt.y + gap * 0.5 + thick + 14 + up), "−", col.lerp(QCOL.field, 0.5), 20, 0, true)
 
 func p_plates(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.46; var cy := r.get_center().y
@@ -26,8 +27,8 @@ func p_plates(r: Rect2) -> void:
 	var sx := r.position.x + r.size.x * 0.84
 	cap(Vector2(sx - 40, cy - 70), Vector2(sx + 40, cy - 70), QCOL.charge); txt(Vector2(sx, cy - 28), "symbol", DIM, 16, 0)
 	var ey := cy + 50.0
-	rrect(Rect2(sx - 22, ey, 44, 70), Color(0.30, 0.34, 0.50), INK, 2.0, 8.0); c.draw_rect(Rect2(sx + 12, ey + 4, 8, 62), Color(0.80, 0.82, 0.88), true)
-	line(Vector2(sx - 8, ey + 70), Vector2(sx - 8, ey + 100), INK, 3.0); line(Vector2(sx + 8, ey + 70), Vector2(sx + 8, ey + 90), INK, 3.0); txt(Vector2(sx, ey + 122), "electrolytic", DIM, 16, 0)
+	rrect(Rect2(sx - 22, ey, 44, 70), Color(0.30, 0.34, 0.50), INK, 2.0, 8.0); drect(Rect2(sx + 12, ey + 4, 8, 62), Color(0.80, 0.82, 0.88), true)
+	line(Vector2(sx - 8, ey + 70), Vector2(sx - 8, ey + 100), INK, 3.0); line(Vector2(sx + 8, ey + 70), Vector2(sx + 8, ey + 90), INK, 3.0); txt(Vector2(sx - 32, ey + 36), "electrolytic", DIM, 16, 1)
 
 func p_fill(r: Rect2) -> void:
 	var cuf := cf("c", 39.0); var vend := rf("vEnd", 1.0)
@@ -48,11 +49,11 @@ func p_electrolytic(r: Rect2) -> void:
 		var cx := r.position.x + r.size.x * (0.26 + 0.40 * k); var top := r.position.y + 54
 		var bulge := k == 1
 		rrect(Rect2(cx - 50, top + 10, 100, 130), Color(0.20, 0.26, 0.46), INK, 3.0, 12.0)
-		c.draw_rect(Rect2(cx + 22, top + 14, 22, 122), Color(0.82, 0.84, 0.90), true)
+		drect(Rect2(cx + 22, top + 14, 22, 122), Color(0.82, 0.84, 0.90), true)
 		for i in 5: txt(Vector2(cx + 33, top + 30 + i * 24), "−", INK, 18, 0, true)
 		if bulge:
-			c.draw_colored_polygon(PackedVector2Array([Vector2(cx - 50, top + 12), Vector2(cx - 38, top - 10), Vector2(cx, top - 22), Vector2(cx + 38, top - 10), Vector2(cx + 50, top + 12)]), Color(0.20, 0.26, 0.46))
-			c.draw_line(Vector2(cx - 22, top + 6), Vector2(cx + 4, top - 18), INK, 3.0); c.draw_line(Vector2(cx + 4, top - 18), Vector2(cx - 4, top - 6), INK, 3.0); c.draw_line(Vector2(cx - 4, top - 6), Vector2(cx + 22, top - 20), INK, 3.0)
+			dpoly(PackedVector2Array([Vector2(cx - 50, top + 12), Vector2(cx - 38, top - 10), Vector2(cx, top - 22), Vector2(cx + 38, top - 10), Vector2(cx + 50, top + 12)]), Color(0.20, 0.26, 0.46))
+			dl(Vector2(cx - 22, top + 6), Vector2(cx + 4, top - 18), INK, 3.0); dl(Vector2(cx + 4, top - 18), Vector2(cx - 4, top - 6), INK, 3.0); dl(Vector2(cx - 4, top - 6), Vector2(cx + 22, top - 20), INK, 3.0)
 			txt(Vector2(cx, top + 172), "too much voltage: it bulges and splits", Color(0.72, 0.14, 0.08), 16, 0, true)
 		else:
 			txt(Vector2(cx - 12, top + 76), "%s V" % num(pf("ratedV", 35.0)), Color(0.92, 0.92, 0.95), 18, 0, true)
@@ -100,7 +101,7 @@ func p_probe(r: Rect2) -> void:
 	rrect(Rect2(cx - 80, cy - 46, 200, 92), Color(0.20, 0.22, 0.25), INK, 3.0, 10.0); txt(Vector2(cx + 20, cy - 70), "scope clip", INK, 16, 0, true)
 	res(Vector2(cx - 50, cy), Vector2(cx + 100, cy), 0.0, 90.0)
 	line(Vector2(cx + 120, cy), Vector2(cx + 190, cy), DIM, 3.0); gnd(Vector2(cx + 190, cy))
-	for i in 8: c.draw_line(Vector2(cx - 50 + i * 20, cy + 24), Vector2(cx - 40 + i * 20, cy + 24), DIM, 2.0)
+	for i in 8: dl(Vector2(cx - 50 + i * 20, cy + 24), Vector2(cx - 40 + i * 20, cy + 24), DIM, 2.0)
 	txt(Vector2(cx + 20, cy + 74), "inside: %s MΩ to GND" % num(vf("rinMohm", 10.0)), QCOL.resistance.darkened(0.1), 18, 0, true)
 
 func p_probe_load(r: Rect2) -> void:
@@ -109,21 +110,21 @@ func p_probe_load(r: Rect2) -> void:
 	var d := dstack(cx, y0, y1, rr, rr, "IN  %s V" % num(pf("vin", 4.8)))
 	var ym: float = d.out.y
 	line(Vector2(cx, ym), Vector2(cx + 120, ym), DIM, 2.0); res(Vector2(cx + 120, ym), Vector2(cx + 120, y1 - 14), 0.0, 60.0); line(Vector2(cx + 120, y1 - 14), Vector2(cx + 120, y1), DIM, 2.0); line(Vector2(cx, y1), Vector2(cx + 120, y1), DIM, 2.0)
-	txt(Vector2(cx + 150, (ym + y1) * 0.5), "the probe: 10 MΩ", QCOL.resistance.darkened(0.1), 16, -1, true)
+	txt(Vector2(cx + 120, y1 + 26), "the probe: 10 MΩ", QCOL.resistance.darkened(0.1), 16, 0, true)
 	var x0 := r.position.x + r.size.x * 0.66
 	var w := rf("off", 2.4); var won := rf("on", 2.0)
 	var vm := maxf(w, 0.1) * 1.15; var h := y1 - y0 - 40
 	vbar(Vector2(x0, y1), h, w / vm, QCOL.voltage, 36); vbar(Vector2(x0 + 130, y1), h, won / vm, QCOL.voltage, 36)
 	txt(Vector2(x0, y1 + 26), "probe off", INK, 16, 0, true); txt(Vector2(x0 + 130, y1 + 26), "probe on", INK, 16, 0, true)
-	txt(Vector2(x0, y1 - h - 18), "%s V" % num(w), QCOL.voltage.darkened(0.3), 17, 0, true); txt(Vector2(x0 + 130, y1 - h * won / vm - 18), "%s V" % num(won), QCOL.voltage.darkened(0.3), 17, 0, true)
+	txt(Vector2(x0, y1 - h - 18), "%s V" % num(w), QCOL.voltage.darkened(0.3), 17, 0, true); txt(Vector2(x0 + 130, y1 - h - 18), "%s V" % num(won), QCOL.voltage.darkened(0.3), 17, 0, true)
 
 func p_threshold(r: Rect2) -> void:
 	var x0 := r.position.x + r.size.x * 0.10; var x1 := r.position.x + r.size.x * 0.78; var yb := r.end.y - 50; var yt := r.position.y + 40
 	var rail := pf("rail", 5.0); var th := pf("threshold", 2.5)
 	var yth := yb - (yb - yt) * th / rail
-	c.draw_rect(Rect2(x0, yt, x1 - x0, yth - yt), Color(OKC, 0.10), true); c.draw_rect(Rect2(x0, yth, x1 - x0, yb - yth), Color(RED_C, 0.08), true)
+	drect(Rect2(x0, yt, x1 - x0, yth - yt), Color(OKC, 0.10), true); drect(Rect2(x0, yth, x1 - x0, yb - yth), Color(RED_C, 0.08), true)
 	line(Vector2(x0, yb), Vector2(x1, yb), DIM, 2.0); line(Vector2(x0, yb), Vector2(x0, yt), DIM, 2.0)
-	for i in 14 + 1: c.draw_line(Vector2(x0 + (x1 - x0) * i / 15.0, yth), Vector2(x0 + (x1 - x0) * i / 15.0 + 10, yth), INK, 2.0)
+	for i in 14 + 1: dl(Vector2(x0 + (x1 - x0) * i / 15.0, yth), Vector2(x0 + (x1 - x0) * i / 15.0 + 10, yth), INK, 2.0)
 	txt(Vector2(x0 + 6, yt + 16), "%s V rail" % num(rail), DIM, 16, -1)
 	var pts := PackedVector2Array()
 	for i in 121:
@@ -183,7 +184,7 @@ func p_debounce(r: Rect2) -> void:
 	poly(raw, Color(QCOL.voltage, 0.35), 2.0); poly(flt, QCOL.voltage, 4.0)
 	line(Vector2(tx0, lerpf(yb, yt, 0.5)), Vector2(tx1, lerpf(yb, yt, 0.5)), INK, 1.5)
 	txt(Vector2(tx1, lerpf(yb, yt, 0.5) - 14), "threshold", DIM, 16, 1)
-	txt(Vector2((tx0 + tx1) * 0.5, yb + 26), "time: the faint line is the raw bounce, the bold line is what the chip sees", DIM, 16, 0)
+	txt(Vector2((tx0 + tx1) * 0.5, yb + 22), "time: the faint line is the raw bounce,", DIM, 16, 0); txt(Vector2((tx0 + tx1) * 0.5, yb + 50), "the bold line is what the chip sees", DIM, 16, 0)
 	sketch(Vector2(tx1, yt - 22))
 
 func p_two_paths(r: Rect2) -> void:
@@ -202,14 +203,14 @@ func p_two_paths(r: Rect2) -> void:
 
 func p_relay(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.34; var cy := r.get_center().y + 20
-	c.draw_rect(Rect2(cx - 14, cy - 60, 28, 120), Color(0.50, 0.52, 0.56), true); c.draw_rect(Rect2(cx - 14, cy - 60, 28, 120), INK, false, 2.0)
-	for i in 8: c.draw_arc(Vector2(cx, cy - 50 + i * 14), 26.0, -0.4, 3.5, 14, Color(0.72, 0.40, 0.18), 5.0, true)
+	drect(Rect2(cx - 14, cy - 60, 28, 120), Color(0.50, 0.52, 0.56), true); drect(Rect2(cx - 14, cy - 60, 28, 120), INK, false, 2.0)
+	for i in 8: darc(Vector2(cx, cy - 50 + i * 14), 26.0, -0.4, 3.5, 14, Color(0.72, 0.40, 0.18), 5.0, true)
 	for k in 3:
-		var rr := 54.0 + k * 22.0; c.draw_arc(Vector2(cx, cy), rr, -PI * 0.5, PI * 0.5, 20, Color(QCOL.field, 0.55), 2.5, true); c.draw_arc(Vector2(cx, cy), rr, PI * 0.5, PI * 1.5, 20, Color(QCOL.field, 0.55), 2.5, true)
+		var rr := 54.0 + k * 22.0; darc(Vector2(cx, cy), rr, -PI * 0.5, PI * 0.5, 20, Color(QCOL.field, 0.55), 2.5, true); darc(Vector2(cx, cy), rr, PI * 0.5, PI * 1.5, 20, Color(QCOL.field, 0.55), 2.5, true)
 	var pull := 0.5 + 0.5 * sin(t * 1.6)
 	var hinge := Vector2(cx + 150, cy - 96); var tip := Vector2(cx - 10, cy - 96 + 10.0 * pull)
-	c.draw_line(hinge, tip, Color(0.55, 0.56, 0.58), 12.0, true); c.draw_circle(hinge, 6.0, INK); c.draw_circle(tip, 6.0, Color(0.85, 0.7, 0.3))
-	c.draw_rect(Rect2(cx - 24, cy - 96 + 24, 28, 8), Color(0.85, 0.7, 0.3), true)
+	dl(hinge, tip, Color(0.55, 0.56, 0.58), 12.0, true); dcirc(hinge, 6.0, INK); dcirc(tip, 6.0, Color(0.85, 0.7, 0.3))
+	drect(Rect2(cx - 24, cy - 96 + 24, 28, 8), Color(0.85, 0.7, 0.3), true)
 	txt(Vector2(cx + 150, cy - 130), "iron arm", INK, 16, 0, true); txt(Vector2(cx + 100, cy + 70), "magnetic field", QCOL.field.lightened(0.0), 16, -1, true)
 	dots(PackedVector2Array([Vector2(cx - 120, cy + 70), Vector2(cx - 40, cy + 70), Vector2(cx - 26, cy + 40), Vector2(cx - 26, cy - 40), Vector2(cx - 40, cy - 70), Vector2(cx - 120, cy - 70)]), QCOL.current, 8, 70.0)
 	txt(Vector2(cx - 130, cy), "current in the coil", QCOL.current.darkened(0.2), 16, 1, true)
@@ -222,7 +223,7 @@ func p_rl_rise(r: Rect2) -> void:
 	var L := rloop(lr, {"left": [{"k": "pack", "cells": 4, "plus_at_a": false, "len": 90, "id": "s"}], "top": [{"k": "coil", "len": 150, "id": "l"}, {"k": "res", "ohms": 0.0, "len": 90, "id": "ra"}]}, true, 8, clampf(ifin * 3.0, 30.0, 200.0))
 	txt(L.at.s + Vector2(-34, 0), "%s V" % num(sup), QCOL.voltage.darkened(0.3), 16, 1, true)
 	var lp: Vector2 = L.at.l
-	for k in 3: c.draw_arc(lp + Vector2(0, 10), 40.0 + k * 14.0, 0.2, PI - 0.2, 16, Color(QCOL.field, clampf(ifin / 40.0, 0.2, 0.8)), 2.5, true)
+	for k in 3: darc(lp + Vector2(0, 10), 40.0 + k * 14.0, 0.2, PI - 0.2, 16, Color(QCOL.field, clampf(ifin / 40.0, 0.2, 0.8)), 2.5, true)
 	txt(lp + Vector2(0, -34), "%s mH" % num(pf("lMh", 100.0)), QCOL.field.darkened(0.0), 16, 0, true)
 	txt(lp + Vector2(0, 80), "winding %s" % ohm(pf("rWinding", 160.0)), QCOL.resistance.darkened(0.1), 16, 0, true)
 	ring(lp, 60.0, QCOL.power)
@@ -257,23 +258,24 @@ func p_cap_series(r: Rect2) -> void:
 	var h1 := (ym - y0 - 30) ; var h2 := (y1 - ym - 30)
 	bracket(Vector2(x - 90, y0 + 20), Vector2(x - 90, ym - 6), QCOL.voltage, "%s V" % num(vf("v1", 10.0)), -1)
 	bracket(Vector2(x - 90, ym + 6), Vector2(x - 90, y1 - 20), QCOL.voltage, "%s V" % num(vf("v2", 4.0)), -1)
-	txt(Vector2(x + 220, ym), "the same charge on each the smaller capacitor takes the bigger share", DIM, 16, -1)
+	txt(Vector2(x + 150, ym - 15), "the same charge on each", DIM, 16, -1); txt(Vector2(x + 150, ym + 15), "the smaller capacitor takes the bigger share", DIM, 16, -1)   # two lines, right of the capacitor names
 	txt(Vector2(x - 130, y0 - 6), "%s V" % num(vin), QCOL.voltage.darkened(0.3), 16, 1, true)
 
 func p_cap_rules(r: Rect2) -> void:
-	var cy := r.get_center().y
+	var cy := r.position.y + r.size.y * 0.46
 	txt(Vector2(r.position.x + r.size.x * 0.25, r.position.y + 24), "side by side", INK, 18, 0, true); txt(Vector2(r.position.x + r.size.x * 0.75, r.position.y + 24), "in a row", INK, 18, 0, true)
 	plates(Vector2(r.position.x + r.size.x * 0.17, cy), 80.0, 40.0, 2, 8.0); plates(Vector2(r.position.x + r.size.x * 0.33, cy), 80.0, 40.0, 2, 8.0)
-	txt(Vector2(r.position.x + r.size.x * 0.25, cy + 80), "plates add: C = C1 + C2", QCOL.charge.darkened(0.1), 16, 0, true); txt(Vector2(r.position.x + r.size.x * 0.25, cy + 106), "more charge for the same push", DIM, 16, 0)
+	txt(Vector2(r.position.x + r.size.x * 0.25, cy + 66), "plates add: C = C1 + C2", QCOL.charge.darkened(0.1), 16, 0, true); txt(Vector2(r.position.x + r.size.x * 0.25, cy + 96), "more charge for the same push", DIM, 16, 0)
 	var x := r.position.x + r.size.x * 0.75
-	plates(Vector2(x, cy - 40), 90.0, 36.0, 0, 8.0); plates(Vector2(x, cy + 50), 90.0, 36.0, 0, 8.0)
-	txt(Vector2(x, cy + 130), "the gaps add: less capacitance", QCOL.charge.darkened(0.1), 16, 0, true)
+	plates(Vector2(x, cy - 34), 90.0, 36.0, 0, 8.0); plates(Vector2(x, cy + 36), 90.0, 36.0, 0, 8.0)
+	txt(Vector2(x, cy + 82), "the gaps add: less capacitance", QCOL.charge.darkened(0.1), 16, 0, true)
 
 func p_half_cv2(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.42; var cy := r.get_center().y
-	plates(Vector2(cx, cy), 160.0, 56.0, 4, 10.0); ring(Vector2(cx, cy), 120.0, QCOL.power)
-	txt(Vector2(cx, cy + 140), uf(pf("cUf", 6.8)), QCOL.charge.darkened(0.1), 18, 0, true)
-	txt(Vector2(cx, cy - 150), "energy stored: grows with the square of the volts", QCOL.power.darkened(0.1), 16, 0, true)
+	var rad := minf(120.0, (r.size.y - 84.0) * 0.5); var k := rad / 120.0   # the ring and the plates shrink so the two words fit above and below
+	plates(Vector2(cx, cy), 160.0 * k, 56.0 * k, 4, 10.0 * k); ring(Vector2(cx, cy), rad, QCOL.power)
+	txt(Vector2(cx, r.end.y - 14), uf(pf("cUf", 6.8)), QCOL.charge.darkened(0.1), 18, 0, true)
+	txt(Vector2(cx, r.position.y + 14), "energy stored: grows with the square of the volts", QCOL.power.darkened(0.1), 16, 0, true)
 
 func p_share_charge(r: Rect2) -> void:
 	var rr := cf("r", 160.0)
@@ -288,6 +290,6 @@ func p_share_charge(r: Rect2) -> void:
 	line(Vector2(x + 30, y - 70), Vector2(x + 130, y - 70), INK, 3.0); sw(Vector2(x + 130, y - 70), Vector2(x + 220, y - 70), true); res(Vector2(x + 220, y - 70), Vector2(x + 340, y - 70), rr, 70.0, true); line(Vector2(x + 340, y - 70), Vector2(x + 450, y - 70), INK, 3.0)
 	line(Vector2(x + 30, y + 30), Vector2(x + 30, y + 60), SLATE, 3.0); line(Vector2(x + 450, y + 30), Vector2(x + 450, y + 60), SLATE, 3.0); line(Vector2(x + 30, y + 60), Vector2(x + 450, y + 60), SLATE, 3.0)
 	vlab(Vector2(x + 280, y - 104), ohm(rr)); txt(Vector2(x + 175, y - 104), "switch", INK, 16, 0)
-	txt(Vector2(x + 240, y + 100), "the charge spreads over both: %s V each" % num(rf("vShared", 10.0)), QCOL.voltage.darkened(0.3), 16, 0, true)
-	var hx := x + 240.0
-	tag(Vector2(hx, y + 138), "heat in the resistor: %s mJ" % num(rf("heat", 1.0)), QCOL.power.darkened(0.1), 16)
+	# the words stand between the two wires, in four short lines, clear of the capacitor names below
+	txt(Vector2(x + 240, y - 44), "the charge spreads over both:", QCOL.voltage.darkened(0.3), 16, 0, true); txt(Vector2(x + 240, y - 16), "%s V each" % num(rf("vShared", 10.0)), QCOL.voltage.darkened(0.3), 16, 0, true)
+	txt(Vector2(x + 240, y + 12), "heat in the resistor:", QCOL.power.darkened(0.1), 16, 0, true); txt(Vector2(x + 240, y + 40), "%s mJ" % num(rf("heat", 1.0)), QCOL.power.darkened(0.1), 16, 0, true)

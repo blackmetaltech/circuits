@@ -72,17 +72,23 @@ func cur_step() -> Dictionary:
 func _ready() -> void:
 	var ui = wb.ui
 	var vs := get_viewport().get_visible_rect().size
-	var shade := ColorRect.new(); shade.color = Color(0, 0, 0, 0.45); shade.set_anchors_preset(Control.PRESET_FULL_RECT); shade.name = "Shade"; add_child(shade)
+	# 12-06 round 2 (Sigrid): a sheet of paper laid on the bench, not a web pop-up: the bench stays visible round it (a lighter shade),
+	# square paper corners, a cast shadow offset down and right as from the lamp, two strips of masking tape at the top, a thin rule
+	# under the heading, the heading typed like the repair ticket
+	var shade := ColorRect.new(); shade.color = Color(0, 0, 0, 0.30); shade.set_anchors_preset(Control.PRESET_FULL_RECT); shade.name = "Shade"; add_child(shade)
 	panel = PanelContainer.new(); panel.name = "PrimerCard"; add_child(panel)
-	var sb := StyleBoxFlat.new(); sb.bg_color = PAPER; sb.set_corner_radius_all(8); sb.border_width_top = 6; sb.border_color = ACC
-	sb.shadow_color = Color(0, 0, 0, 0.5); sb.shadow_size = 18
-	sb.content_margin_left = 26; sb.content_margin_right = 26; sb.content_margin_top = 16; sb.content_margin_bottom = 18
+	var sb := StyleBoxFlat.new(); sb.bg_color = PAPER; sb.set_corner_radius_all(2)
+	sb.border_width_bottom = 2; sb.border_width_right = 1; sb.border_color = PAPER.darkened(0.14)
+	sb.shadow_color = Color(0, 0, 0, 0.55); sb.shadow_size = 14; sb.shadow_offset = Vector2(5, 9)
+	sb.content_margin_left = 26; sb.content_margin_right = 26; sb.content_margin_top = 18; sb.content_margin_bottom = 18
 	panel.add_theme_stylebox_override("panel", sb)
+	panel.draw.connect(_draw_paper)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 8); panel.add_child(v)
 	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 14); v.add_child(head)
-	title_l = ui._lab(head, "", 25, INK, ui.f_semi); title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; title_l.name = "CardTitle"
-	card_l = ui._lab(head, "", 17, DIM, ui.f_sans); card_l.name = "CardCount"
-	count_l = ui._lab(head, "", 17, DIM, ui.f_sans); count_l.name = "StepCount"
+	title_l = ui._lab(head, "", 25, RED, ui.f_type); title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; title_l.name = "CardTitle"
+	card_l = ui._lab(head, "", 17, DIM, ui.f_sans); card_l.name = "CardCount"; card_l.visible = false   # Q4: one counter only (StepCount)
+	count_l = ui._lab(head, "", 17, DIM, ui.f_type); count_l.name = "StepCount"
+	var rule := ColorRect.new(); rule.color = Color(RED, 0.55); rule.custom_minimum_size = Vector2(0, 2); rule.name = "HeadRule"; v.add_child(rule)
 	pic = Control.new(); pic.name = "Picture"; pic.draw.connect(_draw_pic); v.add_child(pic)
 	painter = PrimerPics.new(); painter.setup(pic, ui)
 	step_l = ui._lab(v, "", 21, INK, ui.f_semi); step_l.name = "StepTitle"
@@ -98,6 +104,17 @@ func _ready() -> void:
 	go(at)
 	get_viewport().size_changed.connect(func(): _layout(get_viewport().get_visible_rect().size); _reserve())
 	ui.resized_fonts.connect(func(): if is_inside_tree(): _layout(get_viewport().get_visible_rect().size); go(at))   # Q12: fonts changed size
+
+## masking tape at the two top corners, over the paper's edge (drawn on the panel, under its text)
+func _draw_paper() -> void:
+	var w := panel.size.x
+	var tape := Color(0.86, 0.80, 0.62, 0.82)
+	for side: float in [-1.0, 1.0]:
+		var cx: float = w * 0.5 + side * (w * 0.5 - 46.0)
+		panel.draw_set_transform(Vector2(cx, 2.0), deg_to_rad(-side * 8.0), Vector2.ONE)
+		panel.draw_rect(Rect2(-38.0, -11.0, 76.0, 22.0), tape, true)
+		panel.draw_rect(Rect2(-38.0, -11.0, 76.0, 22.0), Color(0.55, 0.48, 0.32, 0.35), false, 1.0)
+	panel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func card_width(vs: Vector2) -> float: return clampf(vs.x * 0.64, 640.0, 1200.0)
 
@@ -155,8 +172,8 @@ func go(i: int) -> void:
 	var cd := cur_card(); var s := cur_step()
 	var ci: int = flat[at][0]; var si: int = flat[at][1]
 	title_l.text = str(cd.get("title", "How it works"))
-	card_l.text = "Card %d of %d" % [ci + 1, cards.size()] if cards.size() > 1 else ""
-	count_l.text = "%d / %d" % [si + 1, (cd.steps as Array).size()]
+	card_l.text = ""
+	count_l.text = "Page %d of %d" % [at + 1, flat.size()]   # Q4: one counter over every page of every card (was "Card 2 of 3" beside "1 / 3")
 	step_l.text = str(s.get("title", ""))
 	text_l.text = str(s.get("text", ""))
 	formula_l.text = str(s.get("formula", "")); formula_l.visible = formula_l.custom_minimum_size.y > 0.0
