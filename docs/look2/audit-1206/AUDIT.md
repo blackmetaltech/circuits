@@ -236,3 +236,107 @@ buttons as drawn keys, the 3-4 schematic tangle and 2-1's "ADC input" label cros
 tier now has two shadowed lamp lights (the core's shadow is off on low).
 
 Sigrid Halvorsen, Art Director
+
+# Round 3, 12-06
+
+Same method (GPU, 1920x1080, throwaway save, `scripts/shot.sh`), a full fresh sweep of all 43 entries after the fixes:
+`sweep3/sheet-1.jpg` .. `sheet-6.jpg`; R-3 with its safety card read (`CB_REPAIR_SAFE=1`); low tier `sweep3/low-1-1.jpg`,
+`low-5-1.jpg` (`CB_QUALITY=low`).
+
+**Verdict: mean 6.9 over 43 entries (296 / 43; round 2 ended at 6.5), 30 at 7 or more (was 13).** The bench now has a
+customer in it: a gadget on the mat for most chapter jobs, a subject in the title's lamp pool, a television you can read.
+What holds the last 13 under 7 is placement (the device prop sits under the ticket on 2-2, 6-1, 6-2, 6-5), two sparse
+idea cards, the long 6-7 exam card, and leads (not judged here).
+
+## 1. What landed
+
+- **5eae2dd, R-3 and R-2.** R-3: grey-green funnel glass, graphite coating with a sheen, the cabinet's inside lifted, a brown
+  phenolic main board on the chassis floor, a shadowless clamp lamp over the turned set. The bench mirror had a lit diffuse
+  and read as a tan card; it is dark glass. R-2: the open lid's inside is unpainted dark ABS with ribs, a rib ring, the window
+  bezel, latch hook, a caution sticker and a rubbed seat ring; scuffs on the paint.
+- **917a714, exam cards.** The givens on a lighter paper card with tape and a typed red heading, one statement (or one value)
+  to a line, then the circuit sketched in ink (the exam slip's figure at 300 px, hand labels 16 px). Two figure labels moved
+  off their own drawing (5-5 RB value, 3-4 capacitor values). ExamBrief keeps every given (ticket flow, exam-givens test green).
+- **e7a48ef, title and the customer's device.** Title: R-1's cassette player opened with its board on a service tray in the
+  lamp pool, and a soft wide fill. Chapter jobs: one procedural prop kit (box with lcd, buttons, knobs, grille, keys; torch,
+  heater tube, toy car, LED reel, sealed puck) in the device's colours, back off, left of the case behind the bin; a solid for
+  the router. No prop on exams, 4-1, 4-4, 5-1, 6-6. Wires and bench_frame stayed green.
+- **d3f394d, R-1, card keys, 6-2.** R-1's door is a smoked charcoal frame apart from the pale body. Idea cards: Skip and Back
+  are drawn keys on the paper with their shortcut caps (Esc, arrows); Next stays the amber key. 6-2 page 1: "a stage draws
+  current" moved off the sensor box's edge.
+- **Low tier:** 1-1 and 5-1 read (flatter light, the case interior darker); look2_frame green (72).
+
+Not landed:
+- **Q7, the title's version.** It still reads v0.6.0. `src/version-sync.test.ts` ties package.json, project.godot and the
+  presets to the newest CHANGELOG heading and to the site button, wiki status and README banner. So showing 0.7.0 needs a
+  `[0.7.0]` heading and the site at 0.7.0, which the release rule forbids before the owner plays. A sync script and test were
+  written and set aside. Decision for the manager: a `[0.7.0] - unreleased` heading, with the site checks reading the newest
+  *released* heading, or a dev suffix on the title.
+- **primer_flow catching 6-2 first.** With 2-3 px of paper required beside a label, the check catches 6-2 and 31 other
+  labels that touch a line at 1080p (meter labels, plate signs). Placement could clear most of them but pushed others past
+  24 px. Reverted. The 6-2 label was fixed by hand.
+- **Schematics** (3-4 tangle, 2-1 "ADC input" label, 5-4 load block over the OUT/GND tags) and the ch4/ch5 card diagrams:
+  not reached.
+
+## 2. Scores, round 3 (fresh sweep)
+
+| Entry | R2 | R3 | The one thing that would raise it |
+|---|---|---|---|
+| Title | 5.5 | 7 | The version from the build (Q7). |
+| 0-0 | 6.5 | 6.5 | Nothing on the board to look at. |
+| 1-1 | 6.5 | 7 | |
+| 1-2 | 7 | 7 | The bike light sits under the ticket. |
+| 1-3 | 7 | 7 | |
+| 1-4 | 7.5 | 6.5 | The toy car's body glows orange in the lamp: tone it down. |
+| 1-5 | 6 | 7 | |
+| 2-1 | 7 | 7.5 | |
+| 2-2 | 7 | 6.5 | The junction box is under the ticket. |
+| 2-3 | 6.5 | 7 | |
+| 2-4 | 6 | 7 | |
+| 3-1 | 6.5 | 7 | The flash window reads as a lamp. |
+| 3-2 | 7.5 | 7 | The button box's back plate is louder than the box. |
+| 3-3 | 7 | 7.5 | |
+| 3-4 | 6 | 7 | |
+| 4-1 | 7 | 7 | |
+| 4-2 | 6.5 | 6.5 | The radio crowds the bin. |
+| 4-3 | 7 | 7 | |
+| 4-4 | 6.5 | 6.5 | Nothing says bench supply. |
+| 4-5 | 6 | 7 | |
+| 5-1 | 7.5 | 7.5 | |
+| 5-2 | 6.5 | 7 | |
+| 5-3 | 7 | 7 | |
+| 5-4 | 6.5 | 7 | |
+| 5-5 | 5.5 | 7 | |
+| 6-1 | 7 | 6.5 | The preamp is under the ticket. |
+| 6-2 | 6.5 | 6.5 | The pH meter is under the ticket. |
+| 6-3 | 6.5 | 7 | |
+| 6-4 | 6.5 | 6.5 | The blue lead runs out of the frame (wires). |
+| 6-5 | 6.5 | 6.5 | The thermostat is under the ticket. |
+| 6-6 | 6.5 | 6.5 | Nothing of your own generator on the mat. |
+| 6-7 | 6 | 6.5 | The card is long; the figure is below the fold. Shorter text. |
+| R-1 | 7 | 7.5 | |
+| R-2 | 6.5 | 7 | |
+| R-3 | 5 | 7 | |
+| Result 1-2 | 6.5 | 7 | |
+| Card ch1 | 6.5 | 7 | |
+| Card ch2 | 6.5 | 7 | |
+| Card ch3 | 6.5 | 7 | |
+| Card ch4 | 6 | 6.5 | The diagram is sparse for the space. |
+| Card ch5 | 6 | 6 | "small" and "big" crowd the transistor symbol. |
+| Card ch6 | 6.5 | 7 | |
+| Card R | 6.5 | 7 | |
+
+Mean 6.9 (296 / 43). At 7 or more: 30. Smallest text: toolbar key hints about 13 px and bin tags 15 px (not touched);
+exam figure hand labels 16 px.
+
+## 3. Left for round 4
+
+1. Prop placement: move the prop right of the ticket's shadow (about 0.04 m further right and 0.02 m back) on jobs whose
+   ticket is long (2-2, 6-1, 6-2, 6-5, 1-2); tone the 1-4 car body and the 3-1 flash window.
+2. Q7 decision (above).
+3. The schematics (3-4, 2-1, 5-4), the ch4 and ch5 cards.
+4. 6-7 exam card: trim the prose so the figure is in view.
+5. Not checked: 1280x800 and 2560x1440 by eye for the props and exam cards (the flows check the frame and the givens),
+   orbit and zoom, pad and touch.
+
+Sigrid Halvorsen, Art Director

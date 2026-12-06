@@ -42,6 +42,19 @@ const INFL := 0.008          ## a tall solid's footprint is grown by this (and t
 const DS := 0.001            ## the curve is sampled every millimetre along the route
 const OWN_ZONE := 0.015      ## the solid an end plugs into is not an obstacle within this of that end (the wire check's end zone)
 const END_FREE := 0.006      ## the wire checks leave out this much at each end
+## 12-06 (art director's lead list): route preferences, costs on the plan grid (a cost, never a wall: a lead that has no other way still gets there).
+## They read the bench's hint (Workbench._route_hint, grid.hint): the case's footprint and the work view's frame on the mat.
+const FRAME_W := 30.0        ## a cell outside the work view (the control bar's edge, the frame's sides) costs this much to cross
+const INSIDE_K := 6.0        ## a lead that crosses the case's wall pays this much more per metre inside it: it crosses where the way in is shortest, then drops
+const PIN_FREE := 0.045      ## ... except within this of the pin it goes to: a pin near a wall does not pull the lead over the wall beside it (a kink at the wall top)
+const PART_X := 4.0          ## a cell over a part's body costs this much more (the lead goes round the parts by the wall's side when it can), but not at its own end
+const PART_END := 0.015      ## ... which is the part its end sits on: no extra cost within this of an end
+const CROSS_X := 20.0        ## crossing a lead laid before costs this many times what the variant says: leads lie side by side, one does not cross another where a way round exists
+const WALL_BAND := 0.006     ## the wall's band: inside the case's footprint, less this, is the case's inside
+## 12-06 (art director's lead list): route preferences (the work view's frame, the way over the case's wall, parts, crossing a lead laid before). OFF until
+## each is clean on every job: with them on, the smoothness and span rows of look2_wires_flow fail on 5-1, 6-7, 2-3 and 6-4 (docs/look2/audit-1206/BUGS.md).
+## CB_LEAD_PREFS=1 switches them on (a QA / development switch, like CB_LEAD_CURVE).
+static var PREFS := OS.get_environment("CB_LEAD_PREFS") == "1"
 
 ## build() runs on the rope worker threads: it writes no static state but these two counters, under a lock
 static var builds := 0       ## curves built since start
@@ -424,6 +437,7 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 	cr.end = Vector2i(mini(c1.x, BNX), mini(c1.y, BNZ))
 	var infl: float = float(v[0]) + r
 	var lift_w: float = float(v[4])
+	var hint: Dictionary = grid.get("hint", {}) if PREFS else {}
 	var wb := AABB(Vector3(rect.position.x - 0.02, -0.05, rect.position.y - 0.02), Vector3(rect.size.x + 0.04, 0.4, rect.size.y + 0.04))
 	var sols := CableRoute.cands(grid, wb)
 	for sl in sols:
@@ -443,6 +457,7 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 		var yc := bw.get_center().y
 		var x0 := maxi(floori((bw.position.x - gr - BX0) / CELL), cr.position.x); var x1 := mini(floori((bw.end.x + gr - BX0) / CELL), cr.end.x - 1)
 		var z0 := maxi(floori((bw.position.z - gr - BZ0) / CELL), cr.position.y); var z1 := mini(floori((bw.end.z + gr - BZ0) / CELL), cr.end.y - 1)
+		var is_part := str(sl[1]).begins_with("part")
 		var cost := 1.0 + 3.0 * lift_w * maxf(bw.end.y - FLOOR, 0.0) / 0.01
 		# a floor (the board, a case's bottom, the lid lying on the mat: wide and thin) is where a lead lies, not something it climbs
 		if bw.size.y < 0.006 and bw.size.x > 0.06 and bw.size.z > 0.06: cost = 1.15
@@ -461,9 +476,34 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 				if near_end: continue
 				if kin: W[i] = maxf(W[i], own_cost)
 				elif tall: W[i] = -1.0
-				else: W[i] = maxf(W[i], cost)
+				else:
+					var cx := cost
+					if is_part and PREFS and pc.distance_to(P0) > PART_END and pc.distance_to(P1) > PART_END: cx += PART_X
+					W[i] = maxf(W[i], cx)
+	# a lead from outside the case to a pin in it (the instruments stand outside): what is inside the walls costs more per metre, so the lead
+	# stays on the mat for as long as it can and crosses where the way in is shortest, then drops
+	if hint.has("case"):
+		var cs: Rect2 = hint.case
+		if cs.has_point(P0) != cs.has_point(P1):
+			var core := cs.grow(-WALL_BAND)
+			var pin_in := P0 if cs.has_point(P0) else P1
+			for z in range(cr.position.y, cr.end.y):
+				for x in range(cr.position.x, cr.end.x):
+					var i3 := z * BNX + x
+					if W[i3] < 0.0: continue
+					if core.has_point(Vector2(BX0 + (float(x) + 0.5) * CELL, BZ0 + (float(z) + 0.5) * CELL)) and Vector2(BX0 + (float(x) + 0.5) * CELL, BZ0 + (float(z) + 0.5) * CELL).distance_to(pin_in) > PIN_FREE: W[i3] *= INSIDE_K
+	# the work view's frame: a lead does not run out of the picture (the 6-4 supply's third lead ran out of the bottom right)
+	if hint.has("frame_lo"):
+		var flo: PackedFloat32Array = hint.frame_lo; var fhi: PackedFloat32Array = hint.frame_hi
+		for z in range(cr.position.y, cr.end.y):
+			var lo_x := flo[z]; var hi_x := fhi[z]
+			for x in range(cr.position.x, cr.end.x):
+				var xc := BX0 + (float(x) + 0.5) * CELL
+				if xc >= lo_x and xc <= hi_x: continue
+				var i4 := z * BNX + x
+				if W[i4] >= 0.0: W[i4] += FRAME_W
 	# the leads laid before: crossing one costs (it goes over it); where it lies high (over a case) the cost is the same
-	var pw: float = float(v[1])
+	var pw: float = float(v[1]) * (CROSS_X if PREFS else 1.0)
 	for pr in priors:
 		var L: PackedVector3Array = pr[0]
 		var rr: float = float(pr[1]) + r + GAP

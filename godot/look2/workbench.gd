@@ -486,8 +486,7 @@ func set_view(v: int, snap := false) -> void:
 			else:
 				# 0.6 work view (Sigrid: the case was a quarter of the frame and the meter the biggest thing on screen): the open case
 				# about 45 % of the width, set right of the paper ticket. Visible width = 2 tan(19 deg) x aspect x distance.
-				var wp := work_pose(get_viewport().get_visible_rect().size.aspect())
-				if repair_desk: wp = repair_desk.view_pose(wp)   # chapter 9 hook: the gadget as the hero while closed; board and gadget once open
+				var wp := work_view_pose(get_viewport().get_visible_rect().size.aspect())
 				g_tgt = wp[0]; g_yaw = wp[1]; g_pitch = wp[2]; g_dist = wp[3]
 		3: g_tgt = (scope.global_position + Vector3(-0.06, 0.075, 0)) if scope else Vector3(-0.3, 0.08, -0.25); g_yaw = deg_to_rad(14.0); g_pitch = deg_to_rad(-10.0); g_dist = 0.48
 		4: g_tgt = (fan.global_position + Vector3(0, 0.07, 0)) if fan else Vector3(0.03, 0.07, -0.24); g_yaw = deg_to_rad(-20.0); g_pitch = deg_to_rad(-14.0); g_dist = 0.42
@@ -503,6 +502,12 @@ func set_view(v: int, snap := false) -> void:
 const CASE_SHARE := 0.46   # 12-06 round 2 (Sigrid): 0.40 left the board small in a wide mat; the set moved in to keep the meter whole in frame
 const CASE_X := 0.485
 const CASE_FLOOR := 0.895
+## View 2's pose for a window aspect, the chapter 9 hook included (the gadget as the hero while closed; board and gadget once open).
+func work_view_pose(aspect: float) -> Array:
+	var wp := work_pose(aspect)
+	if repair_desk: wp = repair_desk.view_pose(wp)
+	return wp
+
 const WORK_YAW := 2.0
 const WORK_PITCH := -24.0
 func work_pose(aspect: float) -> Array:
@@ -790,17 +795,6 @@ func back_to_title() -> void:
 	_title_still(true)
 	set_view(2); changed.emit()
 
-## The customer's device (art read 12-06), the thing the board came out of: left of the case, behind the bin, its back off. Freed with
-## board_root's children when the next job opens.
-const DEVICE_PROP := preload("res://look2/device_prop.gd")
-func _device_prop(id: String) -> void:
-	if not DEVICE_PROP.has_prop(id) or case_node == null or case_node is RepairGadget: return
-	var dp: Node3D = DEVICE_PROP.new(); board_root.add_child(dp); dp.name = "DeviceProp"
-	var c := case_node.global_position
-	dp.global_position = Vector3(c.x - case_node.size.x * 0.5 - 0.072, c.y - 0.0165, c.z - 0.095)   # on the mat, where the case stands
-	dp.rotation.y = deg_to_rad(18.0); dp.scale = Vector3.ONE * 0.8
-	dp.build(id)
-
 ## the title's still life (an opened cassette player and its board on a tray) is on the bench only on the title
 func _title_still(on: bool) -> void:
 	if not on:
@@ -820,7 +814,7 @@ func _after_open() -> void:
 	for sfx_node in smoke_fx: if is_instance_valid(sfx_node): sfx_node.queue_free()
 	smoke_fx.clear()
 	board = Board3D.new(); board_root.add_child(board)
-	board.build(int(backend.ticket.board.w), int(backend.ticket.board.h), backend.ticket.board.connectors)
+	board.build(int(backend.ticket.board.w), int(backend.ticket.board.h), backend.ticket.board.connectors, backend.parts.filter(func(q): return bool(q.get("fixed", false))).map(func(q): return q.get("pins", [])))
 	var c := Vector3((board.w - 1) * P * 0.5, 0, (board.h - 1) * P * 0.5)
 	board.position = Vector3(-0.02, 0.003 + 0.012 + MeshKit.BOARD_T, 0.07) - c
 	board.set_keepout(backend.bench_q.get("keepOut", []), str(backend.mains.get("keepOut", "")))   # 4-1: the mains side of the board
@@ -837,7 +831,6 @@ func _after_open() -> void:
 		case_node.global_position = board.to_global(c)
 		case_node.set_state("closed", false)
 		if case_node is RepairGadget: repair_desk = RepairDesk.new(); add_child(repair_desk); repair_desk.setup(self, case_node)   # chapter 9 hook
-		_device_prop(str(backend.ticket.get("id", "")))
 	_layout_for_ticket()
 	_cables()
 
@@ -1009,10 +1002,10 @@ func sync_board() -> void:
 		_settle_left -= 1
 		if _settle_left == 0: _settle_gen += 1; _solids_at = -1; settled = true
 	_lead_route_sig = ssig + "|" + str(_settle_gen)
-	var tw := Time.get_ticks_usec(); var ca0 := _collect_acc
+	var tw := _wnow(); var ca0 := _collect_acc
 	if bench_moved or settled: _cables()   # in the order of _route_rank
 	_meter_leads(); _probes()
-	wire_us += Time.get_ticks_usec() - tw - (_collect_acc - ca0)
+	wire_us += _wnow() - tw - (_collect_acc - ca0)
 	_refresh_targets()   # 0.5: the target rings follow the board
 
 var _lead_route_sig := ""   ## what the leads' own signatures read: the bench and the settle count, never a probe's pad
@@ -1217,6 +1210,7 @@ func solids(skip: Array = [], _except_key := "") -> Array:
 						for bb in (wires3d[k] as Wire3D).seg_boxes(): _static.append(CableRoute.world_box(board.global_transform * bb, "wire " + str(k)))
 			_grid = CableRoute.grid_of(_static)
 			_rim_colliders()
+			_grid["hint"] = _route_hint()
 			_mark_dirty()
 			_static_ok = true
 		var dyn: Array = []
@@ -1234,6 +1228,54 @@ func solids(skip: Array = [], _except_key := "") -> Array:
 		if not _grid_out.is_empty(): _grid_out["x"] = dyn; _grid_in["x"] = dyn   # a probe's body is a solid on both sides of the rim
 		_solids = _static + dyn
 	return _solids if skip.is_empty() else CableRoute.collect(self, [cables_root] + skip)
+
+## 12-06 (art director's lead list): what the lead curves need to know about the bench besides its solids, read from the grid's "hint" by
+## LeadCurve: {case: Rect2, the footprint of the case or tray the leads from the instruments cross into; case_top; frame_lo, frame_hi:
+## per row of the plan grid (LeadCurve.BZ0, CELL) the x range of the mat that the work view shows at every window shape the frame flows
+## hold, less a margin}. Nothing here changes while the bench stands still, so the same bench always gives the same curves.
+const FRAME_ASPECTS := [16.0 / 9.0, 16.0 / 10.0]
+const FRAME_MARGIN := Vector2(0.94, 0.78)   ## the share of the frame's half width kept, and the lowest screen y (above the control bar)
+func _route_hint() -> Dictionary:
+	var h := {}
+	if mode != "job" or case_node == null or not is_instance_valid(case_node) or board == null: return h
+	var box := AABB(); var have := false
+	if not _rim.is_empty(): box = _rim.outer; have = true
+	elif case_node.has_method("tray_box"):
+		var tb = case_node.tray_box()
+		if tb is AABB: box = tb; have = true
+	if have:
+		h["case"] = Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+		h["case_top"] = box.end.y
+	var rows := LeadCurve.BNZ
+	var lo := PackedFloat32Array(); lo.resize(rows); lo.fill(-INF)
+	var hi := PackedFloat32Array(); hi.resize(rows); hi.fill(INF)
+	var y_mat := CableRoute.FLOOR + 0.002
+	for asp in FRAME_ASPECTS:
+		var pose: Array = work_view_pose(asp)
+		var pos: Vector3 = (pose[0] as Vector3) + Vector3(0, 0, float(pose[3])).rotated(Vector3.RIGHT, float(pose[2])).rotated(Vector3.UP, float(pose[1]))
+		var bs := Basis.looking_at((pose[0] as Vector3) - pos, Vector3.UP)
+		var f := 1.0 / tan(deg_to_rad(cam.fov * 0.5))
+		var poly := PackedVector2Array()
+		for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var sx: float = c.x * FRAME_MARGIN.x
+			var sy: float = -FRAME_MARGIN.y if c.y < 0.0 else 0.97
+			var ray := (bs * Vector3(sx * asp / f, sy / f, -1.0)).normalized()
+			if ray.y > -0.02: ray = Vector3(ray.x, -0.02, ray.z).normalized()   # (a ray at the horizon meets the mat far away)
+			var t := (y_mat - pos.y) / ray.y
+			var q := pos + ray * t
+			poly.append(Vector2(q.x, q.z))
+		for r in rows:
+			var zc := LeadCurve.BZ0 + (float(r) + 0.5) * LeadCurve.CELL
+			var xa := INF; var xb := -INF
+			for i in 4:
+				var p0 := poly[i]; var p1 := poly[(i + 1) % 4]
+				if (p0.y - zc) * (p1.y - zc) > 0.0 or is_equal_approx(p0.y, p1.y): continue
+				var xx := p0.x + (p1.x - p0.x) * (zc - p0.y) / (p1.y - p0.y)
+				xa = minf(xa, xx); xb = maxf(xb, xx)
+			if xa > xb: lo[r] = INF; hi[r] = -INF
+			else: lo[r] = maxf(lo[r], xa); hi[r] = minf(hi[r], xb)
+	h["frame_lo"] = lo; h["frame_hi"] = hi
+	return h
 
 ## 0.7 (W1): the case's rim and the two sets of colliders of a guided lead (RimGuide); {} when the bench has no case with a rim
 var _rim := {}
@@ -1294,6 +1336,17 @@ static func _route_rank(key: String) -> int:
 var _ropes := {}            ## lead key -> Rope
 var _rope_order: Array = [] ## the keys in the fixed lay order (_route_rank)
 var _rope_binds := {}       ## lead key -> [MeshInstance3D or null, radius, sides, Callable or null]
+## 12-06: the clock of the wire-work rows (wire_us, wire_max_us, route_usec). The flow sets `wire_cpu_clock`: the main thread's own CPU time
+## (/proc/thread-self/schedstat, ns on the CPU), so a loaded machine that takes the core away for 40 ms does not count as 40 ms of wire work; the same
+## budgets (2 / 3 ms) then measure what the code spends, not what the machine does. The game keeps the wall clock (no file read per call).
+static var wire_cpu_clock := false
+static func _wnow() -> int:
+	if wire_cpu_clock:
+		var f := FileAccess.open("/proc/thread-self/schedstat", FileAccess.READ)
+		if f != null:
+			var t := f.get_line().split(" ")
+			if t.size() >= 1 and str(t[0]).is_valid_int(): return int(int(t[0]) / 1000)
+	return Time.get_ticks_usec()
 var wire_us := 0            ## wire work (routing, ropes, lead meshes) in the frame being processed
 var wire_max_us := 0        ## the most any frame spent on wire work since the flow reset it
 var rope_rest_frames := -1  ## frames from the last bench lay-out until every rope was at rest (-1: not yet)
@@ -1303,7 +1356,7 @@ const ROPE_ITERS := 16      ## rope iterations per call
 const ROPE_WORK := 900      ## point-iterations per frame, all ropes
 var lead_ends := {}          ## lead key -> [a, b]: the ends the bench last asked for (the drawn lead reaches them; tests/look2_wires_flow, Q37)
 func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, slack: float, lateral := 0.0, body := Vector3.INF) -> PackedVector3Array:
-	var t0 := Time.get_ticks_usec()
+	var t0 := _wnow()
 	lead_ends[key] = [a, b]
 	if _rope_gid >= 0:
 		# a batch is running on the worker threads: nothing here touches the ropes meanwhile (and nothing waits for them); the call is
@@ -1311,10 +1364,10 @@ func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: fl
 		_route_pending[key] = [a, da, b, db, r, slack, lateral, body]
 		var rp0: Rope = _ropes.get(key, null)
 		if rp0 != null: rp0.seen = true
-		route_usec += Time.get_ticks_usec() - t0
+		route_usec += _wnow() - t0
 		return _last_line.get(key, PackedVector3Array([a, b]))
 	if _static_ok == false or _solids_at < 0:   # the rim colliders come with the bench's solids (collecting them is counted apart from the wire work)
-		var tcs := Time.get_ticks_usec(); solids(); _collect_acc += Time.get_ticks_usec() - tcs
+		var tcs := _wnow(); solids(); _collect_acc += _wnow() - tcs
 	var rank := _route_rank(key)
 	var hp := hash([key, snappedf(r, 1e-5), snappedf(slack, 1e-4), snappedf(lateral, 1e-5), _rim_sig])   # (the case's rim: a lead guided on another case, or on none, is laid again) the leads laid before it are the rope's business (it keeps off them)
 	var he := hash([a.snapped(Vector3.ONE * 1e-5), da.snapped(Vector3.ONE * 1e-4), b.snapped(Vector3.ONE * 1e-5), db.snapped(Vector3.ONE * 1e-4)])
@@ -1359,7 +1412,7 @@ func _route(key: String, a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: fl
 			_guides_pack()
 		_rope_since = Engine.get_process_frames(); rope_rest_frames = -1
 	rp.seen = true
-	route_usec += Time.get_ticks_usec() - t0
+	route_usec += _wnow() - t0
 	_last_ctrl = rp.n
 	return rp.line if rp.born else PackedVector3Array([a, b])
 
@@ -1556,7 +1609,7 @@ func _rope_finish() -> void:
 	_rope_publish()
 
 func _rope_publish() -> void:
-	var t0 := Time.get_ticks_usec()
+	var t0 := _wnow()
 	for rp in _rope_jobs:
 		if _ropes.get(rp.key, null) != rp: continue
 		if not rp.born: continue
@@ -1582,7 +1635,7 @@ func _rope_publish() -> void:
 		var rb: Rope = _ropes.get(k, null)
 		if rb != null and rb.born and rb.line.size() >= 2 and _rope_binds.has(k): _rope_apply(rb)
 	_bind_pending = {}
-	wire_us += Time.get_ticks_usec() - t0
+	wire_us += _wnow() - t0
 	if not _route_pending.is_empty():   # what was asked while the batch ran
 		var pend := _route_pending
 		_route_pending = {}
@@ -1601,10 +1654,10 @@ func _rope_tick() -> void:
 	if not busy:
 		if _rope_since >= 0 and rope_rest_frames < 0: rope_rest_frames = Engine.get_process_frames() - _rope_since
 		return
-	var tc := Time.get_ticks_usec()
+	var tc := _wnow()
 	solids()
-	collect_us = Time.get_ticks_usec() - tc
-	var t0 := Time.get_ticks_usec()
+	collect_us = _wnow() - tc
+	var t0 := _wnow()
 	var births := 0
 	var jobs: Array = []
 	var snap := _grid.duplicate()   # the dynamic solids are replaced, never changed in place, so a shallow copy is a snapshot
@@ -1651,7 +1704,7 @@ func _rope_tick() -> void:
 				if i == 0: bin.clear()   # what the ropes let go of (nothing in this batch reads it)
 				(jobs[i] as Rope).work(ROPE_ITERS)
 			_rope_gid = WorkerThreadPool.add_group_task(task, jobs.size(), -1, false, "ropes")
-	wire_us += Time.get_ticks_usec() - t0
+	wire_us += _wnow() - t0
 
 ## (Rope.CURVE) the rest curves of every lead laid before `rp` (CableRoute.prior_of), in the lay order
 func _curve_priors(rp: Rope) -> Array:
@@ -1695,9 +1748,9 @@ func rope_reset_all() -> void:
 	_ropes.clear(); _rope_binds.clear(); lead_ends.clear(); _routed.clear(); _rope_order.clear(); _dirty.clear(); _guides.clear(); _route_pending.clear(); _last_line.clear(); _bind_pending.clear()
 	_probe_sig.clear(); _lead_sig = ""
 	_rope_since = Engine.get_process_frames(); rope_rest_frames = -1
-	var t0 := Time.get_ticks_usec(); var ca0 := _collect_acc
+	var t0 := _wnow(); var ca0 := _collect_acc
 	_cables(); _meter_leads(); _probes()
-	wire_max_us = maxi(wire_max_us, Time.get_ticks_usec() - t0 - (_collect_acc - ca0))   # the lay-out is one frame's wire work as well
+	wire_max_us = maxi(wire_max_us, _wnow() - t0 - (_collect_acc - ca0))   # the lay-out is one frame's wire work as well
 
 ## QA/shot hook (CB_LEADS=1 on a testbed device): the scope probe and both meter leads on pins of parts the engine accepts (an empty hole
 ## is refused, which is why CB_METER on a testbed device placed nothing). Pins far apart first; the first three that are accepted.
@@ -1801,13 +1854,13 @@ func _process(dt: float) -> void:
 		return
 	if not paused: backend.step(dt)
 	wire_us = 0
-	var tp0 := Time.get_ticks_usec()
+	var tp0 := _wnow()
 	_rope_collect()
-	var tp1 := Time.get_ticks_usec()
+	var tp1 := _wnow()
 	sync_board()
-	var tp2 := Time.get_ticks_usec()
+	var tp2 := _wnow()
 	_rope_tick()
-	var tp3 := Time.get_ticks_usec()
+	var tp3 := _wnow()
 	wire_max_us = maxi(wire_max_us, wire_us)
 	if OS.get_environment("CB_WIRE_TRACE") != "" and wire_us > 2000: print("WIRETRACE frame %d wire %d us: collect %d sync %d tick %d (solids %d, route %d)" % [Engine.get_process_frames(), wire_us, tp1 - tp0, tp2 - tp1, tp3 - tp2, collect_us, route_usec])
 	if OS.get_environment("CB_FRAMETIME") != "" and _ft_t > 3.0:   # QA hook: what the wires cost on the main thread, per frame, over the measured seconds

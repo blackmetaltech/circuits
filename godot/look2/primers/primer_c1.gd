@@ -331,8 +331,8 @@ func p_share_heat(r: Rect2) -> void:
 	txt(Vector2(r.position.x + r.size.x * 0.35, r.position.y + 28), "same power, three sizes", DIM, 16, 0)
 
 func p_emf(r: Rect2) -> void:
-	var cx := r.get_center().x; var cy := r.get_center().y + 10
-	var box := Rect2(cx - 190, cy - 70, 380, 140)
+	var cx := r.get_center().x; var cy := r.position.y + 90.0   # high enough that the meter and its cords fit under the box
+	var box := Rect2(cx - 190, cy - 55, 380, 110)
 	drect(box, Color(1, 1, 1, 0.2), true)
 	var o := box.position
 	var d := 12.0
@@ -344,9 +344,9 @@ func p_emf(r: Rect2) -> void:
 	line(Vector2(box.position.x, cy), a, INK, 3.0); line(Vector2(box.end.x - 30, cy), Vector2(box.end.x + 40, cy), INK, 3.0)
 	dot(Vector2(box.position.x, cy), 6.0, INK); dot(Vector2(box.end.x, cy), 6.0, INK)
 	line(Vector2(box.position.x, cy), Vector2(box.position.x - 60, cy), INK, 3.0)
-	var m := meter(Vector2(cx, box.end.y + 52), "%s V" % num(vf("emf", 4.8)), "voltage", 18)
+	var m := meter(Vector2(cx, box.end.y + 38), "%s V" % num(vf("emf", 4.8)), "voltage", 18)
 	leads(m, Vector2(box.end.x, cy + 4), Vector2(box.position.x, cy + 4))
-	txt(Vector2(cx, box.position.y - 24), "a battery, opened up. Nothing connected: no current.", DIM, 16)
+	txt(Vector2(cx, box.position.y - 18), "a battery, opened up. Nothing connected: no current.", DIM, 16)
 
 func p_sag(r: Rect2) -> void:
 	var ld := cf("load", 9.1); var emf := pf("emf", 4.8); var ri := pf("rInside", 1.6)
