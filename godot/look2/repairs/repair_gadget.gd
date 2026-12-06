@@ -20,7 +20,7 @@ const TAPE_GLTF := "res://look2/assets/models/portable_cassette_player/portable_
 const TV_GLTF := "res://look2/assets/models/television_02/television_02_2k.gltf"
 ## where the gadget stands on the mat, from the board's centre (this node's frame): [x, z, yaw in degrees]
 const SPOT := {"tape": [-0.105, -0.135, 28.0], "cd": [-0.105, -0.140, 20.0], "crt": [-0.200, -0.215, 34.0],
-	"boombox": [-0.150, -0.175, 12.0], "handheld": [-0.105, -0.135, 24.0], "vcr": [-0.175, -0.215, 10.0], "pager": [-0.070, -0.165, 20.0]}
+	"boombox": [-0.150, -0.175, 12.0], "handheld": [-0.105, -0.135, 24.0], "vcr": [-0.150, -0.215, 10.0], "pager": [-0.070, -0.165, 20.0]}
 ## where the work-order tag lies, from the gadget (its own axes): the small ones keep the R-1 spot, the wide ones put it by the front corner
 const TAG_AT := {"boombox": Vector3(-0.10, 0.0, 0.11), "vcr": Vector3(-0.09, 0.0, 0.13)}
 const TV_SCALE := 0.62        ## the model is a 14-inch set (40 cm wide); at 0.62 it is a 10-inch portable

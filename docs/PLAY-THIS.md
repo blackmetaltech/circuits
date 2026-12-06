@@ -12,7 +12,7 @@ First start builds the engine and imports the assets (a minute or two). The wind
 the text follows the window. Other options:
 - `make run SAVE=fresh LOW=1`: the lighter renderer on the integrated GPU.
 - `make run SAVE=fresh CLASSIC=1`: the old 2D look.
-- `make run LEVEL=3-2` (any job id, or R-1, R-2, R-3): open one job straight away; that run does not touch any save.
+- `make run LEVEL=3-2` (any job id, or R-1 to R-7): open one job straight away; that run does not touch any save.
 
 ## First ten minutes
 1. Title: Jobs. Before job 1-1 three idea cards open: what flows in a circuit, how a resistor holds current back, why an LED
@@ -24,11 +24,15 @@ the text follows the window. Other options:
 3. Go on to 1-2 and 1-3.
 
 ## Then a repair
-In a campaign the repairs open after chapter 6. To go straight to one: `make run LEVEL=R-1` (or R-2, R-3).
+In a campaign the repairs open after chapter 6. To go straight to one: `make run LEVEL=R-1` (or R-2 to R-7).
 - R-1 cassette player plays slow. Measure the motor, fix the part that sets its speed.
 - R-2 CD player is dark. Measure the laser current, fix it.
 - R-3 television: read the safety card, discharge the tube and the filter capacitor, then fix it. The bench refuses anything
   unsafe and says why.
+- R-4 boombox: one speaker is silent. Measure each side, find the open coupling capacitor, fit one of 470 uF or more.
+- R-5 handheld game: it plays, then dims and restarts when the sound comes on. Measure the battery, fix the contact.
+- R-6 video recorder (mains): read the safety card, the set stays behind the isolation box. The fuse has opened; find out why before you replace it.
+- R-7 pager: it stays silent. Measure the converter, find what starves the switch of base current.
 
 ## What is new since 0.6
 - Wires: leads hang as ropes, lie on the mat, go over the case wall, and no longer pass through instrument cases or boards.

@@ -153,7 +153,7 @@ func view_pose(wp: Array) -> Array:
 	var c := gadget.body.global_position
 	var crt := is_crt()
 	var wide := gadget.kind in ["boombox", "vcr"]   # a wide set behind the tray: the frame leans towards it and stands back, as for the television
-	var t: Vector3 = (wp[0] as Vector3).lerp(Vector3(c.x, (wp[0] as Vector3).y, c.z), 0.36 if crt else (0.08 if wide else 0.04))
+	var t: Vector3 = (wp[0] as Vector3).lerp(Vector3(c.x, (wp[0] as Vector3).y, c.z), 0.36 if crt else (0.08 if gadget.kind == "vcr" else (0.08 if wide else 0.04)))
 	return [t + Vector3(0, 0.05 if crt else 0.0, 0.08 if crt else 0.0), float(wp[1]) + deg_to_rad(-4.0 if crt else 0.0), float(wp[2]) + deg_to_rad(4.0 if crt else 0.0), float(wp[3]) * (1.2 if crt else (1.1 if wide else 1.1))]
 
 func is_crt() -> bool: return gadget != null and gadget.kind == "crt"

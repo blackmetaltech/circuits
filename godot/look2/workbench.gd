@@ -13,7 +13,7 @@ const TICKET := "5-1"   ## the chapter-5 showcase slice
 const BENCH_JOBS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4",
 	"4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5",
 	"6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7",
-	"R-1", "R-2", "R-3", "R-4", "R-5"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
+	"R-1", "R-2", "R-3", "R-4", "R-5", "R-6"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
 const CH1 := BENCH_JOBS   # old name, kept for the flows
 var ticket_id := "1-1"
 
@@ -868,7 +868,7 @@ func _layout_for_ticket() -> void:
 		# lid; on a repair (no lid, the gadget's tray reaches further right) in front of the tray, the outlet facing it
 		# 12-01 (R-3 still: in front of the meter it stood large in the foreground, vent side to the camera, over the meter's jacks): on a
 		# repair it stands left of the tray, its plate and outlet turned to the camera and towards the L and N pads on the board's left edge
-		if repair_desk != null: iso_box.position = REPAIR_ISO_AT; iso_box.rotation_degrees.y = REPAIR_ISO_YAW
+		if repair_desk != null: iso_box.position = REPAIR_ISO_AT + (REPAIR_ISO_VCR if repair_desk.gadget != null and repair_desk.gadget.kind == "vcr" else Vector3.ZERO); iso_box.rotation_degrees.y = REPAIR_ISO_YAW
 		else: iso_box.position = Vector3(0.18, 0.0, -0.095); iso_box.rotation_degrees.y = -35.0
 	# the parts bin: front left of the case; on the television (its card docks on the left, under the ticket) front right, where the card
 	# cannot reach it
@@ -2635,6 +2635,7 @@ const SORT_BOX_AT := Vector3(-0.154, 0.0, 0.127)   ## front left of the case, be
 const REPAIR_BIN_AT := Vector3(0.115, 0.0, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
 const REPAIR_BIN_YAW := -6.0
 const REPAIR_ISO_AT := Vector3(-0.14, 0.0, -0.01)## R-3: the isolation transformer left of the tray
+const REPAIR_ISO_VCR := Vector3(0.045, 0.0, -0.03)   ## R-6: nearer the tray and back, so the repair card on the left does not stand over it
 const REPAIR_ISO_YAW := 30.0
 var sort_box: SortBox
 var tray_idx := {}          ## family key -> value index shown in its compartment

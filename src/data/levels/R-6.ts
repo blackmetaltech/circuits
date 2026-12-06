@@ -97,6 +97,5 @@ export const LR_6: LevelDef = {
   scope: 'stretch',
   pay: { fee: 1800, perStar: 350 },
   after: ['R-5'],
-  gated: true,
   chit: { x: 0.5, y: 0.8 },
 };

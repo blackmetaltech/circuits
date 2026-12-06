@@ -54,8 +54,8 @@ const FLAVOUR := {
 	"R-6": {"gadget": "vcr", "ask": "It is completely dead. The fuse has opened.", "thanks": "The display is on and it runs."},
 	"R-7": {"gadget": "pager", "ask": "It does not beep when a message comes.", "thanks": "It beeps again."},
 }
-const CHAPTER_TICKETS := {1: ["1-1", "1-2", "1-3", "1-4", "1-5"], 2: ["2-1", "2-2", "2-3", "2-4"], 3: ["3-1", "3-2", "3-3", "3-4"], 4: ["4-1", "4-2", "4-3", "4-4", "4-5"], 5: ["5-1", "5-2", "5-3", "5-4", "5-5"], 6: ["6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"], 9: ["R-1", "R-2", "R-3", "R-4", "R-5"]}
-const ALL_TICKETS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3", "R-4", "R-5"]
+const CHAPTER_TICKETS := {1: ["1-1", "1-2", "1-3", "1-4", "1-5"], 2: ["2-1", "2-2", "2-3", "2-4"], 3: ["3-1", "3-2", "3-3", "3-4"], 4: ["4-1", "4-2", "4-3", "4-4", "4-5"], 5: ["5-1", "5-2", "5-3", "5-4", "5-5"], 6: ["6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"], 9: ["R-1", "R-2", "R-3", "R-4", "R-5", "R-6"]}
+const ALL_TICKETS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3", "R-4", "R-5", "R-6"]
 ## The parts of chapter 2 that read better with a word under the value in the shoebox (presentation only).
 const PART_TAG := {"res-box": "box plug", "trimmer": "trimmer", "rheostat": "rheostat", "cap-cer": "ceramic", "cap-ideal": "exact", "1n4148": "diode", "zener-6v-ideal": "ideal Zener"}
 const DIAL_ENGINE := {"OFF": "off", "V": "dcv", "mA": "dca", "Ω": "ohm"}

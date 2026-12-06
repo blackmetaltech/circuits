@@ -221,7 +221,7 @@ func _screen_share(gd: RepairGadget) -> float:
 func _views(id: String, open: bool) -> void:
 	var gd: RepairGadget = wb.case_node
 	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
-	wb.set_view(2); await _frames(2)
+	wb.set_view(2); await _frames(40 if open else 2)   # the camera glides: an open case has to be given the time it needs
 	var g := _on_screen(gd.body.global_position + Vector3(0, 0.02, 0))
 	var b := _on_screen(wb.board_centre())
 	var mid := Rect2(vs.x * 0.22, vs.y * 0.05, vs.x * 0.56, vs.y * 0.9)
@@ -269,7 +269,7 @@ func _run() -> void:
 	wb = Workbench.new(); root.add_child(wb)
 	await _frames(20)
 	wb.start_job(); await _frames(10)
-	ok(Workbench.BENCH_JOBS.slice(30) == ["R-1", "R-2", "R-3", "R-4", "R-5"], "chapter 9 follows 6-7 in the job list, R-3 then R-4 then R-5")
+	ok(Workbench.BENCH_JOBS.slice(30) == ["R-1", "R-2", "R-3", "R-4", "R-5", "R-6"], "chapter 9 follows 6-7 in the job list, R-3 then R-4 then R-5 then R-6")
 	ok(not wb._ticket_open("R-1"), "R-1 is locked on a fresh campaign (it needs 5-1)")
 	wb.backend.unlock_through("R-1")
 	ok(wb._ticket_open("R-1"), "R-1 opens after the jobs before it")
@@ -279,6 +279,7 @@ func _run() -> void:
 	await _r3()
 	await _r4()
 	await _r5()
+	await _r6()
 	ok(trap.count == 0, "zero script errors in the whole session (%d: %s)" % [trap.count, str(trap.lines.slice(0, 3))])
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)
@@ -644,8 +645,19 @@ func _ohms(red: Array, black: Array) -> float:
 	var d: Dictionary = wb.backend.dmm()
 	var txt := str(d.get("text", "")).replace(" ", "")
 	if not txt.is_valid_float(): return -1.0
-	var k := {"Ω": 1.0, "kΩ": 1e3, "MΩ": 1e6}
+	var k := {"mΩ": 1e-3, "Ω": 1.0, "kΩ": 1e3, "MΩ": 1e6}
 	return float(txt) * float(k.get(str(d.get("unit", "Ω")), 1.0))
+
+## every explanation text the bench has for the present state: the failed bench rows' texts and the smoked part's
+func _why_text() -> String:
+	wb.run_test()
+	var t := str(wb.last_failure.get("text", "")) + " " + str(wb.note)
+	for f in wb.backend.last_result.get("failures", []): t += " " + str(f)
+	for e in wb.backend.frame.get("events", []):
+		if e.get("failureId", null) != null:
+			var ex = wb.backend._q("explain", [int(e.failureId)])
+			if ex is Dictionary: t += " " + str(ex)
+	return t
 
 func _sound(on: bool) -> void:
 	wb.set_selector("sound", 1 if on else 0); await _step(1.0)
@@ -697,6 +709,11 @@ func _r5() -> void:
 	await _card("R-5", "fixed")
 	wb.hand_back(); await _frames(70); await _step(0.5)
 	ok(wb.case_node.state == "handed" and gd.works, "R-5 goes back closed, the picture on")
+	var nb5 := _find_button("Next job")
+	ok(nb5 != null, "the ticket offers Next job after R-5")
+	if nb5: nb5.pressed.emit()
+	await _frames(10)
+	ok(wb.ticket_id == "R-6", "Next job after R-5 opens R-6 (%s)" % wb.ticket_id)
 
 ## ------------------------------------------------------------------------------------------------ R-6
 
@@ -726,11 +743,17 @@ func _r6() -> void:
 	var raw: float = await _meter([20, 2], [2, 14])
 	ok(absf(raw) < 0.6, "R-6: the meter on RAW reads %.2f V (oracle about 0 V)" % raw)
 	_leads_off(); await _power(false)
-	var d3a: float = await _ohms([15, 14], [15, 10])
-	var d3b: float = await _ohms([15, 10], [15, 14])
-	ok(d3a >= 0.0 and d3a < 5.0 and d3b >= 0.0 and d3b < 5.0, "R-6: D3 reads %.2f and %.2f ohm both ways, a short (oracle 0.50)" % [d3a, d3b])
-	var d1: float = await _ohms([15, 8], [15, 4])
-	ok(d1 > 100.0 or d1 < 0.0, "R-6: D1 does not read as a short (%.0f ohm)" % d1)
+	# each bridge diode read across its own two pins, the set unplugged: exactly one reads as a short (the engine's D3), the others as diodes
+	var shorts := 0; var goods := 0; var reads: Array = []
+	for p in wb.backend.parts:
+		if str(p.partId) != "1n4007": continue
+		var pn: Array = p.get("pins", [])
+		var ra: float = await _ohms([int(pn[0][0]), int(pn[0][1])], [int(pn[1][0]), int(pn[1][1])])
+		var rb2: float = await _ohms([int(pn[1][0]), int(pn[1][1])], [int(pn[0][0]), int(pn[0][1])])
+		reads.append("%.2f/%.2f" % [ra, rb2])
+		if ra >= 0.0 and ra < 5.0 and rb2 >= 0.0 and rb2 < 5.0: shorts += 1
+		elif ra > 100.0 and (rb2 > 100.0 or rb2 < 0.0): goods += 1
+	ok(shorts == 1 and goods == 3, "R-6: of the four bridge diodes one reads as a short both ways and three read as diodes (%d short, %d good: %s ohm)" % [shorts, goods, str(reads)])
 	_leads_off()
 	# wrong fix 1: the fuse only: the shorted diode is still there
 	ok(_swap(_uid_at("fuse", 13, 2), _item("fuse", null, "1A", "FUSE"), 13, 2, 1), "R-6: a new 1 A fuse goes in")
@@ -741,7 +764,7 @@ func _r6() -> void:
 	ok(_swap(_uid_at("1n4007", 15, 14), _item("1n4007", null, "DO41", "D"), 15, 14, 3), "R-6: a new 1N4007 goes in for D3")
 	ok(_swap(_uid_at("fuse", 13, 2), _item("fuse", null, "0.4A", "FUSE"), 13, 2, 1), "R-6: a 0.4 A fuse goes in for the 1 A one")
 	await _power(true); await _step(1.0)
-	ok(not bool(_g().works) and str(wb.backend.last_note + str(_g().get("note", ""))).contains("0.4"), "R-6 wrong fix (0.4 A fuse): the rail is dead again, and it says the fuse is rated 0.4 A (%s)" % str(_g().get("note", "")))
+	ok(not bool(_g().works) and _why_text().contains("0.4 A"), "R-6 wrong fix (0.4 A fuse): the rail is dead again, and the explanation says the fuse is rated 0.4 A (%s)" % _why_text().left(160))
 	await _power(false)
 	ok(_swap(_uid_at("fuse", 13, 2), _item("fuse", null, "1A", "FUSE"), 13, 2, 1), "R-6: the 1 A fuse goes back")
 	await _power(true); await _step(1.5)

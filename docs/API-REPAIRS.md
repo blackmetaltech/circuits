@@ -189,7 +189,7 @@ of the marking.
 - The bench is a pure transient from zero and does not see the stored charge. Stored charge is a live-bench and edit-guard matter only.
 - The supply's own drain after unplugging (the regulator and line stage running the rail down for a few hundred ms) is not modelled. The capacitor keeps the voltage it had at the instant of
   unplugging.
-- R-4 .. R-7 have no front end yet (see "Gating"). `godot/stall/engine_bench.gd` REFS entries for them are not written.
+- R-4 .. R-7 have a front end (`godot/look2/repairs/gadget_forms.gd`); their REFS entries in `godot/stall/engine_bench.gd` are generated from each level's `ref`.
 
 ---
 
@@ -203,15 +203,9 @@ Chain (`after`): R-4 after R-3, R-5 after R-4, R-6 after R-5, R-7 after R-6.
 
 ## Gating
 
-The four levels carry `gated: true` (`LevelDef.gated`, `src/data/levels/types.ts`). A gated level is a level whose engine is finished and whose gadget the front end does not draw yet. What the flag does:
+`LevelDef.gated` (`src/data/levels/types.ts`) held back a level whose engine was finished before the front end drew its gadget. R-4 .. R-7 are all un-gated now: none of the four level files carries the flag, so `tickets` and `chapterMap(9)` list R-1 .. R-7 and "Next job" walks R-3, R-4, R-5, R-6, R-7. The flag and its two filters stay in the engine (`tickets(true)` lists every level); the test in `src/engine/repairs-gadgets.test.ts` keeps the list of un-gated ids.
 
-- `tickets` (the campaign list) leaves gated levels out. `tickets(true)` (argument `true`) lists them all, for tests.
-- `chapterMap(9)` leaves them out, so the chapter's star total and its "complete" flag still count R-1 .. R-3 only, and the workbench's job list (`workbench.gd` lists "R-1", "R-2", "R-3" by id) is unchanged.
-- `openTicket('R-4')` and the rest of the engine still work by id, with the full feature set: the engine tests, `refActions` and the generic suites (valid-build, spec-unit, number-text, repairs-text, primers, locales, regions) all cover the four levels.
-- The wiki skips chapter 9 already (`WIKI_PENDING`).
-
-**To un-gate** a level: delete `gated: true` from its file, add its id to the workbench's job list in the front end, and teach the front end the gadget kind (`boombox`, `handheld`, `vcr`, `pager`: the tag and the picture below).
-No test changes are needed. When all four are un-gated the `gated` flag and its two filters can go.
+To add a job of this kind: write the level without `gated`, add its id to the workbench job list, to `EngineBench` (`ALL_TICKETS`, `CHAPTER_TICKETS`, `REFS_CH9`), and teach `gadget_forms.gd` the gadget kind (the model, the `works` effect, the status line). The wiki still skips chapter 9 (`WIKI_PENDING`): the job stills need the GPU.
 
 ## Engine additions
 
