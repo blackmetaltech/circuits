@@ -20,6 +20,9 @@ function build(edit: (p: any[], i: number) => any[] | null): { pass: boolean; te
 // ref parts: 0 R1 (VCC to base), 1 R2 (base to GND), 2 transistor, 3 RC, 4 RE, 5 input capacitor, 6 output capacitor
 const without = (k: number) => (a: any[], i: number) => (i === k ? null : a);
 
+const flipQ = (a: any[], i: number) => (i === 2 ? [a[0], a[1], a[2], a[3], a[4] + 2, 3, false] : a);   // the collector and emitter legs trade holes: RC lands on the emitter pin, RE on the collector pin
+const noteOf = (b: { texts: string[] }): string => b.texts.join(' | ');
+
 describe('5-4: each common wrong build names the likely leg or part', () => {
   it('the reference passes with no failure text', () => { const b = build((a) => a); expect(b.pass).toBe(true); expect(b.texts).toEqual([]); });
   it.each([
@@ -45,5 +48,37 @@ describe('5-4: each common wrong build names the likely leg or part', () => {
     const b = build(() => null);
     expect(b.texts.join(' | ')).toMatch(/reads 0 V, but it needs 1\.7 to 2\.2 V/);
     expect(b.texts.join(' | ')).not.toMatch(/far over/);
+  });
+
+  // H26 (hand play 12-06): a reversed input capacitor, a swapped transistor and wrong resistor values all read "Almost nothing came out ... every part is there".
+  // A capacitor on its own the wrong way round gives the rating text (it vents, and a vented one is "burnt, replace it"). When the stage also misses its gain the player was told "every part is
+  // there"; the polarity is read from the pins whatever else is wrong, so the cap is named first. (Hand play: a fresh cap put back the same way round, and the gain still failed.)
+  const capIn = (a: any[], i: number) => (i === 5 ? [a[0], a[1], a[2], 4, 8, 0, false] : i === 4 ? [a[0], 3900, ...a.slice(2)] : a);
+  const capOut = (a: any[], i: number) => (i === 6 ? [a[0], a[1], a[2], 16, 8, 2, false] : i === 4 ? [a[0], 3900, ...a.slice(2)] : a);
+  it('the input capacitor backwards (and the gain off): its own cause, which leg goes where', () => {
+    const b = build(capIn);
+    expect(noteOf(b)).toMatch(/input capacitor is the wrong way round.*\+ leg.*IN.*base/);
+    expect(noteOf(b)).not.toMatch(/every part is there/);
+  });
+  it('the output capacitor backwards (and the gain off): its own cause', () => {
+    expect(noteOf(build(capOut))).toMatch(/output capacitor is the wrong way round.*\+ leg.*OUT.*collector/);
+  });
+  it('the transistor with collector and emitter swapped: reads the junction voltages and says which pin RC reaches', () => {
+    const b = build(flipQ); expect(b.pass).toBe(false);
+    expect(noteOf(b)).toMatch(/transistor is in backwards.*RC reaches its emitter pin.*base to the emitter pin reads -?[\d.]+ V.*collector pin reads -?[\d.]+ V/);
+    expect(noteOf(b)).not.toMatch(/No resistor joins VCC to the collector|every part is there/);
+  });
+  it.each([
+    ['RC 220 ohm for 4.7 kohm: the collector sits at the rail', 3, 220, /collector reads 8\.\d+ V and needs to rest between 2 and 7 V.*RC = 220 Ω drops only/s],
+    ['RE 3.9 kohm for 390 ohm: too little current, RE sets it', 4, 3900, /collector reads 8\.\d+ V.*RE sets the current.*3\.9 kΩ/s],
+  ])('wrong value, %s: says which resistor and what the node reads against what it should', (_n, k, v, re) => {
+    const b = build((a, i) => (i === k ? [a[0], v, ...a.slice(2)] : a));
+    expect(b.pass).toBe(false); expect(noteOf(b)).toMatch(/bias point is far off/); expect(noteOf(b)).toMatch(re as RegExp);
+    expect(noteOf(b)).not.toMatch(/every part is there|single resistor does not/);
+    for (const t of b.texts) expect(t).not.toMatch(/\d[eE][+-]?\d/);
+  });
+  it('R1 too small (base far too high): the divider sets the base, and the text says what the base reads against what it should', () => {
+    const b = build((a, i) => (i === 0 ? [a[0], 22e3, ...a.slice(2)] : i === 1 ? [a[0], 22e3, ...a.slice(2)] : a));
+    expect(noteOf(b)).toMatch(/bias point is far off.*base reads [\d.]+ V and should be about 1\.2 V.*R1 \(22 kΩ\) and R2 \(22 kΩ\).*aim it at.*= 4\.5 V/s);
   });
 });

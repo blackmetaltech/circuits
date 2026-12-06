@@ -2208,7 +2208,7 @@ func pick_part(item: Dictionary) -> void:
 	# 0.7 (Leo): a drag from the tray left a ghost and no word on what to do with it
 	var many := false
 	for f in tray_families(): if _fam_key(f) == str(item.partId) + "|" + str(item.variant) and f.items.size() > 1: many = true
-	note = "%s in hand: click a hole on the board to put it down. R turns it, %sEsc puts it back." % [str(item.get("label", "Part")).get_slice("  ", 0), "Shift+wheel changes its value, " if many else ""]
+	note = "%s in hand: click a hole on the board to put it down. R turns it, %sEsc puts it back." % [str(item.get("label", "Part")).get_slice("  ", 0), "Shift+wheel changes its value (Ctrl+Shift: x10), " if many else ""]
 	_tray_press = true
 
 func _clear_ghost() -> void:
@@ -2277,11 +2277,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif not over_tray.is_empty():
 			if mb.pressed:
 				var fam: Dictionary = over_tray.fam
-				tray_step(_fam_key(fam), fam.items, tray_index(fam) + (1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1))
+				var tdir := 1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1
+				var titems: Array = fam.items
+				tray_step(_fam_key(fam), titems, decade_index(titems.map(func(x): return float(x.value) if x.get("value", null) != null else 0.0), tray_index(fam), tdir) if mb.shift_pressed and mb.ctrl_pressed else tray_index(fam) + tdir)
 		# 0.7 (Tess 0.6, Mina, Tomás 0.7: each zoomed with the pointer on the part they had just placed and turned 220 Ω into 1 kΩ
 		# without seeing it): the plain wheel always zooms; Shift+wheel steps a part's value. The pad's LB / RB step it while the ring shows.
-		elif mb.pressed and tool == "place" and mb.shift_pressed and _step_in_hand(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1): pass
-		elif mb.pressed and tool == "select" and _wheel_value(mb.position, 1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1, not (mb.shift_pressed or (pad != null and pad.active))): pass
+		elif mb.pressed and tool == "place" and mb.shift_pressed and _step_in_hand(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1, mb.ctrl_pressed): pass
+		elif mb.pressed and tool == "select" and _wheel_value(mb.position, 1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1, not (mb.shift_pressed or (pad != null and pad.active)), mb.shift_pressed and mb.ctrl_pressed): pass
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed: g_dist = clampf(g_dist * 0.9, 0.12, 1.6)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed: g_dist = clampf(g_dist * 1.1, 0.12, 1.6)
 		# 0.7 (owner on GRID: "if i drag with mouse the angle changes"): one drag does one thing, fixed when the button goes down: a
@@ -2529,7 +2531,7 @@ func _set_pick_hl(it: Dictionary) -> void:
 	if not it.is_empty() and str(it.kind) == "part":
 		for p in backend.parts: if str(p.uid) == str(it.id) and p.get("value", null) != null and not bool(p.get("fixed", false)): has_vals = true
 	var what := str(it.get("label", "")) if str(it.get("kind", "")) == "part" else "Wire %s" % wire_name(str(it.get("id", "")))
-	hover_tip = ("%s: %sright-click removes it" % [what, "Shift+wheel changes the value, " if has_vals else ""]) if not it.is_empty() else ""
+	hover_tip = ("%s: %sright-click removes it" % [what, "Shift+wheel changes the value (Ctrl+Shift: x10), " if has_vals else ""]) if not it.is_empty() else ""
 	changed.emit()
 var hover_tip := ""
 
@@ -3131,7 +3133,20 @@ func _demo(name: String) -> void:
 
 ## 0.5: the wheel over a placed part steps its value through what the box stocks for it (wires stay), so a repair swaps a value
 ## in place. False when the mouse is not over a part with values (the wheel then zooms as before).
-func _wheel_value(mp: Vector2, dir: int, plain := false) -> bool:
+## H27 (hand play 12-06: 220 Ω to 22 kΩ took 24 to 48 notches): the index of the value a decade away, x10 up or / 10 down, among the offered `values` (nearest in ratio). The offered
+## values do not change: past either end it stays where it is. Ctrl+Shift+wheel, and on the pad RT held with LB / RB, use it.
+static func decade_index(values: Array, i: int, dir: int) -> int:
+	if i < 0 or i >= values.size() or float(values[i]) <= 0.0: return i
+	var cur := float(values[i]); var want := cur * (10.0 if dir > 0 else 0.1)
+	var best := i; var bd := INF
+	for k in values.size():
+		var v := float(values[k])
+		if v <= 0.0 or (dir > 0 and v <= cur) or (dir < 0 and v >= cur): continue
+		var d := absf(log(v / want))
+		if d < bd: bd = d; best = k
+	return best
+
+func _wheel_value(mp: Vector2, dir: int, plain := false, decade := false) -> bool:
 	if not (mb_wheel_ok()): return false
 	var it := _pick_item(mp)
 	if it.is_empty() or str(it.kind) != "part": return false
@@ -3158,7 +3173,7 @@ func _wheel_value(mp: Vector2, dir: int, plain := false) -> bool:
 	vals.sort()
 	var cur := float(part.value); var i := 0
 	for k in vals.size(): if absf(float(vals[k]) - cur) <= absf(float(vals[i]) - cur): i = k
-	var j := clampi(i + dir, 0, vals.size() - 1)
+	var j := decade_index(vals, i, dir) if decade else clampi(i + dir, 0, vals.size() - 1)
 	if j == i: note = "That is the %s value in the box." % ("largest" if dir > 0 else "smallest"); changed.emit(); return true
 	var r: Dictionary = backend.set_value(str(it.id), float(vals[j]))
 	note = str(r.get("message", r.get("msg", ""))); sync_board()
@@ -3169,7 +3184,7 @@ func _wheel_value(mp: Vector2, dir: int, plain := false) -> bool:
 
 ## Shift+wheel with a part in hand: the next or previous value of its family, by value. True when it handled the notch (also at the
 ## ends, where it says so); false when the part has no other value, so the wheel zooms.
-func _step_in_hand(dir: int) -> bool:
+func _step_in_hand(dir: int, decade := false) -> bool:
 	if place_item.is_empty() or place_item.get("value", null) == null: return false
 	var key := str(place_item.partId) + "|" + str(place_item.variant)
 	for f in tray_families():
@@ -3178,7 +3193,7 @@ func _step_in_hand(dir: int) -> bool:
 		items.sort_custom(func(a, b): return float(a.value) < float(b.value))
 		var i := 0
 		for k in items.size(): if str(items[k].label) == str(place_item.label): i = k
-		var j := clampi(i + dir, 0, items.size() - 1)
+		var j := decade_index(items.map(func(x): return float(x.value)), i, dir) if decade else clampi(i + dir, 0, items.size() - 1)
 		if j == i:
 			note = "That is the %s value in the box." % ("largest" if dir > 0 else "smallest"); changed.emit(); return true
 		for k in (f.items as Array).size(): if str(f.items[k].label) == str(items[j].label): tray_step(key, f.items, k)

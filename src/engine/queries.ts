@@ -197,8 +197,15 @@ function explainCtx(tk: TicketState | null, def: LevelDef | undefined, prior = 0
     const bf = qd.tolerance?.Bf, rng = Array.isArray(bf) ? bf : [qd.model.Bf ?? 200, qd.model.Bf ?? 200];
     // H17: which legs the stage has. A coupling capacitor joins IN to the base and the collector to OUT; the direct "is it there" answers name the likely leg when the swing is dead or wrong.
     const capBetween5 = (a: number, b: number): boolean => tk.board.parts.some((p) => { const k = getDef(p.partId)?.kind, n = nodesOf(p.uid); return !p.fixed && (k === 'C' || k === 'CE') && ((n[0] === a && n[1] === b) || (n[0] === b && n[1] === a)); });
+    // H26: the polarity of each coupling capacitor (the + pin is pin 0; it belongs toward the base and toward the collector), the swapped transistor (RC on the emitter pin, RE on the collector
+    // pin) and the DC bias point the bench reads (the solved operating point: the signal source is zero at t = 0 and the capacitors are open)
+    const capRev = (a: number, b: number): boolean => tk.board.parts.some((p) => { const k = getDef(p.partId)?.kind, n = nodesOf(p.uid); return !p.fixed && k === 'CE' && n[0] === a && n[1] === b; });
+    const ckt = rig.circuit, op = ckt && rig.errors.length === 0 ? solveOp(ckt) : null;
+    const vAt = (nd: number): number => (op && op.ok && ckt && nd >= 0 ? (nd === 0 ? 0 : nodeVoltage(op.x, ckt.nodeIndex[rig.netlist.nodeNames[nd]!]!)) : NaN);
+    const swapQ = resBetween(nV, nE) > 0 && resBetween(nC, nG) > 0 && resBetween(nV, nC) === 0;
     ctx.amp = { r1: resBetween(nV, nB), r2: resBetween(nB, nG), rc: resBetween(nV, nC), re: resBetween(nE, nG), vcc: 9, rsrc: 600, rload: 47e3, beta: { low: rng[0]!, mid: qd.model.Bf ?? rng[0]!, high: rng[1]! },
-      cin: capBetween5(cn.IN ?? -1, nB), cout: capBetween5(nC, cn.OUT ?? -1) };
+      cin: capBetween5(cn.IN ?? -1, nB), cout: capBetween5(nC, cn.OUT ?? -1), cinRev: capRev(cn.IN ?? -1, nB), coutRev: capRev(cn.OUT ?? -1, nC), swapQ,
+      dc: { b: vAt(nB), e: vAt(nE), c: vAt(nC) } };
   }
   if (def.explain === 'amplifierexam' && q5) {
     const n = nodesOf(q5.uid), nB = n[1] ?? -1, nC = n[0] ?? -1, nV = rig.conn.nodeOfPad([2, 2]);

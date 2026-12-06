@@ -176,6 +176,11 @@ func _run() -> void:
 			boxes = wb.find_children("*", "LineEdit", true, false)   # the ticket was rebuilt
 			(boxes[0] as LineEdit).text = "6.667"; (boxes[1] as LineEdit).text = "0.5556"
 			(boxes[1] as LineEdit).text_submitted.emit("0.5556"); await _frames(3)
+			# H25: Enter asks "Lock in these answers? You cannot change them." first (an editable answer, 2-2, locks straight away); Yes locks
+			var yes := wb.find_child("LockYes", true, false) as Button
+			if yes != null:
+				ok(not wb.backend.predictions_done() and (wb.find_child("LockAsk", true, false) as Control).visible, "Enter in a box asks before it locks (nothing is locked yet)")
+				yes.pressed.emit(); await _frames(3)
 			ok(wb.backend.predictions_done(), "Enter in a box locks the predictions in: %s" % wb.note)
 		if id == "2-1":
 			# phase C: chapter 2 on the bench; the station arrives with the unloaded divider and reads low

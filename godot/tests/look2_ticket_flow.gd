@@ -140,6 +140,26 @@ func _retry(t: String) -> void:
 	ok(not wb.backend.predictions_done() and not wb.backend.passed, "%s: Try again clears the predictions and the pass; the board stays (%d parts)" % [t, wb.backend.parts.size()])
 	ok(_fields().size() >= 1 and _btn("LockIn") != null, "%s: the boxes are open again and Lock in is back" % t)
 
+## H26 (hand play 12-06, 5-4): the failure's "Why:" text was cut off at the bottom of the ticket after a Test. After a failed Test the whole failure (title, cause, why) is inside the
+## visible part of the ticket, at 1280x800 and at 1920x1080.
+func _why(t: String, w: int, h: int, drop_idx: int) -> void:
+	root.size = Vector2i(w, h); await _frames(4)
+	await _open(t); await _lines(t)
+	wb.backend.delete_part(str(wb.backend.parts[drop_idx].uid)); wb.sync_board(); await _frames(5)
+	wb.run_test(); await _frames(10); await create_timer(0.8).timeout; await _frames(10)
+	var sc := _scroll(); var tag := "%s %dx%d (part %d out)" % [t, w, h, drop_idx]
+	var why := wb.find_child("FailWhy", true, false) as Label
+	var cause := wb.find_child("FailText", true, false) as Label
+	var title := wb.find_child("FailTitle", true, false) as Label
+	ok(sc != null and cause != null and title != null, "%s: the failure is on the ticket" % tag)
+	if sc == null or cause == null: return
+	var view := sc.get_global_rect()
+	for pair in [["cause", cause], ["why", why]]:
+		var l := pair[1] as Label
+		if l == null or not l.visible: continue
+		var r := l.get_global_rect()
+		ok(r.position.y >= view.position.y - 1.0 and r.end.y <= view.end.y + 1.0, "%s: the %s text is whole inside the visible part (text %d..%d, box %d..%d)" % [tag, pair[0], int(r.position.y), int(r.end.y), int(view.position.y), int(view.end.y)])
+
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	wb = Workbench.new(); root.add_child(wb)
@@ -153,5 +173,7 @@ func _main() -> void:
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
 		for t in ["1-5", "2-4", "3-4", "4-5", "5-5", "6-7"]: await _exam(t, sz.x, sz.y)
 	for t in ["5-5", "6-7"]: await _retry(t)
+	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
+		for i in [3, 4, 5]: await _why("5-4", sz.x, sz.y, i)
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)
