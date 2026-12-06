@@ -1036,14 +1036,14 @@ func _probe_draw(ch: int) -> void:
 	if node == null:
 		node = Node3D.new(); add_child(node)
 		var pm := MeshKit.mat(Color(0.14, 0.145, 0.155), 0.55)
-		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0.001, 0.012, 0.003), Vector3(0.012, 0.017, 0.045)]), 0.0022, 16), pm)
-		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0.0001, 0.0118, 0.0004), Vector3(0.0012, 0.0124, 0.0048)]), 0.0029, 16), pm)   # finger guard
-		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0, 0.003, 0), Vector3(0, 0.013, -0.002)]), 0.0014, 10), MeshKit.mat(Color(0.25, 0.26, 0.28), 0.5)).set_meta(CableRoute.META_NONE, true)
+		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0.001, 0.0125, 0.003), Vector3(0.012, 0.0175, 0.045)]), 0.0022, 16), pm)
+		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0.0001, 0.0123, 0.0004), Vector3(0.0012, 0.0129, 0.0048)]), 0.0029, 16), pm)   # finger guard
+		MeshKit.add(node, MeshKit.tube(PackedVector3Array([Vector3(0, 0.003, 0), Vector3(0, 0.0135, -0.002)]), 0.0014, 10), MeshKit.mat(Color(0.25, 0.26, 0.28), 0.5)).set_meta(CableRoute.META_NONE, true)
 		var hook := PackedVector3Array()
 		for i in 10: hook.append(Vector3(0.0012 * sin(i * 0.6), 0.003 - i * 0.0004, 0.0012 * cos(i * 0.6) - 0.0012))
 		MeshKit.add(node, MeshKit.tube(hook, 0.00035, 6), MeshKit.m("steel")).set_meta(CableRoute.META_NONE, true)   # the hook on the pad: a tool's contact, not in the way
 		var ring := TorusMesh.new(); ring.inner_radius = 0.0021; ring.outer_radius = 0.0028
-		MeshKit.add(node, ring, MeshKit.mat(rc, 0.4, 0.0, {"emission": rc, "emission_energy": 0.4}), Vector3(0.009, 0.016, 0.034), Vector3(1.46, deg_to_rad(-15.0), 0))
+		MeshKit.add(node, ring, MeshKit.mat(rc, 0.4, 0.0, {"emission": rc, "emission_energy": 0.4}), Vector3(0.009, 0.0165, 0.034), Vector3(1.46, deg_to_rad(-15.0), 0))
 		if ch == 1: probe_node = node
 		else: probe2_node = node
 	node.visible = true
@@ -1074,7 +1074,7 @@ func _probe_draw(ch: int) -> void:
 	node.rotation.y = yaw
 	var rot := func(v: Vector3) -> Vector3: return v.rotated(Vector3.UP, yaw)
 	_solids_at = -1   # the probe body was just made or moved this frame: the cached solids do not have it where it now is
-	var from: Vector3 = top + rot.call(Vector3(0.012, 0.017, 0.045))
+	var from: Vector3 = top + rot.call(Vector3(0.012, 0.0175, 0.045))
 	var from_dir: Vector3 = rot.call(Vector3(0.012, 0.005, 0.045).normalized())   # the probe body's axis: the cable leaves its tail
 	var to: Vector3 = _call(scope, "bnc_world", [ch]) if scope and scope.has_method("bnc_world") else Vector3(-0.2, 0.03, -0.17)
 	var to_dir: Vector3 = _call(scope, "front_dir") if scope and scope.has_method("front_dir") else Vector3.BACK
@@ -1092,7 +1092,7 @@ func _probe_draw(ch: int) -> void:
 			# the ground clip bites the side of the ground post below the supply's clip on its top (two clips, one post), on the side
 			# that faces the probe, and the lead leaves the clip's tail towards the probe (0.7, W2: both ends faced +x, so a short lead
 			# had to turn round on itself)
-			var col: Vector3 = top + rot.call(Vector3(0.0045, 0.008, 0.006))
+			var col: Vector3 = top + rot.call(Vector3(0.0045, 0.0085, 0.006))
 			var tow := Vector3(col.x - g.x, 0, col.z - g.z)
 			tow = tow.normalized() if tow.length() > 0.002 else Vector3.RIGHT
 			var gp := g + tow * 0.0045 + Vector3(0, -0.006, 0)

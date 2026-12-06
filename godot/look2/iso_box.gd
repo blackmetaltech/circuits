@@ -32,6 +32,11 @@ func _init() -> void:
 	for i in 2:
 		var hole := CylinderMesh.new(); hole.top_radius = 0.0024; hole.bottom_radius = 0.0024; hole.height = 0.0045; hole.radial_segments = 12
 		MeshKit.add(self, hole, MeshKit.mat(Color(0.02, 0.02, 0.02), 0.9), _outlet_local(i) - Vector3(0, 0, 0.0005), Vector3(PI / 2, 0, 0))
+	# the two plugs in the socket: a sleeve in the lead's colour from the socket's face to where the lead starts (live brown, neutral blue)
+	for i in 2:
+		var o := _outlet_local(i)
+		var sleeve := MeshKit.tube(PackedVector3Array([Vector3(o.x, o.y, zf + 0.0020), Vector3(o.x, o.y, o.z + 0.0035)]), 0.0030, 12)
+		MeshKit.add(self, sleeve, MeshKit.mat(Color(0.36, 0.20, 0.10) if i == 0 else Color(0.10, 0.26, 0.62), 0.5))
 	MeshKit.label(self, "OUTPUT 230 V", 0.00005, Vector3(0, 0.005, zf + 0.0010), Color(0.85, 0.86, 0.85), false, Vector3.ZERO)
 	# rubber feet
 	for sx in [-1, 1]:
