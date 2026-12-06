@@ -218,6 +218,7 @@ func _every_picture() -> void:
 	trap.count = 0; trap.lines.clear()   # the error above was the point of that check
 	# every step of every card draws, at every demo stop's first and last setting, with no error
 	var n_draw := 0; var n_plots := 0; var thin: Array = []; var unsketched: Array = []; var sketched_seen := {}
+	var drift: Array = []   # H19: a demo setting never moves Next or Back (a longer readout widened the card in the hand play)
 	for id in JOBS:
 		var cards := wb.primers_for(id)
 		if cards.is_empty(): continue
@@ -226,12 +227,17 @@ func _every_picture() -> void:
 			pc.go(i); await _frames(2); n_draw += 1
 			_judge_drawn(pc, n_plots, thin, unsketched, sketched_seen); n_plots += 1 if pc.painter.plot_n > 0 else 0
 			var dm := pc.demo()
+			var nx0 := pc.next_b.get_global_rect().position.x; var bx0 := pc.back_b.get_global_rect().position.x
 			if not dm.is_empty():
 				for cn in dm.controls:
 					var opts: Array = cn.options if str(cn.kind) == "pick" else [cn.min, cn.max]
+					for ov in opts:
+						pc.set_control(str(cn.id), float(ov)); await _frames(2)
+						if absf(pc.next_b.get_global_rect().position.x - nx0) > 1.0 or absf(pc.back_b.get_global_rect().position.x - bx0) > 1.0: drift.append("%s #%d %s=%s" % [id, i, str(cn.id), str(ov)])
 					pc.set_control(str(cn.id), float(opts[opts.size() - 1])); await _frames(2); n_draw += 1
 					_judge_drawn(pc, n_plots, thin, unsketched, sketched_seen); n_plots += 1 if pc.painter.plot_n > 0 else 0
 		pc.skip(); await _frames(2)
+	ok(drift.is_empty(), "Next and Back stay put at every demo setting of every card (%d moved: %s)" % [drift.size(), str(drift.slice(0, 4))])
 	ok(trap.count == 0, "all %d steps and demo stops draw with no error (%s)" % [n_draw, str(trap.lines)])
 	# audit P1 (0.7): a curve is drawn from the engine's dense samples, and a picture that makes up a curve says it is a sketch
 	ok(n_plots > 60 and thin.is_empty(), "no plot is drawn from fewer than 32 samples (%d plots drawn; thin: %s)" % [n_plots, str(thin)])
@@ -367,7 +373,7 @@ const FIT_MARGIN := 6.0
 func _every_card_fits() -> void:
 	for sz in [Vector2i(1920, 1080), Vector2i(1280, 800)]:
 		root.size = sz; await _frames(4)
-		var n := 0; var low: Array = []; var tall: Array = []
+		var n := 0; var low: Array = []; var tall: Array = []; var moved: Array = []
 		for id in JOBS:
 			var cards := wb.primers_for(id)
 			if cards.is_empty(): continue
@@ -376,13 +382,19 @@ func _every_card_fits() -> void:
 			var rail: Control = null
 			for nd in wb.ui._rail_nodes: if is_instance_valid(nd) and nd is Control and (nd as Control).visible: rail = nd
 			var pc := PrimerCard.open(wb, cards); await _frames(3)
+			var nx: Array = []; var bx: Array = []; var ny: Array = []; var nr: Array = []   # H19 (Q15 again): Next and Back stay put across every page of every card
 			for i in pc.flat.size():
 				pc.go(i); await _frames(4); n += 1
+				var nrect := pc.next_b.get_global_rect(); var brect := pc.back_b.get_global_rect()
+				ny.append(int(round(nrect.position.y))); nr.append(int(round(nrect.end.x)))
+				if i < pc.flat.size() - 1: nx.append(int(round(nrect.position.x))); bx.append(int(round(brect.position.x)))   # the last page's label is longer
 				var pr := _rect(pc.panel)
 				var need := pc.panel.get_combined_minimum_size().y
 				if rail != null and pr.end.y > rail.get_global_rect().position.y + 0.5: low.append("%s #%d bottom %d, toolbar top %d" % [id, i, int(pr.end.y), int(rail.get_global_rect().position.y)])
 				if pr.size.y > need + FIT_MARGIN: tall.append("%s #%d height %d, content %d" % [id, i, int(pr.size.y), int(need)])
+			if nx.max() - nx.min() > 1 or bx.max() - bx.min() > 1 or ny.max() - ny.min() > 1 or nr.max() - nr.min() > 1: moved.append("%s next x %s..%s right %s..%s y %s..%s back x %s..%s" % [id, nx.min(), nx.max(), nr.min(), nr.max(), ny.min(), ny.max(), bx.min(), bx.max()])
 			pc.skip(); await _frames(2)
+		ok(moved.is_empty(), "%dx%d: Next and Back keep their place on every page of every card of every job (%d cards moved: %s)" % [sz.x, sz.y, moved.size(), str(moved.slice(0, 3))])
 		ok(n > 100, "%dx%d: %d cards steps were measured for the fit check" % [sz.x, sz.y, n])
 		ok(low.is_empty(), "%dx%d: every card's bottom is above the toolbar's top (%s)" % [sz.x, sz.y, str(low.slice(0, 4))])
 		ok(tall.is_empty(), "%dx%d: no card is more than %d px taller than its content (%s)" % [sz.x, sz.y, int(FIT_MARGIN), str(tall.slice(0, 4))])
