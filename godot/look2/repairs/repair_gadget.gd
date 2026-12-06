@@ -14,12 +14,15 @@ extends DeviceCase
 ## live() animates what the engine's gadget query says (RepairDesk calls it): reels and counter from the motor's rpm, the disc and
 ## the LCD from the laser current, the picture from the reservoir voltage.
 
-const KINDS := {"R-1": "tape", "R-2": "cd", "R-3": "crt"}
+const KINDS := {"R-1": "tape", "R-2": "cd", "R-3": "crt", "R-4": "boombox", "R-5": "handheld", "R-6": "vcr", "R-7": "pager"}
 const Y_MAT := -0.0152        ## the mat's top in this node's frame (the node sits at the board's origin height)
 const TAPE_GLTF := "res://look2/assets/models/portable_cassette_player/portable_cassette_player_2k.gltf"
 const TV_GLTF := "res://look2/assets/models/television_02/television_02_2k.gltf"
 ## where the gadget stands on the mat, from the board's centre (this node's frame): [x, z, yaw in degrees]
-const SPOT := {"tape": [-0.105, -0.135, 28.0], "cd": [-0.105, -0.140, 20.0], "crt": [-0.200, -0.215, 34.0]}
+const SPOT := {"tape": [-0.105, -0.135, 28.0], "cd": [-0.105, -0.140, 20.0], "crt": [-0.200, -0.215, 34.0],
+	"boombox": [-0.150, -0.175, 12.0], "handheld": [-0.105, -0.135, 24.0], "vcr": [-0.175, -0.215, 10.0], "pager": [-0.105, -0.135, 20.0]}
+## where the work-order tag lies, from the gadget (its own axes): the small ones keep the R-1 spot, the wide ones put it by the front corner
+const TAG_AT := {"boombox": Vector3(-0.10, 0.0, 0.11), "vcr": Vector3(-0.09, 0.0, 0.13)}
 const TV_SCALE := 0.62        ## the model is a 14-inch set (40 cm wide); at 0.62 it is a 10-inch portable
 const TV_CUT := 0.064         ## model z behind which the hood is (the bezel and the glass are in front of it)
 
@@ -33,6 +36,16 @@ var belt: MeshInstance3D
 var counter: Label3D
 var disc: Node3D
 var lcd: Label3D
+var cones: Array = []          ## boombox: the two speaker cones [left, right]
+var cone_z0: Array = []
+var lamps: Array = []          ## boombox: the level lamps
+var glass_mat: StandardMaterial3D   ## handheld, vcr, pager: the lit glass of the window
+var led_mat: StandardMaterial3D     ## vcr: the tape flap lamp
+var sprite: Node3D             ## handheld: the picture on the LCD
+var pix: Array = []
+var _base_pos := Vector3.ZERO
+var _base_yaw := 0.0
+var _wob := 0.0
 var screen_mat: ShaderMaterial
 var tv: Node3D                ## crt: the set (model, tube, screen) in the set's own frame
 var tube_anode := Vector3.ZERO   ## crt: the anode button on the bell, in this node's frame
@@ -68,6 +81,11 @@ func build(board_inner: Vector2, ticket_id: String, title: String, customer: Str
 		"tape": _tape()
 		"cd": _cd()
 		"crt": _crt()
+		"boombox": GadgetForms.boombox(self)
+		"handheld": GadgetForms.handheld(self)
+		"vcr": GadgetForms.vcr(self)
+		"pager": GadgetForms.pager(self)
+	_base_pos = body.position; _base_yaw = body.rotation.y
 	_ticket_tag(ticket_id, title, customer)
 
 ## The service tray's cover slides off to the mat in front; the gadget's own door, lid or hood opens.
@@ -112,6 +130,9 @@ func hero_pose() -> Array:
 	match kind:
 		"crt": return [c + Vector3(0.0, 0.11, 0.0), deg_to_rad(4.0), deg_to_rad(-18.0), 0.78]
 		"cd": return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(16.0), deg_to_rad(-34.0), 0.36]
+		"boombox": return [c + Vector3(0.0, 0.05, 0.0), deg_to_rad(12.0), deg_to_rad(-26.0), 0.74]
+		"vcr": return [c + Vector3(0.0, 0.03, 0.0), deg_to_rad(8.0), deg_to_rad(-34.0), 0.70]
+		"handheld", "pager": return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(14.0), deg_to_rad(-38.0), 0.26]
 	return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(14.0), deg_to_rad(-34.0), 0.34]
 
 ## ------------------------------------------------------------------------------------------------ shared pieces
@@ -187,6 +208,7 @@ func _ticket_tag(ticket_id: String, title: String, customer: String) -> void:
 	tag = Node3D.new(); add_child(tag)
 	var front := body.position + Vector3(-0.10, 0.0, -0.035).rotated(Vector3.UP, body.rotation.y)
 	if kind == "crt": front = body.position + Vector3(-0.08, 0.0, 0.17).rotated(Vector3.UP, body.rotation.y)
+	if TAG_AT.has(kind): front = body.position + (TAG_AT[kind] as Vector3).rotated(Vector3.UP, body.rotation.y)
 	tag.position = Vector3(front.x, Y_MAT + 0.0003, front.z); tag.rotation.y = deg_to_rad(-8.0)
 	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0006, 0.040), 0.001), MeshKit.mat(Color(0.36, 0.31, 0.21), 0.98, 0.0, {"normal": 0.5}))
 	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0007, 0.008), 0.0005), MeshKit.mat(Color(0.62, 0.16, 0.10), 0.9), Vector3(0, 0.0001, -0.016))
@@ -207,7 +229,7 @@ func _tray() -> void:
 	_shell(w, d, 0.0, size.y, m, 0.0015, service)
 	for sx in [-1, 1]: for sz in [-1, 1]: _screw(service, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
 	MeshKit.add(service, MeshKit.rounded_box(Vector3(w * 0.8, 0.009, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
-	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else "SERVICE TRAY   ESD SAFE"
+	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else ("MAINS SIDE SHUT: ISOLATION BOX" if kind == "vcr" else "SERVICE TRAY   ESD SAFE")
 	MeshKit.label(service, warn, 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
 	service.visible = false
 	lid = Node3D.new(); add_child(lid)   # the base case's API wants a lid; this one has none to move
@@ -657,4 +679,42 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 				var bars := 0.0 if works else clampf(ripple / 35.0, 0.0, 0.85)   # 26 V of ripple: dark bars plain to see; in spec: none
 				var flick := 1.0 if works else (0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.013)))
 				_screen(flick * (1.0 if works else 0.8), shrink, bars)
+		"boombox":
+			var amp := [clampf(float(g.get("extra", 0.0)) / 1.2, 0.0, 1.4), clampf(float(g.get("value", 0.0)) / 1.2, 0.0, 1.4)] if on else [0.0, 0.0]
+			_wob += dt * TAU * 7.0
+			for i in cones.size():
+				(cones[i] as Node3D).position.z = float(cone_z0[i]) + sin(_wob) * 0.004 * float(amp[i])
+				(lamps[i] as StandardMaterial3D).emission_energy_multiplier = 2.2 * minf(float(amp[i]), 1.0)
+			shown["cone_l"] = amp[0]; shown["cone_r"] = amp[1]
+		"handheld":
+			var avg := float(g.get("value", 0.0)) if on else 0.0
+			var low := float(g.get("extra", 0.0)) if on else 0.0
+			var reset := on and bool(g.get("resets", false))
+			var bright := 0.0 if not on else (1.0 if works else clampf(inverse_lerp(2.0, 2.9, avg), 0.12, 0.7))
+			var blank := reset and fmod(Time.get_ticks_msec() / 1000.0, 1.2) < 0.45   # the game restarts: a blank screen between the tries
+			_wob += dt * (1.0 if on and not blank else 0.0)
+			if sprite: sprite.position.x = (int(_wob / 0.4) % 3 - 1) * 0.0030
+			for px in pix: (px as MeshInstance3D).visible = on and not blank
+			_glass(bright * (0.0 if blank else 1.0), Color(0.55, 0.64, 0.45))
+			shown["lcd"] = "off" if not on else ("reset" if reset else ("on" if works else "dim")); shown["lcd_bright"] = bright; shown["low"] = low
+		"vcr":
+			_wob += dt
+			_glass(1.0 if works else 0.0, Color(0.55, 0.64, 0.45))
+			if led_mat: led_mat.emission_energy_multiplier = 2.4 if works else 0.0
+			if lcd: lcd.text = ("12:00" if fmod(_wob, 1.0) < 0.6 else "12 00") if works else ""
+			shown["display"] = lcd.text if lcd else ""; shown["led"] = works
+		"pager":
+			_glass(1.0 if works else 0.0, Color(0.55, 0.64, 0.45))
+			if lcd: lcd.text = "NEW MESSAGE" if works else ""
+			_wob += dt
+			var sh := 0.0006 if works else 0.0
+			body.position = _base_pos + Vector3(sin(_wob * 83.0) * sh, 0.0, cos(_wob * 97.0) * sh)
+			body.rotation.y = _base_yaw + (sin(_wob * 71.0) * 0.02 if works else 0.0)
+			shown["wobble"] = works; shown["lcd"] = lcd.text if lcd else ""
 	shown["works"] = works
+
+## the lit glass of a small window: `k` 0 (dark glass) to 1 (full light)
+func _glass(k: float, c: Color) -> void:
+	if glass_mat == null: return
+	glass_mat.emission_enabled = true; glass_mat.emission = c; glass_mat.emission_energy_multiplier = 0.9 * k
+	glass_mat.albedo_color = Color(0.06, 0.07, 0.06).lerp(c, 0.8 * k)

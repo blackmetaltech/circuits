@@ -13,7 +13,7 @@ const TICKET := "5-1"   ## the chapter-5 showcase slice
 const BENCH_JOBS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4",
 	"4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5",
 	"6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7",
-	"R-1", "R-2", "R-3"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
+	"R-1", "R-2", "R-3", "R-4"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
 const CH1 := BENCH_JOBS   # old name, kept for the flows
 var ticket_id := "1-1"
 
@@ -856,7 +856,7 @@ func _layout_for_ticket() -> void:
 	if fan: fan.visible = fan_job
 	if mcu: mcu.visible = fan_job
 	if scope: scope.position = Vector3(-0.05, 0, -0.25) if fan_job else Vector3(0.006, 0, -0.265); scope.rotation_degrees.y = 6.0 if fan_job else 0.0
-	if dmm: dmm.position = DMM_AT + (Vector3(-0.005, 0, -0.03) if repair_desk != null and repair_desk.is_crt() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO))
+	if dmm: dmm.position = DMM_AT + (Vector3(-0.005, 0, -0.03) if repair_desk != null and repair_desk.right_bin() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO))
 	if fan: fan.position = Vector3(0.085, 0.003, -0.15)   # 0.7: on the mat (3 mm). D-bench-ch45: at 0.17 it stood in front of the bench supply's display
 	if iso_box == null and not backend.mains.is_empty(): iso_box = IsoBox.new(); add_child(iso_box); iso_box.set_meta(CableRoute.META_GROUP, true)
 	if iso_box:
@@ -872,7 +872,7 @@ func _layout_for_ticket() -> void:
 	# the parts bin: front left of the case; on the television (its card docks on the left, under the ticket) front right, where the card
 	# cannot reach it
 	if sort_box:
-		var crt_job := repair_desk != null and repair_desk.is_crt()
+		var crt_job := repair_desk != null and repair_desk.right_bin()   # the television and the newer repairs: a tall card on the left, the bin on the right
 		sort_box.position = REPAIR_BIN_AT if crt_job else SORT_BOX_AT; sort_box.rotation_degrees.y = REPAIR_BIN_YAW if crt_job else 6.0
 		sort_box.front_z = REPAIR_BIN_AT.z if crt_job else SortBox.FRONT_Z; sort_box.position.z = sort_box.front_z - (sort_box.rows * SortBox.CD + SortBox.WALL) * 0.5
 	if mcu: mcu.position = Vector3(-0.21, 0.003, -0.08); mcu.rotation_degrees.y = 20.0   # Sigrid: behind-left of the case, not in the foreground over the rail
@@ -2804,6 +2804,10 @@ const OPEN_LINE := {
 	"R-1": "Door open: the cassette on its hubs, the capstan and the pinch roller. The board is out on the service tray. Play it and measure.",
 	"R-2": "Lid up: the disc on its spindle and the laser on its sled. The board with the laser's current source is on the tray. Measure before you replace anything.",
 	"R-3": "Hood off: the tube, its neck and yoke, the anode cap. The chassis board with the filter capacitor is on the tray. It still holds a charge.",
+	"R-4": "Deck open, board out on the tray. Both speakers are on the board: trace the signal on the left and on the right, and compare.",
+	"R-5": "Back off: two cells and the spring contact at the plus end. The board is out on the tray. Switch the sound on and measure under load.",
+	"R-6": "Lid off: the fuse, the four diodes and the big capacitor on the supply board, out on the tray. The mains side stays shut.",
+	"R-7": "Back off: the cell, the coil, the transistor and the diode, out on the tray. Watch OUT and the switching node.",
 }
 const ARRIVE_LINE := {
 	"1-1": "Lio put the torch on the counter. It does not light.",
@@ -2839,6 +2843,10 @@ const ARRIVE_LINE := {
 	"R-1": "{c}'s cassette player plays slow: voices sound tired. Press Power to hear it, then open it.",
 	"R-2": "{c}'s CD player was dropped. It says no disc and the disc never spins.",
 	"R-3": "{c}'s television: the picture shrinks and rolls. It ran a minute ago, so it is still charged. Read the safety card first.",
+	"R-4": "{c}'s boombox plays on the left and is silent on the right. Press Power to hear it, then open it.",
+	"R-5": "{c}'s handheld game plays until the sound comes on, then it dims and restarts. Press Power, then switch the sound on.",
+	"R-6": "{c}'s video recorder is dead: no display, no motor. It plugs into the mains: read the safety card first.",
+	"R-7": "{c}'s pager does not beep when a message comes. Press Power to send one, then open it.",
 }
 ## The slide wire's jockey (2-2, 2-4): a press or drag on the wire puts it under the pointer, the wheel, the arrow keys (and LB / RB
 ## on the pad, over the wire) step it by the engine's step (10, 1 or 0.1 mm; J or the right stick key changes it).

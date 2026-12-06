@@ -12,8 +12,8 @@ var trap := ErrorTrap.new()
 var fails := 0
 var checks := 0
 const JOBS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5",
-	"5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3"]
-const R9_PICS := ["capstan", "motor_speed", "follower", "laser_iv", "sink", "rectifier", "ripple", "stored_charge"]
+	"5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3", "R-4"]
+const R9_PICS := ["capstan", "motor_speed", "follower", "laser_iv", "sink", "rectifier", "ripple", "stored_charge", "dc_blind", "coupling", "pushpull"]
 const MAX_SHARE := 0.60
 ## pictures whose curve shape the picture draws itself (not engine samples): each says "sketch" (audit P1)
 const SKETCHES := ["debounce", "reservoir", "slew", "chatter", "hysteresis", "gm"]
@@ -451,7 +451,7 @@ func _every_card_fits() -> void:
 ## ------------------------------------------------------------------------------------------------ chapter 9 through the same card
 
 func _chapter9() -> void:
-	for id in ["R-1", "R-2", "R-3"]:
+	for id in ["R-1", "R-2", "R-3", "R-4"]:
 		_job(id); await _frames(10)
 		ok(_open() and wb.primer is PrimerCard and wb.primer.cards.size() == 1, "%s: the repair's card opens through the shared card" % id)
 		var pics := _pics_of(wb.primer.cards)

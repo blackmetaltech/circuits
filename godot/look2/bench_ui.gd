@@ -297,7 +297,7 @@ func _fit_paper(p, sc, v) -> void:
 	if bt > p.position.y + 220.0: room = minf(room, bt - p.position.y - 14.0)   # Q9: a long ticket stops above the parts bin and scrolls
 	# hand play 12-01 (R-3): every repair card docks left under the ticket at a fixed top (Q35, Q8, R6); the ticket stops above it and scrolls
 	var rd = bench.repair_desk if "repair_desk" in bench else null
-	if rd != null and is_instance_valid(rd) and rd.panel != null and not rd.safety_modal():
+	if rd != null and is_instance_valid(rd) and rd.panel != null and not rd.safety_modal() and not rd.card_on_ticket():
 		room = minf(room, rd.card_rect(get_viewport().get_visible_rect().size).position.y - p.position.y - 14.0)
 	var frame := 10.0 + 14.0 + 18.0   # the red edge and the margins
 	var h: float = minf(v.get_combined_minimum_size().y, maxf(room - frame, 80.0))

@@ -57,6 +57,7 @@ func _build() -> void:
 		"axial2":
 			if pid == "rheostat": PartsLab.rheostat(self)
 			elif pid == "cap-ideal": PartsLab.ideal_cap(self)
+			elif RepairParts.has(pid): RepairParts.build(self, pid)   # chapter 9: R-7's coil
 			elif kind == "R" or pid.begins_with("res"): _resistor(pid)
 			elif kind in ["D", "Z", "SCHOTTKY"] or pid.begins_with("1n") or pid.begins_with("bzx") or pid.begins_with("zener"): _diode(pid)
 			elif pid == "cap-cer": _ceramic()

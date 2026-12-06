@@ -9,7 +9,7 @@ ch5_engine_flow 46
 drag_flow 6
 layout_flow 8710
 look2_async_flow 7
-look2_bench_frame_flow 562
+look2_bench_frame_flow 579
 look2_ch1_flow 155
 look2_ch23_flow 139
 look2_ch45_flow 260
@@ -17,7 +17,7 @@ look2_ch6_flow 198
 look2_frame_flow 72
 look2_pad_flow 22
 look2_pins_flow 14
-look2_repairs_flow 191
+look2_repairs_flow 255
 look2_save_flow 7
 look2_still_flow 25
 look2_swap_flow 41
@@ -25,9 +25,9 @@ look2_testbed_flow 43
 look2_ticket_flow 166
 look2_tools_flow 18
 look2_ui_flow 702
-look2_wires_flow 862
+look2_wires_flow 887
 n5_flow 96
-primer_flow 137
+primer_flow 146
 resize_flow 12
 save_migrate_flow 13
 sfx_flow 42

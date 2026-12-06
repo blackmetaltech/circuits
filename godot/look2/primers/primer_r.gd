@@ -184,3 +184,136 @@ func p_stored_charge(r: Rect2) -> void:
 		_txt(ctr + Vector2(-hh * 0.45 + i * hh * 0.3, 26), "-", Color(0.14, 0.36, 0.62, a), 18)
 	_txt(ctr + Vector2(hh * 1.2, 0), "still charged", Color(0.62, 0.14, 0.08), 18)
 
+
+## ------------------------------------------------------------------------------------------------ R-4 .. R-7 pictures
+## Same conventions as above; every number is the step's own (`v`, from the engine's primer data). Labels keep clear of lines and bars.
+
+func _vf(key: String) -> float: return float(v.get(key, 0.0))
+
+## R-4 step 1: a swing on a steady level: the meter reads the level with or without the swing; the scope reads the swing.
+func p_dc_blind(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	var y0 := o.y + h * 0.36; var amp := h * 0.12
+	dl(Vector2(o.x + w * 0.08, y0), Vector2(o.x + w * 0.92, y0), Color(0.55, 0.55, 0.58), 1.5, true)
+	var pts := PackedVector2Array()
+	for i in 101:
+		var x := float(i) / 100.0
+		pts.append(Vector2(o.x + w * (0.08 + 0.84 * x), y0 - sin((x * 3.0 + t * 0.3) * TAU) * amp))
+	dpl(pts, ACC, 3.0, true)
+	_txt(Vector2(o.x + w * 0.5, o.y + h * 0.10), "a swing on a steady level")
+	if v.has("meterWith"):
+		_txt(Vector2(o.x + w * 0.5, o.y + h * 0.66), "Meter: %s V with it, %s V without" % [num(_vf("meterWith")), num(_vf("meterWithout"))], INK, 16)
+		_txt(Vector2(o.x + w * 0.5, o.y + h * 0.82), "Scope: %s V with it, %s V without" % [num(_vf("scopeWith")), num(_vf("scopeWithout"))], INK, 16)
+
+## R-4 step 2: a capacitor in series with the load passes the high pitch and holds back the low one (the bars are the share that arrives).
+func p_coupling(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	var y := o.y + h * 0.28; var cx := o.x + w * 0.30; var b := Vector2(o.x + w * 0.62, y); var g := Vector2(b.x, y + h * 0.20)
+	dl(Vector2(o.x + w * 0.08, y), Vector2(cx - 6, y), LINE, 2.0, true); dl(Vector2(cx - 6, y - 14), Vector2(cx - 6, y + 14), LINE, 3.0); dl(Vector2(cx + 6, y - 14), Vector2(cx + 6, y + 14), LINE, 3.0)
+	dl(Vector2(cx + 6, y), b, LINE, 2.0, true); _res(b, g); dl(g + Vector2(-12, 0), g + Vector2(12, 0), LINE, 3.0)
+	_txt(Vector2(cx, o.y + h * 0.08), "capacitor"); _txt(Vector2(b.x + 16, y + h * 0.10), "load", DIM, 16, false)
+	var rows := [["25 Hz", "share25Hz"], ["3200 Hz", "share3200Hz"]]
+	for k in 2:
+		var yy := o.y + h * (0.62 + 0.16 * k); var share := clampf(_vf(rows[k][1]), 0.0, 1.0)
+		_txt(Vector2(o.x + w * 0.06, yy), rows[k][0], INK, 16, false)
+		drect(Rect2(Vector2(o.x + w * 0.30, yy - 8), Vector2(maxf(share, 0.01) * w * 0.40, 16)), ACC)
+		_txt(Vector2(o.x + w * 0.30 + share * w * 0.40 + 8, yy), "%s %%" % num(share * 100.0), INK, 16, false)
+
+## R-4 step 3: the push-pull stage: one transistor pulls the output up on the positive half, the other pulls it down on the negative half.
+func p_pushpull(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	var ph := sin(t * TAU * 0.35)
+	var top := Rect2(Vector2(o.x + w * 0.10, o.y + h * 0.12), Vector2(w * 0.34, h * 0.16)); var bot := Rect2(Vector2(o.x + w * 0.10, o.y + h * 0.52), Vector2(w * 0.34, h * 0.16))
+	drect(top, ACC if ph > 0.0 else Color(0.85, 0.83, 0.78)); drect(bot, ACC if ph < 0.0 else Color(0.85, 0.83, 0.78))
+	_txt(top.get_center(), "pulls up", INK, 16); _txt(bot.get_center(), "pulls down", INK, 16)
+	var out := Vector2(o.x + w * 0.62, o.y + h * 0.40)
+	dl(Vector2(top.end.x, top.get_center().y), Vector2(out.x, top.get_center().y), LINE, 2.0, true); dl(Vector2(out.x, top.get_center().y), Vector2(out.x, bot.get_center().y), LINE, 2.0, true)
+	dl(Vector2(bot.end.x, bot.get_center().y), Vector2(out.x, bot.get_center().y), LINE, 2.0, true); dcirc(out, 6.0, INK)
+	dl(out, out + Vector2(w * 0.22, 0), LINE, 2.0, true)
+	if v.has("supplyV"): _txt(Vector2(o.x + w * 0.5, o.y + h * 0.86), "Supply %s V: the output idles at %s V" % [num(_vf("supplyV")), num(_vf("supplyV") * 0.5)], INK, 16)
+
+## R-5 step 1: a cell has resistance inside it: the more current, the less reaches the load (two bars, the engine's numbers).
+func p_series_drop(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	var y := o.y + h * 0.20
+	dl(Vector2(o.x + w * 0.06, y - 10), Vector2(o.x + w * 0.06, y + 10), LINE, 3.0); dl(Vector2(o.x + w * 0.09, y - 18), Vector2(o.x + w * 0.09, y + 18), LINE, 3.0)
+	dl(Vector2(o.x + w * 0.09, y), Vector2(o.x + w * 0.16, y), LINE, 2.0, true); _res(Vector2(o.x + w * 0.16, y), Vector2(o.x + w * 0.40, y))
+	dl(Vector2(o.x + w * 0.40, y), Vector2(o.x + w * 0.52, y), LINE, 2.0, true); drect(Rect2(Vector2(o.x + w * 0.52, y - 14), Vector2(w * 0.14, 28)), Color(0.85, 0.83, 0.78))
+	_txt(Vector2(o.x + w * 0.59, y), "load", INK, 16); _txt(Vector2(o.x + w * 0.28, y - 28), "inside the cell", DIM, 16)
+	var base := o.y + h * 0.80; var cell := maxf(_vf("cellV"), 0.1); var last := 1
+	while v.has("ma%d" % (last + 1)): last += 1
+	for k in 2:
+		var i := 1 if k == 0 else last; var x := o.x + w * (0.22 + 0.34 * k); var hh := clampf(_vf("rail%d" % i) / cell, 0.0, 1.0) * h * 0.34
+		drect(Rect2(Vector2(x, base - hh), Vector2(w * 0.14, hh)), ACC if k == 1 else BLUE)
+		_txt(Vector2(x + w * 0.07, base - hh - 14), "%s V" % num(_vf("rail%d" % i)), INK, 16); _txt(Vector2(x + w * 0.07, base + 16), "%s mA" % num(_vf("ma%d" % i)), INK, 16)
+
+## R-5 step 2: where the volts go: the same current through two resistances in a row; each one's drop is its own bar.
+func p_where_lost(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	var y := o.y + h * 0.22
+	dl(Vector2(o.x + w * 0.06, y), Vector2(o.x + w * 0.20, y), LINE, 2.0, true); _res(Vector2(o.x + w * 0.20, y), Vector2(o.x + w * 0.42, y))
+	dl(Vector2(o.x + w * 0.42, y), Vector2(o.x + w * 0.54, y), LINE, 2.0, true); _res(Vector2(o.x + w * 0.54, y), Vector2(o.x + w * 0.76, y)); dl(Vector2(o.x + w * 0.76, y), Vector2(o.x + w * 0.92, y), LINE, 2.0, true)
+	_txt(Vector2(o.x + w * 0.31, y - 26), "%s ohm" % num(_vf("firstOhm")), INK, 16); _txt(Vector2(o.x + w * 0.65, y - 26), "%s ohm" % num(_vf("secondOhm")), INK, 16)
+	var big := maxf(maxf(_vf("firstDrop"), _vf("secondDrop")), 0.001); var base := o.y + h * 0.76
+	for k in 2:
+		var d := _vf("firstDrop" if k == 0 else "secondDrop"); var x := o.x + w * (0.20 + 0.34 * k); var hh := d / big * h * 0.34
+		drect(Rect2(Vector2(x, base - hh), Vector2(w * 0.14, maxf(hh, 2.0))), ACC if k == 0 else BLUE)
+		_txt(Vector2(x + w * 0.07, base - hh - 14), "%s V" % num(d), INK, 16)
+	_txt(Vector2(o.x + w * 0.5, o.y + h * 0.92), "the same %s mA through both" % num(_vf("pathMa")), INK, 16)
+
+## R-6 step 1: a fuse opens sooner the more current runs through it (a bar per current, from the engine's times).
+func p_fuse_opens(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	_txt(Vector2(o.x + w * 0.5, o.y + h * 0.07), "%s A fuse: the time it takes to open" % num(_vf("ratedA")), INK, 16)
+	var n := 0
+	while v.has("amps%d" % n): n += 1
+	var top := maxf(_vf("openMs0"), 0.001)
+	for i in n:
+		var yy := o.y + h * (0.22 + 0.15 * i); var ms := _vf("openMs%d" % i)
+		_txt(Vector2(o.x + w * 0.04, yy), "%s A" % num(_vf("amps%d" % i)), INK, 16, false)
+		var len := clampf(ms / top, 0.03, 1.0) * w * 0.40
+		drect(Rect2(Vector2(o.x + w * 0.24, yy - 8), Vector2(len, 16)), ACC)
+		_txt(Vector2(o.x + w * 0.24 + len + 8, yy), "%s ms" % num(ms), INK, 16, false)
+
+## R-6 step 2: ohms with the power off: the meter sends a small test current through the part and reads what it takes.
+func p_ohms_off(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	var c := Vector2(o.x + w * 0.5, o.y + h * 0.28); var sz := h * 0.10
+	var tri := PackedVector2Array([c + Vector2(-sz, -sz), c + Vector2(-sz, sz), c + Vector2(sz, 0)])
+	dpoly(tri, Color(0.82, 0.80, 0.74)); dpl(tri + PackedVector2Array([tri[0]]), LINE, 2.0)
+	dl(c + Vector2(sz, -sz), c + Vector2(sz, sz), LINE, 3.0); dl(c + Vector2(-sz * 3.0, 0), c + Vector2(-sz, 0), LINE, 2.0, true); dl(c + Vector2(sz, 0), c + Vector2(sz * 3.0, 0), LINE, 2.0, true)
+	var k := fmod(t * 0.5, 1.0)
+	dcirc(c + Vector2(lerpf(-sz * 3.0, sz * 3.0, k), 0), 4.0, ACC)
+	if v.has("testMa"):
+		_txt(Vector2(o.x + w * 0.5, o.y + h * 0.58), "Test current %s mA" % num(_vf("testMa")), INK, 16)
+		_txt(Vector2(o.x + w * 0.5, o.y + h * 0.72), "A good diode: %s ohm one way" % num(_vf("goodForwardOhm")), INK, 16)
+		_txt(Vector2(o.x + w * 0.5, o.y + h * 0.86), "and open the other way", INK, 16)
+
+## R-7 step 1: a coil's current ramps up while the switch is on, and the energy stored is what the coil gives back (the engine's ramp).
+func p_inductor_energy(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	var x0 := o.x + w * 0.12; var y0 := o.y + h * 0.68
+	dl(Vector2(x0, y0), Vector2(o.x + w * 0.92, y0), LINE, 2.0, true); dl(Vector2(x0, y0), Vector2(x0, o.y + h * 0.14), LINE, 2.0, true)
+	var n := 0
+	while v.has("us%d" % n): n += 1
+	var ux := maxf(_vf("us%d" % (n - 1)), 0.001); var uy := maxf(_vf("ma%d" % (n - 1)), 0.001); var pts := PackedVector2Array()
+	for i in n: pts.append(Vector2(x0 + _vf("us%d" % i) / ux * w * 0.72, y0 - _vf("ma%d" % i) / uy * h * 0.46))
+	if n > 1:
+		dpl(pts, ACC, 3.0, true)
+		for p in pts: dcirc(p, 3.5, ACC)
+		_txt(pts[n - 1] + Vector2(-8, -22), "%s mA" % num(_vf("ma%d" % (n - 1))), INK, 16, 1)
+	_txt(Vector2(o.x + w * 0.52, y0 + h * 0.09), "time on", DIM, 16); _txt(Vector2(o.x + w * 0.36, o.y + h * 0.08), "coil current", DIM, 16)
+	_txt(Vector2(o.x + w * 0.5, o.y + h * 0.92), "Stored at the end: %s uJ" % num(_vf("energyUj")), INK, 16)
+
+## R-7 step 2: a boost converter: the longer the switch is on, the higher the output stands above the supply (one bar per duty).
+func p_boost(r: Rect2) -> void:
+	var o := r.position; var w := r.size.x; var h := r.size.y
+	var base := o.y + h * 0.72; var top := maxf(_vf("out3"), maxf(_vf("supplyV"), 0.1))
+	var cols: Array = [[_vf("supplyV"), "in", BLUE]]
+	for i in 4: cols.append([_vf("out%d" % i), "%s %%" % num(_vf("duty%d" % i)), ACC])
+	for k in cols.size():
+		var x := o.x + w * (0.07 + 0.18 * k); var hh := clampf(float(cols[k][0]) / top, 0.0, 1.0) * h * 0.50
+		drect(Rect2(Vector2(x, base - hh), Vector2(w * 0.11, maxf(hh, 2.0))), cols[k][2])
+		_txt(Vector2(x + w * 0.055, base - hh - 14), "%s V" % num(float(cols[k][0])), INK, 16); _txt(Vector2(x + w * 0.055, base + 16), str(cols[k][1]), INK, 16)
+	_txt(Vector2(o.x + w * 0.5, o.y + h * 0.10), "on-time of the switch, and the output", DIM, 16)
+	_txt(Vector2(o.x + w * 0.5, o.y + h * 0.92), "Switching at %s kHz" % num(_vf("switchKhz")), INK, 16)

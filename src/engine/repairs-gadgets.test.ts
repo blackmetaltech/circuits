@@ -36,15 +36,17 @@ function volts(e: Engine<NodeState>, red: [number, number], black: [number, numb
 /** Peak to peak of the last `n` scope samples of a channel. */
 const vpp = (e: Engine<NodeState>, ch: 'ch1' | 'ch2', n = 200): number => { const s = tk(e).live.scope[ch].slice(-n); return Math.max(...s) - Math.min(...s); };
 
-describe('the four newer repairs are chapter 9, gated, in order, and open by id', () => {
-  it('R-4 .. R-7 follow R-3 in a chain, carry a gadget of their own kind and are gated (the ticket list leaves them out, the open-by-id path works)', () => {
+/** Levels whose front end exists: not `gated`, in the ticket list and the chapter map (docs/API-REPAIRS.md "Gating"). The rest are gated. */
+const UNGATED = ['R-4'];
+describe('the four newer repairs are chapter 9, in order, open by id, and gated until their front end exists', () => {
+  it('R-4 .. R-7 follow R-3 in a chain and carry a gadget of their own kind; a gated one is left out of the ticket list and chapter map, an ungated one is in both; all open by id', () => {
     expect(['R-4', 'R-5', 'R-6', 'R-7'].map((id) => [def(id).chapter, def(id).after, def(id).gadget?.kind, def(id).gated === true])).toEqual([
-      [9, ['R-3'], 'boombox', true], [9, ['R-4'], 'handheld', true], [9, ['R-5'], 'vcr', true], [9, ['R-6'], 'pager', true]]);
+      [9, ['R-3'], 'boombox', !UNGATED.includes('R-4')], [9, ['R-4'], 'handheld', !UNGATED.includes('R-5')], [9, ['R-5'], 'vcr', !UNGATED.includes('R-6')], [9, ['R-6'], 'pager', !UNGATED.includes('R-7')]]);
     const e = new Engine(GAME, { mode: 'learner' }); e.autosave = false;
     const ids = (q(e, 'tickets') as { id: string }[]).map((t) => t.id);
-    for (const id of ['R-4', 'R-5', 'R-6', 'R-7']) expect(ids).not.toContain(id);
+    for (const id of ['R-4', 'R-5', 'R-6', 'R-7']) { if (UNGATED.includes(id)) expect(ids).toContain(id); else expect(ids).not.toContain(id); }
     expect((e.q('tickets', [true]) as { id: string }[]).map((t) => t.id).slice(-4)).toEqual(['R-4', 'R-5', 'R-6', 'R-7']);
-    const ch = e.q('chapterMap', [9]) as { tickets: { id: string }[] }; expect(ch.tickets.map((t) => t.id)).toEqual(['R-1', 'R-2', 'R-3']);
+    const ch = e.q('chapterMap', [9]) as { tickets: { id: string }[] }; expect(ch.tickets.map((t) => t.id)).toEqual(['R-1', 'R-2', 'R-3', ...UNGATED]);
   });
   it('every level is a repair: explain "repair", measure first, an arrived-faulty board and a ref repair that differ', () => {
     for (const id of ['R-4', 'R-5', 'R-6', 'R-7']) { const d = def(id); expect(d.explain).toBe('repair'); expect(d.measureFirst).toBe(true); expect(d.fault!.parts.length + (d.fault!.smoked?.length ?? 0)).toBeGreaterThan(0); expect(d.ref.parts.length).toBeGreaterThan(0); }

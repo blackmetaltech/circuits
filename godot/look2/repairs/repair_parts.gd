@@ -8,13 +8,18 @@ extends RefCounted
 const P := MeshKit.PITCH
 const T := MeshKit.BOARD_T
 
-static func has(pid: String) -> bool: return pid in ["motor-capstan", "laser-cd", "crt-tube"]
+static func has(pid: String) -> bool: return pid in ["motor-capstan", "laser-cd", "crt-tube", "speaker-8", "bat-spring", "cells-aa", "fuse", "ind-pwr"]
 
 static func build(n: Part3D, pid: String) -> void:
 	match pid:
 		"motor-capstan": motor(n)
 		"laser-cd": pickup(n)
 		"crt-tube": anode(n)
+		"speaker-8": speaker(n)
+		"bat-spring": spring(n)
+		"cells-aa": cells(n)
+		"fuse": fuse(n)
+		"ind-pwr": coil(n)
 
 ## R-1: the capstan motor. A small steel can lying along its two tags, a brass pulley on the shaft at the + end (the belt to the
 ## flywheel leaves from it), a black end bell with the two solder tags and a strap holding it to the board.
@@ -82,3 +87,72 @@ static func anode(n: Part3D) -> void:
 	n._lead([Vector3(L, -T, 0), Vector3(L, 0.0012, 0)])
 	n._lead([Vector3(0, -T, 0), Vector3(0, 0.0012, 0)])
 	n._labels.append(MeshKit.label(n, "25 kV", 0.000050, Vector3(L * 0.5 + 0.004, 0.0016, 0.0042), Color(0.95, 0.88, 0.80), true))
+
+## R-4: the 8 ohm speaker on the board: a round steel frame, a paper cone with a dust cap (it moves with the signal: `anim.cone`), two tags.
+static func speaker(n: Part3D) -> void:
+	var L := 6.0 * P
+	var c := Vector3(L * 0.5, 0.0, 0.0)
+	PartsLab._cyl(n, 0.0135, 0.0050, MeshKit.mat(Color(0.12, 0.12, 0.13), 0.5, 0.6), c + Vector3(0, 0.0030, 0), Vector3.ZERO, 40)
+	var ring := TorusMesh.new(); ring.inner_radius = 0.0095; ring.outer_radius = 0.0125; ring.rings = 40; ring.ring_segments = 8
+	n._body(ring, MeshKit.m("rubber"), c + Vector3(0, 0.0058, 0))
+	var cone := CylinderMesh.new(); cone.top_radius = 0.0040; cone.bottom_radius = 0.0100; cone.height = 0.0040; cone.radial_segments = 40
+	var cn := Node3D.new(); n.add_child(cn); cn.position = c + Vector3(0, 0.0052, 0); n.anim["cone"] = cn
+	MeshKit.add(cn, cone, MeshKit.mat(Color(0.78, 0.74, 0.62), 0.85, 0.0, {"normal": 0.4}), Vector3(0, 0.0010, 0))
+	var cap := SphereMesh.new(); cap.radius = 0.0040; cap.height = 0.0040; cap.is_hemisphere = true; cap.radial_segments = 20; cap.rings = 6
+	MeshKit.add(cn, cap, MeshKit.m("grey_plastic"), Vector3(0, 0.0030, 0))
+	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0020, 0), Vector3(c.x + (float(i) - 0.5) * 0.014, 0.0035, 0)])
+	n._labels.append(MeshKit.label(n, "8 ohm", 0.000040, c + Vector3(0, 0.0058, 0.0118), Color(0.85, 0.85, 0.82), true))
+
+## R-5: the battery spring: a steel tab on a small plastic block with a coil spring that presses on the cell. The faulty one (drift above 1)
+## has a white crust of leaked cell on the tab and the spring's first turns.
+static func spring(n: Part3D) -> void:
+	var L := 6.0 * P
+	var gold: bool = str(n.part.get("variant", "")) == "gold"
+	var metal := MeshKit.m("gold") if gold else MeshKit.m("steel")
+	n._body(MeshKit.rounded_box(Vector3(0.0100, 0.0030, 0.0100), 0.0004), MeshKit.m("black_plastic"), Vector3(0, 0.0018, 0))
+	PartsLab._box(n, Vector3(0.0060, 0.0006, 0.0070), metal, Vector3(0, 0.0036, 0), 0.0002)   # the tab
+	var pts := PackedVector3Array()
+	for i in 37: pts.append(Vector3(0.002 + float(i) / 36.0 * (L - 0.007), 0.0044 + 0.0030 * (0.5 + 0.5 * sin(float(i) * 0.5 * TAU / 3.0 * 0.0)), 0.0024 * sin(float(i) / 36.0 * 6.0 * TAU)))
+	MeshKit.add(n, MeshKit.tube(pts, 0.00035, 6), metal)
+	PartsLab._box(n, Vector3(0.0080, 0.0030, 0.0100), MeshKit.m("black_plastic"), Vector3(L, 0.0018, 0), 0.0004)
+	PartsLab._box(n, Vector3(0.0050, 0.0006, 0.0070), metal, Vector3(L, 0.0036, 0), 0.0002)
+	if float(n.part.get("drift", 1.0)) > 1.5:
+		var crust := MeshKit.mat(Color(0.90, 0.89, 0.84), 0.95, 0.0, {"normal": 0.6})
+		for k in 5:
+			var s := SphereMesh.new(); s.radius = 0.0012 + 0.0004 * float(k % 3); s.height = s.radius * 1.4
+			MeshKit.add(n, s, crust, Vector3(-0.002 + float(k) * 0.0022, 0.0042, -0.0025 + 0.0018 * float(k % 3)))
+	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0016, 0)])
+
+## R-5: the two cells in series, side by side, a red mark at the + end.
+static func cells(n: Part3D) -> void:
+	var L := 6.0 * P
+	var shell := MeshKit.mat(Color(0.16, 0.30, 0.52), 0.35, 0.3, {"clearcoat": 0.3})
+	for s in [-1, 1]:
+		PartsLab._cyl(n, 0.0050, 0.0380, shell, Vector3(L * 0.5, 0.0058, s * 0.0058), Vector3(0, 0, PI / 2), 24)
+		PartsLab._cyl(n, 0.0020, 0.0016, MeshKit.m("steel"), Vector3(L * 0.5 + 0.0190 * (1.0 if s > 0 else -1.0), 0.0058, s * 0.0058), Vector3(0, 0, PI / 2), 12)
+	PartsLab._box(n, Vector3(0.0200, 0.0010, 0.0016), MeshKit.m("steel"), Vector3(L * 0.5 - 0.0170, 0.0108, 0), 0.0003)
+	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0030, 0), Vector3(L * 0.5 + (float(i) - 0.5) * 0.034, 0.0058, -0.0058 if i == 0 else 0.0058)])
+	n._labels.append(MeshKit.label(n, "3 V", 0.000045, Vector3(L * 0.5, 0.0108, 0.0), Color(0.92, 0.92, 0.88), true))
+
+## R-6: the fuse in its clips: a glass cartridge, brass caps, a thin element along the glass (a gap in it once it has opened).
+static func fuse(n: Part3D) -> void:
+	var L := 6.0 * P
+	var brass := PartsLab._brass()
+	for i in 2: PartsLab._box(n, Vector3(0.0040, 0.0070, 0.0090), brass, Vector3(float(i) * L, 0.0040, 0), 0.0006)
+	n._body(PartsLab._cylmesh(0.0030, 0.0200), MeshKit.m("glass"), Vector3(L * 0.5, 0.0075, 0), Vector3(0, 0, PI / 2))
+	for s in [-1, 1]: PartsLab._cyl(n, 0.0031, 0.0040, brass, Vector3(L * 0.5 + s * 0.0080, 0.0075, 0), Vector3(0, 0, PI / 2), 16)
+	var open: bool = bool(n.part.get("smoked", false))
+	PartsLab._cyl(n, 0.0003, 0.0100 if open else 0.0140, MeshKit.m("tin"), Vector3(L * 0.5 + (-0.0020 if open else 0.0), 0.0075, 0), Vector3(0, 0, PI / 2), 6)
+	n._labels.append(MeshKit.label(n, "1 A", 0.000045, Vector3(L * 0.5, 0.0108, 0.0), Color(0.15, 0.15, 0.15), true))
+	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0020, 0)])
+
+## R-7: the boost coil: a ferrite drum with a copper winding lying along its two leads.
+static func coil(n: Part3D) -> void:
+	var L := 4.0 * P
+	n._body(PartsLab._cylmesh(0.0050, 0.0100), MeshKit.mat(Color(0.20, 0.19, 0.18), 0.6, 0.0, {"normal": 0.4}), Vector3(L * 0.5, 0.0060, 0), Vector3(0, 0, PI / 2))
+	for k in 6:
+		var t := TorusMesh.new(); t.inner_radius = 0.0049; t.outer_radius = 0.0060; t.rings = 24; t.ring_segments = 8
+		MeshKit.add(n, t, MeshKit.m("copper"), Vector3(L * 0.5 - 0.0035 + float(k) * 0.0014, 0.0060, 0), Vector3(0, 0, PI / 2))
+	for s in [-1, 1]: PartsLab._cyl(n, 0.0062, 0.0008, MeshKit.mat(Color(0.20, 0.19, 0.18), 0.6), Vector3(L * 0.5 + s * 0.0058, 0.0060, 0), Vector3(0, 0, PI / 2), 20)
+	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0030, 0), Vector3(L * 0.5 + (float(i) - 0.5) * 0.012, 0.0030, 0)])
+	n._labels.append(MeshKit.label(n, "47 uH", 0.000040, Vector3(L * 0.5, 0.0112, 0.0), Color(0.92, 0.92, 0.88), true))
