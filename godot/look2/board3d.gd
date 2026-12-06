@@ -13,7 +13,7 @@ var _hover: MeshInstance3D
 var _marks: Array = []
 var _ring_mesh: TorusMesh
 
-func build(gw: int, gh: int, conns: Array) -> void:
+func build(gw: int, gh: int, conns: Array, fixed: Array = []) -> void:   # fixed: the pads of each fixed part
 	w = gw; h = gh; connectors = conns
 	for c in get_children(): c.queue_free()
 	var m := 2.0 * P
@@ -62,10 +62,19 @@ func build(gw: int, gh: int, conns: Array) -> void:
 		var col: Color = ROLE_COL.get(str(c.get("role", "")), Color(0.5, 0.5, 0.5))
 		var tab := MeshKit.rounded_box(Vector3(0.019, 0.0002, 0.0075), 0.0003)   # 0.5: bigger, so the label reads in view 1
 		var side := -1.0 if int(pad[0]) < w / 2 else 1.0
+		# round 4 (H24, 5-4): a fixed part whose legs are this pad (the amp load lies over OUT and GND) hid the tab; the tab goes
+		# to the other side of the pad, clear of the part's plate
+		var under := false
+		for pins in fixed:   # each fixed part's pads
+			for q in pins: if int(q[0]) == int(pad[0]) and int(q[1]) == int(pad[1]): under = true
+		# only a right-half pad flips (inward), and only if the flipped tab stays on the board; a left-half pad keeps its outward side
+		if under and (int(pad[0]) < w / 2 or p.x - 0.0165 - 0.0095 < pad_local(0, int(pad[1])).x): under = false
+		var off := 0.0070
+		if under: side = -side; off = 0.0165
 		# 0.6 (Tess): near the top edge the tab sat behind the pad, under a battery or a module: it goes in front of the pad there,
 		# and it says which side of the supply it is (+ or -), not only the connector's id
 		var front := int(pad[1]) <= 3
-		var tp := p + Vector3(side * 0.0070, 0.0005, 0.0050 if front else -0.0046)   # above the pad rings (they showed through)
+		var tp := p + Vector3(side * off, 0.0005, 0.0050 if front else -0.0046)   # above the pad rings (they showed through)
 		MeshKit.add(self, tab, MeshKit.mat(col.darkened(0.35), 0.9, 0.0, {"normal": 0.0, "rough_tex": false}), tp)
 		var role := str(c.get("role", ""))
 		var txt := str(c.id) + (" +" if role in ["supply", "source"] else (" −" if role in ["ground", "negrail"] else ""))

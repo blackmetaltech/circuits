@@ -439,17 +439,52 @@ func ring(pt: Vector2, rx: float, col := QCOL.power) -> void:
 
 ## a small meter: dark case, a read-out in the quantity's colour
 func meter(pt: Vector2, s: String, q := "voltage", size := 18) -> Rect2:
-	var w := tw(s, size) + 26.0; var h := fsz(size) * 1.6
-	var r := Rect2(pt.x - w * 0.5, pt.y - h * 0.5, w, h)
-	rrect(r, Color(0.07, 0.08, 0.09), Color(0.30, 0.31, 0.34), 3.0, 6.0)
-	txt(pt, s, Color(QCOL.get(q, INK)).lightened(0.35), size, 0, true)
+	# round 4 (art read 12-06): a bare dark tag read as a tooltip, its label slid off it to dodge its own lead. Now a small handheld
+	# meter like the bench's: a yellow holster, a dark window with the reading (centred on pt), the dial, the COM and V jacks at its foot
+	var fb := fontb(); var z := fsz(size)
+	var tww := fb.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x
+	var lw := maxf(tww + 18.0, 64.0); var lh := z * 1.45
+	if c != null and c.size.x > 0.0:   # keep the whole body inside the picture, 4 px in
+		pt = Vector2(clampf(pt.x, lw * 0.5 + 12.0, maxf(lw * 0.5 + 12.0, c.size.x - lw * 0.5 - 12.0)), clampf(pt.y, lh * 0.5 + 12.0, maxf(lh * 0.5 + 12.0, c.size.y - lh * 0.5 - 54.0)))
+	var lcd := Rect2(pt.x - lw * 0.5, pt.y - lh * 0.5, lw, lh)
+	var r := Rect2(lcd.position.x - 8.0, lcd.position.y - 8.0, lw + 16.0, lh + 58.0)
+	rrect(r, Color(0.86, 0.62, 0.14), Color(0.30, 0.22, 0.08), 2.0, 10.0)
+	rrect(r.grow(-4.0), Color(0.15, 0.15, 0.16), Color(0.15, 0.15, 0.16), 0.0, 7.0)
+	rrect(lcd, Color(0.05, 0.06, 0.06), Color(0.32, 0.33, 0.36), 1.0, 3.0)
+	_box(r)
+	var dial := Vector2(pt.x, lcd.end.y + 19.0); var jy := r.end.y - 11.0
+	if not _dry:
+		c.draw_circle(dial, 11.0, Color(0.07, 0.07, 0.08)); c.draw_arc(dial, 11.0, 0.0, TAU, 28, Color(0.40, 0.40, 0.42), 1.5, true)
+		c.draw_line(dial, dial + Vector2(-6.0, -8.0), Color(0.85, 0.85, 0.82), 2.0, true)
+		c.draw_circle(Vector2(r.position.x + 14.0, jy), 4.5, Color(0.02, 0.02, 0.02))
+		c.draw_circle(Vector2(r.end.x - 14.0, jy), 4.5, Color(0.78, 0.15, 0.12))
+		_put(pt, s, Color(QCOL.get(q, INK)).lightened(0.35), size, 0, true)
+		_placed.append(lcd)
 	return r
 
-## clip leads from a meter to two points (red, black)
+## clip leads from a meter's jacks to two points (red, black). A cord drops from its jack, runs out past the meter's side when its
+## clip is above the meter's foot, and reaches the clip from the side: it never runs back over the meter (round 4).
 func leads(m: Rect2, red: Vector2, black: Vector2) -> void:
-	var ctr := m.get_center()
-	line(Vector2(ctr.x + m.size.x * 0.22, m.end.y), red, Color(0.78, 0.15, 0.12), 2.5); line(Vector2(ctr.x - m.size.x * 0.22, m.end.y), black, Color(0.10, 0.10, 0.10), 2.5)
-	dot(red, 5.0, Color(0.78, 0.15, 0.12)); dot(black, 5.0, Color(0.10, 0.10, 0.10))
+	var jy := m.end.y - 11.0
+	_cord(m, Vector2(m.end.x - 14.0, jy), red, Color(0.78, 0.15, 0.12), 30.0)
+	_cord(m, Vector2(m.position.x + 14.0, jy), black, Color(0.10, 0.10, 0.10), 20.0)
+
+func _cord(m: Rect2, j: Vector2, to: Vector2, col: Color, drop: float) -> void:
+	var sx := signf(to.x - m.get_center().x); if sx == 0.0: sx = -1.0
+	var low := m.end.y + drop
+	var pts := PackedVector2Array([j, Vector2(j.x, low)])
+	var inside := to.x > m.position.x - 6.0 and to.x < m.end.x + 6.0
+	if to.y < low and not inside: pts.append(Vector2((m.position.x - 22.0) if sx < 0.0 else (m.end.x + 22.0), low))
+	var dx := absf(to.x - pts[pts.size() - 1].x)
+	if dx > 24.0: pts.append(Vector2(to.x - sx * minf(30.0, dx * 0.5), to.y))
+	pts.append(to)
+	for _k in 3:   # Chaikin: round the corners, keep the ends
+		var q := PackedVector2Array([pts[0]])
+		for i in pts.size() - 1:
+			q.append(pts[i].lerp(pts[i + 1], 0.25)); q.append(pts[i].lerp(pts[i + 1], 0.75))
+		q.append(pts[pts.size() - 1]); pts = q
+	dpl(pts, col, 2.5, true)
+	dot(to, 5.0, col)
 
 ## a vertical bar of height h whose filled share is frac, at base (bottom centre)
 func vbar(base: Vector2, h: float, frac: float, col: Color, w := 26.0) -> void:

@@ -118,15 +118,23 @@ func p_reservoir(r: Rect2) -> void:
 	txt(Vector2((x0 + x1) * 0.5, yb + 56), "time: a hump every %s ms" % num(1000.0 / maxf(vf("mainsHz", 50.0) * 2.0, 1.0)), DIM, 16, 0)
 
 func p_rating_margin(r: Rect2) -> void:
-	var cx := r.position.x + r.size.x * 0.40; var yb := r.end.y - 50; var yt := r.position.y + 50; var h := yb - yt
+	# round 4 (art read 12-06: three lines at the top of an empty card): the output as a column filled from 0 V, the 10 % rise
+	# above it, and the capacitor as a can as tall as its rating, so the margin is the gap between the column and the can's top
+	var cx := r.position.x + r.size.x * 0.36; var yb := r.end.y - 40; var yt := r.position.y + 40; var h := yb - yt
 	var pk := vf("noLoadPeak", 24.2); var hi := vf("noLoadPeakHigh", 26.7); var top := hi * 1.18
 	var f := func(v: float) -> float: return yb - h * v / top
-	line(Vector2(cx - 120, yb), Vector2(cx + 220, yb), DIM, 2.0)
 	var y1: float = f.call(pk); var y2: float = f.call(hi); var y3: float = f.call(hi * 1.12)
-	line(Vector2(cx - 120, y1), Vector2(cx + 120, y1), QCOL.voltage, 4.0); txt(Vector2(cx - 126, y1), "no-load peak %s V" % num(pk), QCOL.voltage.darkened(0.3), 16, 1, true)
-	line(Vector2(cx - 120, y2), Vector2(cx + 120, y2), Color(QCOL.voltage, 0.5), 3.0); txt(Vector2(cx + 126, y2), "mains 10 %% high: %s V" % num(hi), QCOL.voltage.darkened(0.3), 16, -1, true)
-	arrow(Vector2(cx, y1 - 4), Vector2(cx, y2 + 4), QCOL.voltage, 4.0, 10.0)
-	line(Vector2(cx - 120, y3), Vector2(cx + 120, y3), RED_C, 4.0); txt(Vector2(cx + 126, y3 - 0), "capacitor rating", RED_C, 16, -1, true)
+	line(Vector2(cx - 150, yb), Vector2(cx + 390, yb), DIM, 2.0); txt(Vector2(cx - 156, yb), "0 V", DIM, 16, 1)
+	drect(Rect2(cx - 40, y1, 80, yb - y1), QCOL.voltage, true)
+	drect(Rect2(cx - 40, y2, 80, y1 - y2), Color(QCOL.voltage, 0.35), true)
+	drect(Rect2(cx - 40, y2, 80, yb - y2), INK, false, 2.0)
+	line(Vector2(cx - 120, y1), Vector2(cx + 40, y1), QCOL.voltage.darkened(0.2), 3.0); txt(Vector2(cx - 126, y1), "no-load peak %s V" % num(pk), QCOL.voltage.darkened(0.3), 16, 1, true)
+	line(Vector2(cx - 40, y2), Vector2(cx + 60, y2), Color(QCOL.voltage, 0.6), 2.0); txt(Vector2(cx + 66, y2 + 2), "mains 10 %% high: %s V" % num(hi), QCOL.voltage.darkened(0.3), 16, -1, true)
+	var kx := cx + 340.0   # the electrolytic can: sleeve, its minus stripe, the vent cross on top
+	rrect(Rect2(kx - 34, y3, 68, yb - y3), Color(0.16, 0.24, 0.42), Color(0.08, 0.10, 0.16), 2.0, 8.0)
+	drect(Rect2(kx - 30, y3 + 10, 16, yb - y3 - 20), Color(0.78, 0.80, 0.84), true)
+	for i in 5: txt(Vector2(kx - 22, y3 + 30 + i * (yb - y3 - 50) / 4.0), "−", Color(0.16, 0.24, 0.42), 16, 0, true)
+	line(Vector2(cx - 40, y3), Vector2(kx - 34, y3), RED_C, 3.0); txt(Vector2(kx + 40, y3), "capacitor rating", RED_C, 16, -1, true)
 
 func p_zener_iv(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.46; var cy := r.get_center().y - 20
@@ -152,9 +160,9 @@ func p_zener_feed(r: Rect2) -> void:
 	var iz := rf("iZ", 5.0); var ir := rf("iR", 5.0)
 	arrow(Vector2(cx - 40, y0 + 24), Vector2(cx - 40, y0 + 24 + clampf(ir * 3.0, 14.0, 90.0)), QCOL.current, 3.0 + clampf(ir * 0.15, 0.0, 6.0), 9.0); txt(Vector2(cx - 50, y0 + 60), "%s mA" % num(ir), QCOL.current.darkened(0.25), 16, 1, true)
 	arrow(Vector2(cx - 14, ym + 30), Vector2(cx - 14, ym + 30 + clampf(iz * 3.0, 10.0, 90.0)), QCOL.current, 3.0 + clampf(iz * 0.15, 0.0, 6.0), 9.0)
-	var bx := r.position.x + r.size.x * 0.64
-	meter(Vector2(bx, y0 + 40), "OUT %s V" % num(rf("out", 4.7)), "voltage", 18)
-	tag(Vector2(bx, y0 + 110), "Zener %s mA, %s W" % [num(iz), num(rf("pZ", 0.1))], QCOL.power.darkened(0.1), 16); tag(Vector2(bx, y0 + 150), "resistor heat %s W" % num(rf("pR", 0.2)), QCOL.power.darkened(0.1), 16)
+	var bx := r.position.x + r.size.x * 0.78   # right of the 'load' label, so the meter and the two tags have clear paper
+	meter(Vector2(bx, y0 + 32), "OUT %s V" % num(rf("out", 4.7)), "voltage", 18)
+	tag(Vector2(bx, y0 + 114), "Zener %s mA, %s W" % [num(iz), num(rf("pZ", 0.1))], QCOL.power.darkened(0.1), 16); tag(Vector2(bx, y0 + 152), "resistor heat %s W" % num(rf("pR", 0.2)), QCOL.power.darkened(0.1), 16)
 	var pz := rf("pZ", 0.1); glow(Vector2(cx, (ym + y1) * 0.5), 30.0, QCOL.temperature, clampf(pz / 0.5, 0.0, 1.0))
 
 func p_worst_cases(r: Rect2) -> void:

@@ -1040,7 +1040,7 @@ class SchematicView extends Control:
 			if b.powered: txt += "  %s V" % EngineBench._g(b.volt_at(c.pad), 3)
 			draw_string(font, p + Vector2(-20 if int(c.pad[0]) < W / 2 else 14, -14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.91, 0.64, 0.24))
 		for p in b.parts: _symbol(p, P, s, font)
-		draw_string(ui.f_semi, Vector2(560, 100), "SCHEMATIC  (mirrors the board; node voltages when powered)", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.56, 0.6, 0.65))
+		draw_string(ui.f_semi, Vector2(560, 100), "Schematic: the board as a drawing, with node voltages when powered", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.56, 0.6, 0.65))
 
 	func _symbol(p: Dictionary, P: Callable, s: float, font: Font) -> void:
 		var pins: Array = p.pins
@@ -1088,6 +1088,9 @@ class SchematicView extends Control:
 						var pp: Vector2 = pin_of[nm]; var tt: Vector2 = term[nm]
 						draw_polyline(PackedVector2Array([tt, Vector2(tt.x, pp.y) if nm != "B" else Vector2(pp.x, tt.y), pp]), Color(0.72, 0.78, 0.84), 2.0, true)
 						draw_string(font, tt + Vector2(6 if nm != "B" else -18, -6 if nm == "C" else 18), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.56, 0.6, 0.65))
+			"C":   # round 4: two plates across the lead, not a box
+				draw_line(a, mid - dir * 5.0, col, 2.5); draw_line(mid + dir * 5.0, c, col, 2.5)
+				for sgn in [-1.0, 1.0]: draw_line(mid + dir * 5.0 * sgn + nrm * 14.0, mid + dir * 5.0 * sgn - nrm * 14.0, col, 3.5)
 			"MOTOR":
 				draw_line(a, mid - dir * 22, col, 2.5); draw_line(mid + dir * 22, c, col, 2.5)
 				draw_arc(mid, 22, 0, TAU, 40, col, 2.5, true)
@@ -1109,6 +1112,14 @@ class SchematicView extends Control:
 						draw_string(font, pp + Vector2(dx, 15 if pp.y < bb.get_center().y else -6), str(names[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.72, 0.78, 0.84))
 					draw_string(font, Vector2(bb.position.x, bb.end.y + 22), str(p.get("label", "")) if str(p.get("label", "")) != "" else str(p.get("partId", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))
 					return
-				draw_line(a, c, col, 2.0)
-				draw_rect(Rect2(mid - Vector2(16, 10), Vector2(32, 20)), col, false, 2.0)
-		draw_string(font, mid + nrm * 26 + Vector2(-20, 6), str(p.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))
+				# round 4 (art read 12-06): the box stood square on a vertical part with the lead drawn through it; now it lies along
+				# the part, the lead stops at its ends, and it is filled so nothing shows through
+				draw_line(a, mid - dir * 17.0, col, 2.0); draw_line(mid + dir * 17.0, c, col, 2.0)
+				var corners := PackedVector2Array([mid - dir * 17 - nrm * 10, mid + dir * 17 - nrm * 10, mid + dir * 17 + nrm * 10, mid - dir * 17 + nrm * 10])
+				draw_colored_polygon(corners, Color(0.07, 0.08, 0.09)); corners.append(corners[0]); draw_polyline(corners, col, 2.0, true)
+		# the part's name beside its symbol, never across it: right of (or left of) a vertical part, under a horizontal one
+		var lab := str(p.label); var lw := font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		var lp: Vector2
+		if absf(dir.y) > 0.7: lp = Vector2(mid.x + 26.0, mid.y + 6.0) if nrm.x > 0.0 else Vector2(mid.x - 26.0 - lw, mid.y + 6.0)
+		else: lp = Vector2(mid.x - lw * 0.5, mid.y + 32.0)
+		draw_string(font, lp, lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))
