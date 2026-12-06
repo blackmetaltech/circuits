@@ -202,7 +202,8 @@ describe('R-7 pager: a boost converter whose switch gets no base drive', () => {
     const g = q(e, 'gadget'); expect(g.works).toBe(false); expect(g.value).toBeCloseTo(1.23, 1); expect(g.note).toMatch(/No beep/);
     const b = bench(e); expect(b.pass).toBe(false); const t = texts(b); expect(t.length).toBe(4);                // OUT and the base drive, in both conditions
     expect(t[0]).toMatch(/cell 1\.5 V test/); expect(t[0]).toMatch(/220 Ω ¼ W resistor measures 22 MΩ/); expect(t[0]).toMatch(/base gets 36\.4 nA from OSC/);
-    expect(t[2]).toMatch(/tired cell 1\.1 V test/); expect([t[1], t[3]].every((x) => /The base gets [0-9.]+ nA on average/.test(x!))).toBe(true);
+    expect(t[2]).toMatch(/tired cell 1\.1 V, gain 100 test/); expect(t[2]).toMatch(/base gets 18\.2 nA from OSC/);   // the tired row uses the tired cell's own 1.1 V: (1.1 - 0.7) / 22 MΩ, not the fresh 1.5 V
+    expect([t[1], t[3]].every((x) => /The base gets [0-9.]+ nA on average/.test(x!))).toBe(true);
   });
   it('findable: the scope on SW is flat at the cell voltage (0.2 mV) against 3.7 V peak to peak of pulses once fixed; OUT reads 1.23 V against 3.30 V', () => {
     const a = open('R-7'); ok(a, 'power', true); adv(a, 12); ok(a, 'attachProbe', 1, [8, 4]); adv(a, 2);
@@ -217,13 +218,43 @@ describe('R-7 pager: a boost converter whose switch gets no base drive', () => {
   it('wrong fixes keep their own reason: a fresh coil, capacitor or diode with the same open resistor changes nothing, and the explainer still names the resistor', () => {
     const e = open('R-7'); ok(e, 'setValue', 'x3', 47e-6); ok(e, 'setValue', 'x5', 4.7e-6); const b = bench(e); expect(b.pass).toBe(false); expect(texts(b)[0]).toMatch(/measures 22 MΩ/);
   });
-  it('wrong fix: 47 kΩ and 4.7 kΩ in the base barely switch it (17 µA and 167 µA of base current), 1 kΩ passes the fresh cell and fails only the tired one (1.82 V), 680 Ω passes', () => {
-    for (const [r, pass, rows] of [[47000, false, 4], [4700, false, 4], [1000, false, 1], [680, true, 0]] as const) {
+  it('wrong fix: 47 kΩ and 4.7 kΩ in the base barely switch it (17 µA and 167 µA of base current on the fresh cell), 1 kΩ and 390 Ω fail only the tired cell at the lowest gain (1.24 V and 1.96 V), 330 Ω and 100 Ω pass', () => {
+    for (const [r, pass, rows] of [[47000, false, 4], [4700, false, 4], [1000, false, 1], [390, false, 1], [330, true, 0], [100, true, 0]] as const) {
       const e = refBoard('R-7'); ok(e, 'setValue', 'p1', r); const b = bench(e); expect(b.pass, `${r}`).toBe(pass); expect(texts(b).length, `${r}`).toBe(rows);
-      if (r === 1000) { expect(texts(b)[0]).toMatch(/tired cell 1\.1 V test/); expect(texts(b)[0]).toMatch(/base gets only 727 µA/); }
+      // the tired row: the base gets (1.1 V - 0.7 V) / (Rb + 100 Ω) while the pin is high, and the explainer teaches sizing for the lowest gain (a correction: it used to quote the fresh cell's 727 µA)
+      if (r === 390) { expect(texts(b)[0]).toMatch(/tired cell 1\.1 V, gain 100 test/); expect(texts(b)[0]).toMatch(/base gets only 816 µA while the pin is high/); expect(texts(b)[0]).toMatch(/Size the base resistor for the lowest gain/); }
+      if (r === 1000) { expect(texts(b)[0]).toMatch(/base gets 364 µA from OSC while the pin is high/); expect(texts(b)[0]).toMatch(/size the base resistor for the lowest gain, 100/); }
       if (r === 4700) expect(texts(b)[0]).toMatch(/hardly switching/);
     }
   });
+  it('the pass band holds at both ends of the transistor gain window: every E12 value that passes the bench passes at gain 100 and at gain 300, on both cells; 390 Ω and up fail', () => {
+    const idx = LEVEL_DEFS.findIndex((d) => d.id === 'R-7'), d0 = LEVEL_DEFS[idx]!;
+    const cond = (id: string, v: number, k: number) => ({ id, set: [{ target: 'batt', key: 'v', value: v }, { target: 'osc', key: 'v', value: v }, { target: '*tol', key: 'Bf', value: k }] });
+    const bin = d0.bin.find((b) => b.partId === 'res-cf')!.values!;
+    try {
+      for (const k of [-1, 1]) {
+        LEVEL_DEFS[idx] = { ...d0, bench: { ...d0.bench!, conditions: [cond('fresh', 1.5, k), cond('tired', 1.1, k)] } };   // a new object: the bench memo is per level object
+        for (const r of bin.filter((v) => v <= 1000)) {
+          const e = refBoard('R-7'); ok(e, 'setValue', 'p1', r); const b = bench(e);
+          if (r <= 330) expect(b.pass, `Rb ${r} at gain ${k < 0 ? 100 : 300}`).toBe(true);
+          if (k < 0 && r >= 390) expect(b.pass, `Rb ${r} at gain 100`).toBe(false);
+        }
+      }
+    } finally { LEVEL_DEFS[idx] = d0; }
+    expect(bin[0]).toBe(100); expect(bin.every((v, i) => i === 0 || v > bin[i - 1]!)).toBe(true);   // ascending E12
+  }, 300000);
+  it('every capacitor in the bin has settled at the bench: OUT after the bench settle is the same (within 1 %) as after twice as long', () => {
+    const idx = LEVEL_DEFS.findIndex((d) => d.id === 'R-7'), d0 = LEVEL_DEFS[idx]!;
+    const caps = d0.bin.find((b) => b.partId === 'cap-el')!.values!;
+    const outs = (settle: number): number[] => {
+      LEVEL_DEFS[idx] = { ...d0, bench: { ...d0.bench!, settle } };
+      return caps.map((c) => { const e = refBoard('R-7'); ok(e, 'setValue', 'p5', c); const b = bench(e); expect(b.pass, `${c}`).toBe(true); return b.measured.out as number; });
+    };
+    try {
+      const at = outs(d0.bench!.settle as number), long = outs(2 * (d0.bench!.settle as number));
+      at.forEach((v, i) => expect(Math.abs(v - long[i]!) / long[i]!, `${caps[i]} F: ${v} V against ${long[i]} V`).toBeLessThan(0.01));
+    } finally { LEVEL_DEFS[idx] = d0; }
+  }, 600000);
   it('no degenerate win: with the resistor taken out the switch is undriven and the bench fails; a jumper across the resistor feeds no base current through it and fails the drive row', () => {
     const e = open('R-7'); ok(e, 'deletePart', 'x1'); const b = bench(e); expect(b.pass).toBe(false); expect(texts(b).join(' ')).toMatch(/Nothing drives the base|not on the board/);
     const j = refBoard('R-7'); ok(j, 'addWire', [[9, 5], [9, 9]]); const bj = bench(j); expect(bj.pass).toBe(false); expect(texts(bj).some((x) => /a wire goes round it/.test(x))).toBe(true);

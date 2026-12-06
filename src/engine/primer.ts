@@ -44,7 +44,7 @@ export const PRIMER_DEMO = {
   drop: { e: 4.5, rs: 3.3, mA: [8, 25, 45, 70, 90, 110, 130], ra: 0.4, rb: 2.7, iPath: 0.1 },
   // R-6 (a 1 A fuse, 12 V rms secondary): a 0.4 A demo fuse on 24 V into loads that draw 0.6 .. 4 A; a 1N4148 at the meter's 1 mA test current
   fuse: { variant: '0.4A', v: 24, amps: [0.6, 0.8, 1.2, 2, 4], rTest: 1e-3 },
-  // R-7 (1.5 V cell, 100 uH, 4.7 uF, 470 / 560 ohm, 34 % at 50 kHz): 2.4 V, 330 uH, 6.8 uF, 270 / 390 ohm, 40 kHz
+  // R-7 (1.5 V cell, 47 uH, 4.7 uF, 220 ohm base resistor, 560 ohm load, 25 % at 50 kHz): 2.4 V, 330 uH, 6.8 uF, 270 / 390 ohm, 40 kHz
   boost: { vin: 2.4, l: 330e-6, c: 6.8e-6, rb: 270, rLoad: 390, f: 40e3, duty: [0.2, 0.3, 0.4, 0.5], tOn: [3e-6, 6e-6, 10e-6, 12e-6, 15e-6] },
 } as const;
 

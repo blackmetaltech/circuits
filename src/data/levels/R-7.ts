@@ -1,26 +1,35 @@
 // Ticket R-7 "Pager" (chapter 9 "Repairs", docs/API-REPAIRS.md). An old pager on one 1.5 V cell: it does not beep when a message arrives. NEW CONCEPT (one line): a boost converter, energy stored in an inductor and a switch
 // that needs base drive, read with the scope on the SW node (no earlier job has an inductor in the circuit, a switching waveform or a voltage higher than the supply). The chip and the beeper need about 3 V
 // and the cell gives 1.5 V, so the pager makes its own supply: a 47 µH inductor L1 from the cell to the SW node, an NPN switch Q1 (2N2222A) from SW to GND, a Schottky diode D1 (1N5819) from SW to OUT and a 4.7 µF
-// electrolytic C1 on OUT. A square wave on OSC (50 kHz, 25 % on, a 1.5 V logic level behind 100 ohm) drives Q1's base through Rb (220 ohm). While Q1 is on, the cell builds current in L1; when Q1 turns off the
-// inductor keeps the current flowing, SW jumps up past the cell voltage, D1 passes the current on to OUT and C1 holds it between pulses. The chip and beeper driver hang on OUT as a 560 ohm load. The
-// converter has no feedback here: its output sets itself where the power in equals the power out.
+// output capacitor C1 on OUT (the catalogue's electrolytic stands in for it: its series resistance is not modelled, and at 50 kHz a part with a low one would be used). A square wave on OSC (50 kHz, 25 % on, a 1.5 V logic
+// level behind 100 ohm) drives Q1's base through Rb (220 ohm). While Q1 is on, the cell builds current in L1; when Q1 turns off the inductor keeps the current flowing, SW jumps up past the cell voltage, D1 passes the current
+// on to OUT and C1 holds it between pulses. The chip and beeper driver hang on OUT as a 560 ohm load. The converter has no feedback here: its output sets itself where the power in equals the power out.
 // THE FAULT: Rb, a carbon resistor marked 220 ohm, has gone open (drift 1e5: it measures 22 Mohm). No base current, Q1 never switches, L1 never charges: OUT sits at the cell voltage less D1's drop, 1.23 V.
 // The chip needs 2.0 V or more.
-// HAND CALCULATION (checked against the solver in src/engine/repairs-gadgets.test.ts):
-//   switching: on-time t = 0.25 / 50 kHz = 5 µs; I = Vin t / L = 1.4 V x 5 µs / 47 µH = 149 mA at the end of the on-time (less the DCR drop); energy 1/2 L I^2 = 0.52 µJ a pulse x 50 kHz = 26 mW;
-//         in discontinuous mode the output power is that times Vout / (Vout - Vin) (the cell keeps feeding the coil while it empties); into 560 ohm: Vout = sqrt(P R) = about 3.3 V (the solver: 3.31 V fresh; the tired 1.1 V
-//         cell, where the drive falls with the cell too, still clears the 2.0 V floor).
-//   arrived: no switching. OUT = 1.5 V - Vf (the Schottky at the 2 mA the load takes, about 0.27 V) = 1.23 V (0.84 V on a 1.1 V cell); SW flat at the cell voltage; the base draws 36 nA.
-//   find it: scope on SW: flat against pulses of 3.7 V peak to peak; meter on OUT: 1.23 V against 3.30 V; the base resistor measures 22 Mohm.
-//   fixes: Rb from 100 to 680 ohm passes. 1 kohm passes the fresh cell and fails only the tired one (OUT 1.82 V: the worst row); 4.7 kohm and 47 kohm barely switch the transistor. A new Q1, D1, L1 or C1 with
-//         the same open resistor changes nothing.
+// HAND CALCULATION (the numbers of the solver are pinned in src/engine/repairs-gadgets.test.ts; the hand calculation gives the mechanism and the order of magnitude, and does not reproduce 3.31 V exactly):
+//   switching, ideal: on-time t = 0.25 / 50 kHz = 5 µs; I = Vin t / L = 1.5 V x 5 µs / 47 µH = 160 mA at the end of the on-time; energy 1/2 L I^2 = 0.60 µJ a pulse x 50 kHz = 30 mW.
+//         The coil is empty again before the next pulse (discontinuous mode), and the cell keeps feeding it while it empties, so the output power is that times Vout / (Vout - Vin). Into 560 ohm, Vout (Vout - Vin) = 30 mW x 560 ohm:
+//         Vout = 4.9 V with no losses at all.
+//   the solver gives 3.31 V because of the losses: the coil's own 0.8 ohm (a few % of the current), the switch's saturation voltage (0.05 V), the diode drop (about 0.35 V) and the time the switch takes to turn on and off:
+//         the solver's peak coil current is 122 mA, not 160 mA. Put 122 mA in the same formula with the diode drop (Vout (Vout + 0.35 - 1.5) = 17.5 mW x 560 ohm) and it gives 3.8 V; the coil resistance and the switching losses take
+//         the rest: the cell gives 31 mW on average and OUT takes 19.6 mW, 63 %. I did not split the remaining loss between the coil, the switch and the diode by hand.
+//   tired cell 1.1 V: the drive falls with the cell too (the pin's high level is the cell voltage): the base gets (1.1 V - 0.7 V) / (Rb + 100 ohm) while the pin is high; the peak coil current is 87 mA and OUT 2.31 V with 220 ohm.
+//   gain: the 2N2222A's gain is only known to lie between 100 and 300 (transistors.ts, unverified). The bench runs the tired cell at gain 100 (the lowest) as well, so a pass holds for every transistor in the window:
+//         the base has to carry about a hundredth of the coil's peak current (1 mA or so) while the pin is high.
+//   arrived: no switching. OUT = 1.5 V - Vf (the Schottky at the 2 mA the load takes, about 0.27 V) = 1.23 V (0.84 V on a 1.1 V cell); SW flat at the cell voltage; the base draws 36 nA on the fresh cell and 18 nA on the tired one.
+//   find it: scope on SW: flat against pulses of 3.7 V peak to peak; meter on OUT: 1.23 V against 3.31 V; the base resistor measures 22 Mohm.
+//   fixes: Rb from 100 to 330 ohm passes (330 ohm: OUT 2.13 V on the tired cell at gain 100, the worst row); 390 ohm and up fail that row (1.96 V). At the middle gain 680 ohm would pass and at gain 300 1 kohm would: a
+//         value that passes only for a good transistor is not a fix, and the explainer says to size Rb for the lowest gain. 4.7 kohm and 47 kohm barely switch the transistor. A new Q1, D1, L1 or C1 with the same open
+//         resistor changes nothing.
 //   no degenerate win: a jumper across Rb passes no current through it and fails the drive row (the base resistor is in the path and passes 0.05 to 10 mA on average); with it missing there is nothing to measure.
 import { eseries } from '../eseries';
 import type { LevelDef } from './types';
 
-// E12 from 100 ohm to 1 Mohm, the 47 kohm first: the solvability harness tries only the first and the last bin value, and a 100 ohm first value is a genuine fix
-const RB_VALUES = [47e3, ...eseries('E12', 100, 1e6).filter((v) => Math.abs(v - 47e3) > 1)];
+// E12 from 100 ohm to 1 Mohm, ascending (100 ohm is a good fix: the solvability harness does not count a new value on the faulty part as a shortcut)
+const RB_VALUES = eseries('E12', 100, 1e6);
 const osc = (v: number): { target: string; key: string; value: number }[] => [{ target: 'osc', key: 'v', value: v }];
+/** The transistor at the lowest (-1) or highest (1) gain of its window (the catalogue's tolerance range), as chapter 5 does. */
+const gain = (k: number): { target: string; key: string; value: number }[] => [{ target: '*tol', key: 'Bf', value: k }];
 const cell = (v: number): { target: string; key: string; value: number }[] => [{ target: 'batt', key: 'v', value: v }];
 const PARTS = (rb: { drift?: number }): LevelDef['ref']['parts'] => [
   { partId: 'res-cf', value: 220, variant: '0.25W', x: 9, y: 5, rot: 1, flip: false, ...rb },                  // Rb
@@ -62,8 +71,9 @@ export const LR_7: LevelDef = {
   ],
   constraints: { maxParts: 5 },
   bench: {
-    h: 1e-6, settle: 0.007, window: 0.0004, ic: 'op', ambientC: 25,
-    conditions: [{ id: 'cell 1.5 V', set: [...cell(1.5), ...osc(1.5)] }, { id: 'tired cell 1.1 V', set: [...cell(1.1), ...osc(1.1)] }],
+    h: 1e-6, settle: 0.03, window: 0.0004, ic: 'op', ambientC: 25,
+    // settle 30 ms: the output settles in a few times 560 ohm x C, up to 12 ms for the bin's 22 µF; the 7 ms it had before left the 10 and 22 µF unsettled (OUT 2.3 V against 3.31 V)
+    conditions: [{ id: 'cell 1.5 V', set: [...cell(1.5), ...osc(1.5)] }, { id: 'tired cell 1.1 V, gain 100', set: [...cell(1.1), ...osc(1.1), ...gain(-1)] }],
     specs: [
       { kind: 'metric', id: 'out', probe: 'v(out)', metric: 'mean', lo: 2.0, hi: 3.6 },
       { kind: 'metric', id: 'ripple', probe: 'v(out)', metric: 'vpp', lo: -1, hi: 0.4 },
@@ -84,7 +94,7 @@ export const LR_7: LevelDef = {
   measureFirstKey: 'bench.measureFirst.repair',
   measureArrived: true,
   ref: { parts: PARTS({}), wires: WIRES },
-  hints: { nudge: 'ticket.R-7.hint.nudge', equation: { key: 'ticket.R-7.hint.equation', vars: { vin: 1.5, t: 6.8, l: 100, i: 95 } } },
+  hints: { nudge: 'ticket.R-7.hint.nudge', equation: { key: 'ticket.R-7.hint.equation', vars: { vin: 1.5, t: 5, l: 47, i: 160 } } },
   onBoard: 'ticket.R-7.onboard',
   specShort: 'ticket.R-7.short',
   coach: [
