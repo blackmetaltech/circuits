@@ -63,6 +63,8 @@ export interface TranResult {
 
 export const MIN_H_DIVISOR = 1024;
 const BP_EPS = 1e-9;
+/** A failed Newton that started with a residual norm at or below this (a few ulps of the largest currents here) failed on rounding noise. */
+const RESCUE_NOISE = 1e-13;
 
 // ---------------------------------------------------------------- workspace
 interface Cache { h: number; ok: boolean; solver: LinearSolver }
@@ -98,7 +100,7 @@ export function tranWork(ckt: Circuit, st: Pick<TranState, 'tStop' | 'ramp' | 's
 }
 
 // ---------------------------------------------------------------- one nonlinear/linear solve at a given time
-interface Solve { ok: boolean; iters: number; failure: Failure | null }
+interface Solve { ok: boolean; iters: number; failure: Failure | null; /** residual norm at the starting guess of a failed nonlinear solve: at the rounding floor the guess already is the answer */ residual?: number }
 const failNC = (ckt: Circuit, t: number, h: number, idx: number): Failure => {
   const nm = idx >= 0 ? ckt.unknownNames[idx] : '-';
   const nodes = idx >= 0 && idx < ckt.n ? [ckt.netlist.nodeNames[idx + 1]] : [];
@@ -147,7 +149,7 @@ function newton(ws: TranWork, gmin: number, tNew: number, lambda: number, method
   x.set(r.x);
   if (r.ok) return { ok: true, iters: r.iterations, failure: null };
   if (r.reason === 'singular') return { ok: false, iters: r.iterations, failure: explainSingular(ckt, ctx.A, r.badColumn) };
-  return { ok: false, iters: r.iterations, failure: failNC(ckt, tNew, h, r.reason === 'nonfinite' ? r.x.findIndex((v) => !Number.isFinite(v)) : r.worst) };
+  return { ok: false, iters: r.iterations, failure: failNC(ckt, tNew, h, r.reason === 'nonfinite' ? r.x.findIndex((v) => !Number.isFinite(v)) : r.worst), residual: r.startNorm };
 }
 
 const rampAt = (ramp: boolean, t: number): number => (ramp ? Math.min(1, t / POWER_ON_RAMP) : 1);
@@ -292,6 +294,12 @@ export function tranAdvance(ws: TranWork, st: TranState, k: number, cb?: (s: Ste
       const hs = land ? nb - st.t : st.h, tNew = land ? nb : st.t + hs;
       let r = newton(ws, st.gmin, tNew, rampAt(st.ramp, tNew), method, hs, xs, true);
       st.stats.newtonIters += r.iters;
+      // a solve that failed although its STARTING guess had a residual at the rounding floor was not diverging: the guess already is the answer and only the "grew 2x" test tripped on noise (4-4 with R1 = 220 ohm).
+      // Halving cannot cure that, it crawled at ~1 us steps until the step budget ended the run, so the noise-tolerant pass is tried at this step before halving.
+      if (!r.ok && r.failure!.code !== 'singular' && r.residual !== undefined && r.residual <= RESCUE_NOISE) {
+        r = newton(ws, st.gmin, tNew, rampAt(st.ramp, tNew), method, hs, xs, true, false, true);
+        st.stats.newtonIters += r.iters;
+      }
       if (!r.ok && r.failure!.code !== 'singular' && st.h * 0.5 < st.h0 / MIN_H_DIVISOR * (1 - 1e-12)) {   // out of halvings: the rescue pass before giving up
         r = newton(ws, st.gmin, tNew, rampAt(st.ramp, tNew), method, hs, xs, true, false, true);
         st.stats.newtonIters += r.iters;

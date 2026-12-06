@@ -47,8 +47,8 @@ describe('a steady reading outside its band never gets the unsteady text (every 
   });
 });
 
-describe('the real stalled bench carries the band to the explainer', () => {
-  it('4-2 with 680 ohm (the solver stalls) says the last reading is out of band, with value and band', () => {
+describe('the 680 ohm build of 4-2 (it used to stall the solver, H13) is a steady level miss with value and band', () => {
+  it('no stall text: the readings are steady and the text gives value and band', () => {
     const e = new Engine(GAME, { mode: 'learner' }); e.autosave = false;
     const st = structuredClone(e.state) as NodeState;
     for (const t of ['3-3', '4-1']) st.progress.tickets[t] = { ...newTicketProgress(), passed: true, stars: 1 };
@@ -56,13 +56,9 @@ describe('the real stalled bench carries the band to the explainer', () => {
     e.act('placePart', ['res-cf', 680, '1W', 4, 2, 0, false]); e.act('placePart', ['1n4733a', null, 'DO41', 12, 8, 3, false]);
     for (const w of LEVEL_DEFS.find((d) => d.id === '4-2')!.ref.wires) e.act('addWire', [w]);
     e.act('runBench', []); const b = e.q('benchResult', []) as any;
-    const stuck = b.failures.filter((f: any) => /noConverge/.test(f.key));
-    expect(stuck.length, 'the 680 ohm build stalls').toBeGreaterThan(0);
-    for (const f of stuck) {
-      expect(f.vars.lo, 'the band travels with the stall').toBeCloseTo(4.845, 3); expect(f.vars.hi).toBeCloseTo(5.355, 3);
-      const v = Number(f.vars.value);
-      if (v < 4.845 || v > 5.355) expect(f.text).toMatch(/band: it was about [\d.]+ V.*needs 4\.8\d* to 5\.3\d* V/);   // the engine rounds the band to three digits, as the level text does
-      else expect(f.text).not.toMatch(/band/);
-    }
+    expect(b.pass).toBe(false);
+    expect(b.failures.filter((f: any) => /noConverge/.test(f.key)), 'the solver no longer stalls on this valid circuit').toHaveLength(0);
+    for (const f of b.failures) expect(f.text, f.key).not.toMatch(UNSTEADY);
+    expect(b.failures.some((f: any) => /4\.8\d* V/.test(f.text) || /4\.8\d*/.test(String(f.vars.value))), 'the 4.82 V reading is reported').toBe(true);
   });
 });

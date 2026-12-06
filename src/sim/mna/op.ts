@@ -102,6 +102,8 @@ export interface NewtonResult {
   reason: 'converged' | 'maxIter' | 'singular' | 'nonfinite';
   /** max |KCL residual| over node rows at x, A (stamp residual: A(x)·x − b). */
   residual: number;
+  /** 2-norm of the residual at the starting guess (the first stamp): at the rounding floor the guess already is the answer. */
+  startNorm: number;
   /** Index of the unknown (node row) with the largest residual, −1 if none. */
   worst: number;
   /** Failing column when reason is 'singular'. */
@@ -155,11 +157,13 @@ export function solveNewton(ckt: Circuit, x0: ArrayLike<number>, o: NewtonOpts =
   for (let i = 0; i < dim; i++) x[i] = x0[i] ?? 0;
   const stamp = (): number => { c.x.set(x); assemble(ckt, c, asm); o.extra?.(c, x); return nodeResidual(c, x, nn, r); };
   const worstOf = (): { res: number; at: number } => { let m = 0, at = -1; for (let i = 0; i < nn; i++) if (Math.abs(r[i]) > m || at < 0) { m = Math.abs(r[i]); at = i; } return { res: m, at }; };
-  const res = (reason: NewtonResult['reason'], it: number, bad = -1, lim = 0): NewtonResult => { const w = worstOf(); return { ok: reason === 'converged', x, iterations: it, reason, residual: w.res, worst: w.at, badColumn: bad, limitedIters: lim }; };
+  const res = (reason: NewtonResult['reason'], it: number, bad = -1, lim = 0): NewtonResult => { const w = worstOf(); return { ok: reason === 'converged', x, iterations: it, reason, residual: w.res, startNorm, worst: w.at, badColumn: bad, limitedIters: lim }; };
 
   let prevNorm = Infinity, stepFull = false, limitedIters = 0;
+  let startNorm = Infinity;
   for (let it = 1; it <= maxIter + 1; it++) {
     let norm = stamp();
+    if (it === 1) startNorm = norm;
     let damped = false;
     // (a residual already at the rounding floor, ~1e-16, jitters by more than 2x between iterations: that is noise, not divergence, and must never block convergence)
     const noisy = (n: number): boolean => n <= noiseFloor;
