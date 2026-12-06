@@ -306,12 +306,22 @@ function explainChapter5(f: BenchFailure, ctx: ExplainContext): Explained | null
     const vars: Vars = { value: Number.isFinite(value) ? sig(value, 3) : 0, gain: Number.isFinite(gain) ? sig(gain, 3) : 0, cond: condText, icLo: sig(icLo * 1000, 3), icHi: sig(icHi * 1000, 3), icMid: sig(icMid * 1000, 3), betaLo: a.beta.low, betaHi: a.beta.high, rc: si(a.rc, 'Ω'), re: si(a.re, 'Ω'), vc: sig(vc, 3), vcc: a.vcc, rePrime: si(0.02585 / Math.max(icMid, 1e-9), 'Ω'), gainRe: sig((a.rc * a.rload / (a.rc + a.rload)) / (a.re + 0.02585 / Math.max(icMid, 1e-9)), 3), swing: sig(value, 3), ratio: sig(icHi / Math.max(icLo, 1e-12), 2) };
     // H17: name the leg most likely missing or wrong, in the order the signal travels; these texts carry no reading, so the gain and the distortion rows of one build give one line
     const lo = num('lo'), dead = !Number.isFinite(value) || (id === 'gain' && Math.abs(value) < 0.05 * lo);
-    const leg = a.cin === false ? 'noCin' : a.rc <= 0 ? 'noRc' : a.cout === false ? 'noCout' : a.r1 <= 0 ? 'noR1' : a.r2 <= 0 && (dead || id === 'thd') ? 'noR2' : a.r1 > 0 && a.r2 > a.r1 ? 'swapped' : a.re < 1 ? 'noRe' : null;
-    const LEG_KEY = { noCin: 'explain.amp.noCin', noRc: 'explain.amp.noRc', noCout: 'explain.amp.noCout', noR1: 'explain.amp.noR1', noR2: 'explain.amp.noR2', swapped: 'explain.amp.swapped', noRe: 'explain.amp.noRe' } as const;
-    if (leg) return { key: LEG_KEY[leg], vars: { ...vars, r1: si(a.r1, 'Ω'), r2: si(a.r2, 'Ω'), vb: sig((a.vcc * a.r2) / Math.max(a.r1 + a.r2, 1), 3) } };
+    // H26: a swapped transistor (RC on the emitter pin, RE on the collector pin) and a coupling capacitor with its + leg on the signal side each have their own cause, read from the pins
+    const leg = a.cin === false ? 'noCin' : a.swapQ ? 'swapQ' : a.rc <= 0 ? 'noRc' : a.cout === false ? 'noCout' : a.r1 <= 0 ? 'noR1' : a.r2 <= 0 && (dead || id === 'thd') ? 'noR2' : a.cinRev ? 'capInRev' : a.coutRev ? 'capOutRev' : a.r1 > 0 && a.r2 > a.r1 ? 'swapped' : a.re < 1 ? 'noRe' : null;
+    const LEG_KEY = { noCin: 'explain.amp.noCin', noRc: 'explain.amp.noRc', noCout: 'explain.amp.noCout', noR1: 'explain.amp.noR1', noR2: 'explain.amp.noR2', swapped: 'explain.amp.swapped', noRe: 'explain.amp.noRe', swapQ: 'explain.amp.swapQ', capInRev: 'explain.amp.capInRev', capOutRev: 'explain.amp.capOutRev' } as const;
+    const dc = a.dc, fin = (x: number | undefined): x is number => x !== undefined && Number.isFinite(x);
+    const vbRead = dc && fin(dc.b) ? dc.b : (a.vcc * a.r2) / Math.max(a.r1 + a.r2, 1), vcRead = dc && fin(dc.c) ? dc.c : vc;
+    if (leg) return { key: LEG_KEY[leg], vars: { ...vars, r1: si(a.r1, 'Ω'), r2: si(a.r2, 'Ω'), vb: sig(vbRead, 3), vbe: sig(dc && fin(dc.b) && fin(dc.e) ? dc.b - dc.e : 0, 3), vbc: sig(dc && fin(dc.b) && fin(dc.c) ? dc.b - dc.c : 0, 3) } };
+    // H26: bias far off: the collector must rest well inside the rails (the reference sits at about 3.3 V of 9 V); name the resistor that sets it and what the node reads against what it should
+    const offLo = 2, offHi = a.vcc - 2, veRead = dc && fin(dc.e) ? dc.e : vbRead - 0.65, icRead = a.re > 0 ? Math.max(veRead, 0) / a.re : 0;
+    const vth = (a.vcc * a.r2) / Math.max(a.r1 + a.r2, 1), baseOff = vbRead < 0.8 || vbRead > 1.6 || vth < 0.8 || vth > 1.6;   // the divider's aim, and what the loaded base reads
+    if (a.r1 > 0 && a.r2 > 0 && a.rc > 0 && a.re > 0 && (vcRead < offLo || vcRead > offHi || baseOff)) {
+      const offKey = baseOff ? 'explain.amp.off.base' : vcRead > offHi ? (icRead >= 0.5e-3 ? 'explain.amp.off.rcSmall' : 'explain.amp.off.reBig') : icRead >= 2.2e-3 ? 'explain.amp.off.reSmall' : 'explain.amp.off.rcBig';
+      return { key: offKey, vars: { ...vars, r1: si(a.r1, 'Ω'), r2: si(a.r2, 'Ω'), vb: sig(vbRead, 3), vth: sig(vth, 3), vcR: sig(vcRead, 3), lo: offLo, hi: offHi, ic: sig(icRead * 1000, 3), drop: sig(icRead * a.rc, 3) } };
+    }
     if (dead) return { key: 'explain.amp.dead', vars };
     if (id === 'thd') return { key: 'explain.amp.thd', vars: { ...vars, thd: sig(value, 3) } };
-    if (a.r2 <= 0 || icHi / Math.max(icLo, 1e-12) > 1.5 || vc < 1.5 || vc > a.vcc - 0.5) return { key: again ? 'explain.amp.bias.again' : 'explain.amp.bias.first', vars };
+    if (a.r2 <= 0 || icHi / Math.max(icLo, 1e-12) > 1.5) return { key: again ? 'explain.amp.bias.again' : 'explain.amp.bias.first', vars };
     return { key: 'explain.amp.clip', vars };
   }
   if (mode === 'amplifierexam' && ctx.ce && (id === 'ic' || id === 'vce') && (f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan')) {
@@ -477,7 +487,7 @@ export interface ExplainContext {
   sw?: { loadName: string; rb: number; rpin: number; vpin: number; vfan: number; rfan: number; beta: number; icLimit: number; pRated: number; part: string };
   fet?: { part: string; vgs: number; vstrip: number; rstrip: number; vth: { minimum: number; typical: number; maximum: number }; theta: number; vleak: number; rpd: number };
   gate?: { nDiodes: number; rc: number; rl: number; vcc: number; vlow: number; hasPulldown: boolean };
-  amp?: { r1: number; r2: number; rc: number; re: number; vcc: number; rsrc: number; rload: number; beta: { low: number; mid: number; high: number }; cin?: boolean; cout?: boolean };
+  amp?: { r1: number; r2: number; rc: number; re: number; vcc: number; rsrc: number; rload: number; beta: { low: number; mid: number; high: number }; cin?: boolean; cout?: boolean; cinRev?: boolean; coutRev?: boolean; swapQ?: boolean; dc?: { b: number; e: number; c: number } };
   ce?: { rb: number; rc: number; beta: number; vcc: number; vbe: number; joined?: boolean };
   /** Chapter 6: the op-amp and comparator channels on the board (as built) and the ticket's fixed figures. */
   oa?: OaCtx;

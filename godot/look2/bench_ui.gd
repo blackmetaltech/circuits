@@ -538,15 +538,15 @@ func _failure(v: VBoxContainer, short: bool) -> void:
 	var f: Dictionary = bench.last_failure
 	if not f.is_empty() and not bench.backend.passed:
 		var sep2 := ColorRect.new(); sep2.color = RED_INK; sep2.custom_minimum_size = Vector2(0, 2); v.add_child(sep2)
-		_ink(v, str(f.get("title", "")), 20, RED_INK, f_semi)
+		_ink(v, str(f.get("title", "")), 20, RED_INK, f_semi).name = "FailTitle"
 		var full := str(f.get("text", ""))
 		var cut := full.find(". ")
-		_ink(v, full.substr(0, cut + 1) if cut > 0 and cut < full.length() - 2 else full, 17, INK, f_sans)   # the cause in one sentence; the scope shows the rest
+		_ink(v, full.substr(0, cut + 1) if cut > 0 and cut < full.length() - 2 else full, 17, INK, f_sans).name = "FailText"   # the cause in one sentence; the scope shows the rest
 		if cut > 0 and cut < full.length() - 2:
 			# 0.7 (Mina, 1-3): the reason ran longer than the paper and pushed it over the parts box. Two sentences, the rest behind a key.
 			var why := full.substr(cut + 2).strip_edges()
 			var why_head := _two_sentences(why)
-			_ink(v, "Why: " + (why if show_why or why_head.length() >= why.length() - 1 else why_head), 15, Color(0.30, 0.28, 0.25), f_sans)
+			_ink(v, "Why: " + (why if show_why or why_head.length() >= why.length() - 1 else why_head), 15, Color(0.30, 0.28, 0.25), f_sans).name = "FailWhy"
 			if why_head.length() < why.length() - 1: _key(v, "Less" if show_why else "More", func(): show_why = not show_why; _rebuild(), "", false, show_why)
 		var burnt: bool = not bench.backend.smoked.is_empty() or not bench.backend.arrived_burnt.is_empty()
 		if burnt and not short: _ink(v, "Right-click a burnt part to fit a fresh one of the same rating. Its wires stay. A different rating comes from the parts bin.", 15, Color(0.30, 0.28, 0.25), f_sans)   # 0.7 (Mina): only when a part burnt
@@ -957,6 +957,20 @@ func _reveal_results() -> void:
 	var view := sc.get_global_rect()
 	var first: Label = rows[0]
 	if first.get_global_rect().position.y < view.position.y: sc.scroll_vertical += int(first.get_global_rect().position.y - view.position.y) - 4
+	_reveal_failure(sc)
+
+## H26 (hand play 12-06, 5-4): the failure's "Why:" ran under the bottom edge of the ticket. After a failed Test the ticket scrolls on until the failure is whole in view, or until its title is at the
+## top when it is taller than the box. The rows above stay one scroll up.
+func _reveal_failure(sc: ScrollContainer) -> void:
+	var last := _root.find_child("FailWhy", true, false) as Control if _root != null else null
+	if last == null or not last.is_visible_in_tree(): last = _root.find_child("FailText", true, false) as Control if _root != null else null
+	var title := _root.find_child("FailTitle", true, false) as Control if _root != null else null
+	if last == null or title == null or not last.is_visible_in_tree(): return
+	var view := sc.get_global_rect()
+	var over := last.get_global_rect().end.y - view.end.y
+	if over <= 0.0: return
+	var room := title.get_global_rect().position.y - view.position.y - 4.0   # how far the title may rise: not past the top
+	sc.scroll_vertical += int(minf(over + 6.0, maxf(room, 0.0)))
 
 ## ------------------------------------------------------------------------------------------------ schematic
 
