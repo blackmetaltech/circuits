@@ -1527,7 +1527,9 @@ func _rope_publish() -> void:
 		if Rope.CURVE:   # the leads laid after it keep off its rest curve (not off where it is on its way there), and are asked again when it changes
 			if rp.tgt_changed: _routed[rp.key] = rp.tgt_prior if not rp.tgt_prior.is_empty() else CableRoute.prior_of(rp.tgt_line, rp.r)
 			_rope_apply(rp)
-			if rp.tgt_changed: rp.tgt_changed = false; _rope_wake_after(rp)
+			if rp.tgt_changed:
+				if wire_preview != null: _preview_stale = true   # the wire being drawn hopped over where this lead was: it is drawn again below
+				rp.tgt_changed = false; _rope_wake_after(rp)
 			continue
 		_routed[rp.key] = CableRoute.prior_of(rp.line, rp.r)
 		_rope_apply(rp)
@@ -1535,6 +1537,8 @@ func _rope_publish() -> void:
 		elif rp.polished and not rp.pub_pol: _rope_wake_after(rp)   # its line was faired and polished at rest: the leads laid after it are asked again
 		rp.pub_pol = rp.polished
 	_rope_jobs = []
+	if _preview_stale and wire_preview != null and wire_from.x >= 0 and tool == "wire": preview_wire_to(_preview_pad)
+	_preview_stale = false
 	for k in _bind_pending:   # meshes bound while the batch ran, to ropes the batch did not touch
 		var rb: Rope = _ropes.get(k, null)
 		if rb != null and rb.born and rb.line.size() >= 2 and _rope_binds.has(k): _rope_apply(rb)
@@ -2184,8 +2188,11 @@ func _commit_wire(a: Vector2i, b: Vector2i) -> void:
 	note = str(rw.get("note", rw.get("msg", "")))
 
 ## The wire being drawn, from wire_from to `pad` (the pointer's pad).
+var _preview_pad := Vector2i(-1, -1)   ## the pad the wire being drawn goes to (it is drawn again when a lead it hops over changes: _rope_publish)
+var _preview_stale := false
 func preview_wire_to(pad: Vector2i) -> void:
 	_clear_wire_preview()
+	_preview_pad = pad; _preview_stale = false
 	var a := board.pad_world(wire_from.x, wire_from.y) + Vector3(0, 0.002, 0); var b := board.pad_world(pad.x, pad.y) + Vector3(0, 0.002, 0)
 	if a.distance_to(b) > 0.001:
 		# 0.7: the wire being drawn arcs over the board's parts and laid wires; it does not cut through them

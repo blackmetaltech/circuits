@@ -73,6 +73,11 @@ const VARIANTS := [
 	[INFL, 3.0, 1.0, 0.0, 1.0, false, 0.0015, true],
 	[INFL, 3.0, 1.0, 0.0, 1.0, true, INF, false],
 	[INFL, 3.0, 1.0, 0.0, 1.0, true, 0.0015, false],
+	# [8]: (the last resort's own-instrument cost, 0 here) [9]: the vertical window grown by this factor (a gentler arch: an end that leaves
+	# steeply, a terminal facing up and out, makes a hump whose bend added to the plan turn was under 8 mm)
+	[INFL, 3.0, 1.0, 0.0, 1.0, true, INF, true, 0.0, 1.6],
+	[INFL, 3.0, 1.3, 0.0, 1.0, true, INF, true, 0.0, 1.6],
+	[INFL, 8.0, 1.3, 0.0, 2.5, false, INF, true, 0.0, 2.2],
 ]
 
 ## The rest curve of a lead from `a` (leaving along `da`) to `b` (leaving along `db`), radius `r`. `grid`: CableRoute.grid_of the bench's
@@ -107,6 +112,9 @@ static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gr
 			var v2: Array = (VARIANTS[vi] as Array).duplicate(); v2.append(40.0)
 			var res2 := _try(a, da, b, db, r, grid, own, priors, ph, stiff, v2, name)
 			if str(res2.why) != "hit: no route": best = res2; break
+	if best_rank == 1:   # only a shape fault is left: fair the curve (5.)
+		var fr := fair(best.line, r, grid, own, priors, str(best.why).begins_with("shape: floats"))
+		if not fr.is_empty(): best = {"line": fr, "why": ""}; best_rank = 0
 	_count(best_rank > 0)
 	if best_rank > 0:
 		if _log: print("LeadCurve: no clean curve for %s %s (%s) -> %s (%s): %s" % [name, str(a), str(da), str(b), str(db), str(best.why)])
@@ -146,6 +154,9 @@ static func _short(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, g
 					var rank := 0 if why == "" else (3 if why.begins_with("hit") else (2 if why.begins_with("lead") else 1))
 					if rank < best_rank: best = l; best_why = why; best_rank = rank
 					if rank == 0: _count(false); return {"line": l, "ok": true, "why": ""}
+	if best_rank == 1:
+		var fr := fair(best, r, grid, own, priors, best_why.begins_with("shape: floats"))
+		if not fr.is_empty(): _count(false); return {"line": fr, "ok": true, "why": ""}
 	_count(true)
 	if _log: print("LeadCurve: no clean short curve for %s %s -> %s: %s" % [name, str(a), str(b), best_why])
 	return {"line": best, "ok": false, "why": best_why}
@@ -157,9 +168,10 @@ static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gri
 	var to_b := chord.normalized() if chord.length() > 1e-5 else Vector2(1, 0)
 	# a short lead (a probe's ground lead) has a short window and a gentler slope (the same bound on its bend)
 	var plan_len := chord.length()
-	var win := WIN_OF(stiff)
+	var vs: float = float(v[9]) if v.size() > 9 else 1.0
+	var win := WIN_OF(stiff) * vs
 	var slope := SLOPE
-	var rv := R_VERT * stiff
+	var rv := R_VERT * stiff * vs
 	# a shorter lead has a shorter window (at most a fifth of its length, so it can sag onto what is under it) and so a gentler slope:
 	# the same bound on its bend
 	win = clampf(plan_len * 0.2, 0.006, win)
@@ -965,6 +977,138 @@ static func shape(l: PackedVector3Array, r: float, grid: Dictionary) -> String:
 	var chord := a0.distance_to(b0)
 	if chord > 0.06 and total > chord * 1.03 and not touch: return "shape: floats"
 	return ""
+
+## ------------------------------------------------------------------------------------------------ 5. fairing
+
+const FAIR_STEP := 0.002     ## fairing points every 2 mm
+const FAIR_ROUND := 0.012    ## the edges of a box are rounded to this radius (the lead's own radius and air come on top)
+const FAIR_FIXED := 0.003    ## the first and last 3 mm are the end pieces: they keep their heading
+const FAIR_CHECK := [5, 10, 20, 40, 80, 160, 320, 600]   ## rounds after which the curve is verified even with points still flagged (the ends allow no more)
+const FAIR_MAX := 600        ## at most this many rounds
+const FAIR_GRAVITY := 0.0003  ## a curve that floats is let down this much a round (the mat and the solids hold it up again)
+
+## A curve that kept only a shape fault (a bend a little under 8.5 mm, a kink, a float: no variant of the builder was clean) is faired:
+## each round finds the points where the line bends tighter than FAIR_R (a circle through the points 4 mm either side) or turns more than
+## FAIR_TURN in 10 mm, moves those points and the three on either side half way to the mean of their neighbours, then pushes the moved points
+## out of the solids (as boxes with rounded edges), off the leads laid before, and above the mat. The rest of the curve is not touched. The
+## end pieces are held. When no point is flagged the curve is verified; the first clean one is kept. `sag`: a curve that floats is let
+## down FAIR_GRAVITY a round everywhere (the mat and the solids hold it up). Deterministic and bounded (FAIR_MAX rounds of a few
+## hundred points). Returns the faired line, or [] when none is clean.
+const FAIR_R := 0.0095       ## a point where the line bends tighter than this is smoothed
+const FAIR_TURN := 52.0      ## ... or where it turns more than this (degrees) within 10 mm
+static func fair(line: PackedVector3Array, r: float, grid: Dictionary, own: Array, priors: Array, sag := false) -> PackedVector3Array:
+	var sm := _samples(line, FAIR_STEP)
+	var n := sm.size()
+	if n < 12: return PackedVector3Array()
+	var total: float = sm[n - 1][1]
+	var P := PackedVector3Array(); P.resize(n)
+	for i in n: P[i] = sm[i][0]
+	var lo := 0; var hi := n - 1
+	while lo < n - 1 and float(sm[lo][1]) < FAIR_FIXED: lo += 1
+	while hi > 0 and total - float(sm[hi][1]) < FAIR_FIXED: hi -= 1
+	if hi - lo < 4: return PackedVector3Array()
+	var ph := _prior_hash(priors)
+	var fl := FLOOR + r + 0.0003
+	var gr := r + V_MARGIN + 0.0004
+	var tail := 0   # rounds run on after a clean count that did not verify
+	for round_ in FAIR_MAX:
+		var flag := PackedByteArray(); flag.resize(n)
+		var nf := 0
+		for i in range(maxi(lo, 2), mini(hi, n - 3) + 1):
+			var A := P[i - 2]; var B := P[i]; var C := P[i + 2]
+			var cr := (B - A).cross(C - A).length()
+			var bad := false
+			if cr > 1e-12 and (A.distance_to(B) * B.distance_to(C) * C.distance_to(A)) / (2.0 * cr) < FAIR_R: bad = true
+			if not bad and i >= 3 and i + 3 < n:
+				var u := P[i] - P[i - 3]; var v := P[i + 3] - P[i]
+				if u.length() > 1e-4 and v.length() > 1e-4 and rad_to_deg(u.angle_to(v)) > FAIR_TURN: bad = true
+			if bad: flag[i] = 1; nf += 1
+		if (nf == 0 and not sag) or tail > 0 or FAIR_CHECK.has(round_ + 1) or (sag and round_ % 20 == 19):
+			var cand := PackedVector3Array()
+			for i in n: if cand.is_empty() or cand[cand.size() - 1].distance_to(P[i]) > 0.0002: cand.append(P[i])
+			if cand[cand.size() - 1] != P[n - 1]: cand[cand.size() - 1] = P[n - 1]
+			var why := verify(cand, r, grid, own, priors)
+			if why == "": return cand
+			if _log:
+				print("  fair after %d rounds: %s" % [round_, why])
+				if round_ == 23 and _dbg == "fair": for i in range(n): print("    P %d s=%.1f %s flag %d" % [i, float(sm[i][1]) * 1000.0, str((P[i] * 1000.0).snapped(Vector3.ONE * 0.1)), flag[i]])
+			if not why.begins_with("shape"): return PackedVector3Array()
+			if not sag:
+				if tail >= 20: return PackedVector3Array()
+				tail += 1
+		var Q := P.duplicate()
+		var touched := PackedByteArray(); touched.resize(n)
+		for i in range(lo, hi + 1):
+			var near := sag
+			if not near:
+				for j in range(maxi(i - 5, 0), mini(i + 5, n - 1) + 1): if flag[j] == 1: near = true; break
+			if not near: continue
+			var a := maxi(i - 3, 0); var b := mini(i + 3, n - 1)
+			var m := Vector3.ZERO
+			for j in range(a, b + 1): m += P[j]
+			m /= float(b - a + 1)
+			Q[i] = P[i].lerp(m, 0.7)
+			if sag: Q[i].y -= FAIR_GRAVITY
+			touched[i] = 1
+		for i in range(lo, hi + 1):
+			if touched[i] == 0: continue
+			var q := Q[i]
+			if q.y < fl: q.y = fl
+			var s: float = sm[i][1]
+			var in_end := s < OWN_ZONE or total - s < OWN_ZONE
+			for _pass in 2:
+				var moved := false
+				for sl in CableRoute.cands(grid, AABB(q, Vector3.ZERO).grow(gr + 0.002)):
+					if in_end and own.has(sl): continue
+					if not CableRoute.inside(sl, q, gr): continue
+					var xf: Transform3D = sl[2]
+					var g: AABB = (sl[3] as AABB).grow(gr)
+					var ql: Vector3 = xf * q
+					# the box is pushed out of as a box with rounded edges (FAIR_ROUND, less on a thin box): a lead draped over a corner
+					# keeps a bend of at least that radius instead of a point
+					var rho := minf(FAIR_ROUND, 0.5 * minf(g.size.x, minf(g.size.y, g.size.z)))
+					var sh := g.grow(-rho)
+					var c := Vector3(clampf(ql.x, sh.position.x, sh.end.x), clampf(ql.y, sh.position.y, sh.end.y), clampf(ql.z, sh.position.z, sh.end.z))
+					var dd := ql - c
+					var dist := dd.length()
+					if dist >= rho: continue
+					if dist > 1e-7: ql = c + dd / dist * (rho + 0.0001)
+					else:
+						var d := [ql.x - g.position.x, g.end.x - ql.x, ql.y - g.position.y, g.end.y - ql.y, ql.z - g.position.z, g.end.z - ql.z]
+						var k := 0
+						for e in range(1, 6): if float(d[e]) < float(d[k]): k = e
+						match k:
+							0: ql.x = g.position.x - 0.0001
+							1: ql.x = g.end.x + 0.0001
+							2: ql.y = g.position.y - 0.0001
+							3: ql.y = g.end.y + 0.0001
+							4: ql.z = g.position.z - 0.0001
+							5: ql.z = g.end.z + 0.0001
+					q = xf.affine_inverse() * ql
+					moved = true
+				if not moved: break
+			# and off the leads laid before it (up and over: the nearest sample's direction)
+			if not ph.is_empty() and s >= END_FREE and total - s >= END_FREE:
+				for _pass in 2:
+					var moved2 := false
+					var cx := floori(q.x / 0.01); var cz := floori(q.z / 0.01)
+					for dz in range(-1, 2):
+						for dx in range(-1, 2):
+							var lst = ph.get(Vector2i(cx + dx, cz + dz), null)
+							if lst == null: continue
+							for e in lst:
+								var o: Vector3 = e[0]
+								var D := float(e[1]) + r + V_GAP + 0.0005
+								var dv := q - o
+								var dl := dv.length()
+								if dl >= D: continue
+								q = o + (dv / dl if dl > 1e-6 else Vector3.UP) * D
+								moved2 = true
+					if not moved2: break
+			if q.y < fl: q.y = fl
+			Q[i] = q
+		P = Q
+	return PackedVector3Array()
 
 ## the curve as `n` points evenly along it (the rope's points at rest)
 static func points(line: PackedVector3Array, n: int) -> PackedVector3Array:
