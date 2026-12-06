@@ -268,6 +268,13 @@ func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	_fit_paper.call_deferred(p, sc, v)
 	return v
 
+## H8: true when the pointer is over one of the bench's panels (the ticket, a plate, a card). The wheel there is the panel's, never the camera's.
+func panel_at(pos: Vector2) -> bool:
+	if _root == null: return false
+	for c in _root.get_children():
+		if c is PanelContainer and (c as Control).is_visible_in_tree() and (c as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE and (c as Control).get_global_rect().has_point(pos): return true
+	return false
+
 ## Q9: the top (canvas px) of the parts bin where it lies under the canvas columns x0..x1 in the current view's pose, or INF.
 func bin_top_under(x0: float, x1: float) -> float:
 	var sb: Node3D = bench.sort_box if "sort_box" in bench else null
@@ -510,6 +517,8 @@ func _job_card() -> void:
 		var pay := str(t.get("pay_text", "")).trim_prefix("fee ")
 		_ink(v, ("Pays %s. Build cost %s." % [pay, str(bench.backend.last_result.get("costText", "$0.00"))]) if pay != "" else "Build cost %s." % str(bench.backend.last_result.get("costText", "$0.00")), 17, Color(0.30, 0.28, 0.25), f_sans)
 		_ink(v, "Burnt parts %s   Wallet %s" % [bench.burn_cost_text(), bench.backend.wallet_text], 17, Color(0.30, 0.28, 0.25), f_sans)
+		# H10: the bench passes a held gauge by itself (EngineBench auto_bench): say so on the ticket, as the repair desk does for its jobs
+		if bench.backend.auto_bench and not bool(t.get("eb", false)) and bench.backend.card.get("gauge", null) is Dictionary: _ink(v, "Checks itself while powered.", 17, Color(0.30, 0.28, 0.25), f_sans)
 	if bool(bench.backend.bench_q.get("waiting", false)) and not bench.backend.passed:
 		# 0.5 stakes: the customer is waiting at the counter; each failed TEST takes some of the tip (0.6: a share of the fee; none on 1-1)
 		var left := int(bench.backend.bench_q.get("tipLeft", 0)); var who := str(t.get("customer", "The customer"))
@@ -539,7 +548,7 @@ func _failure(v: VBoxContainer, short: bool) -> void:
 			_ink(v, "Why: " + (why if show_why or why_head.length() >= why.length() - 1 else why_head), 15, Color(0.30, 0.28, 0.25), f_sans)
 			if why_head.length() < why.length() - 1: _key(v, "Less" if show_why else "More", func(): show_why = not show_why; _rebuild(), "", false, show_why)
 		var burnt: bool = not bench.backend.smoked.is_empty() or not bench.backend.arrived_burnt.is_empty()
-		if burnt and not short: _ink(v, "Right-click a burnt part to fit a fresh one. Its wires stay.", 15, Color(0.30, 0.28, 0.25), f_sans)   # 0.7 (Mina): only when a part burnt
+		if burnt and not short: _ink(v, "Right-click a burnt part to fit a fresh one of the same rating. Its wires stay. A different rating comes from the parts bin.", 15, Color(0.30, 0.28, 0.25), f_sans)   # 0.7 (Mina): only when a part burnt
 	elif bench.note != "" and not bench.backend.passed:
 		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)
 
@@ -615,10 +624,14 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 	var open := false
 	for pr in preds: if pr.get("entered", null) == null: open = true
 	var sepp := ColorRect.new(); sepp.color = Color(0.3, 0.27, 0.22, 0.5); sepp.custom_minimum_size = Vector2(0, 2); v.add_child(sepp)
+	var answers: Array = t.get("answers", [])
 	if not open:
-		for pr in preds: _ink(v, "%s: %s %s" % [str(pr.name).trim_prefix("Your prediction: "), str(pr.entered), str(pr.get("unit", ""))], 16, Color(0.14, 0.20, 0.42), f_hand)
-		return
-	_ink(v, "Predict first: work it out, write it here, then build.", 18, RED_INK, f_semi)
+		for pr in t.get("predictions", []): _ink(v, "%s: %s %s" % [str(pr.name).trim_prefix("Your prediction: "), str(pr.entered), str(pr.get("unit", ""))], 16, Color(0.14, 0.20, 0.42), f_hand)
+		# H1: a worked-out answer (2-2, the distance) stays open to change, so a wrong one never means a rebuild. A prediction stays locked.
+		if answers.is_empty(): return
+		preds = answers
+		_ink(v, "Your answer: change it and lock it in again any time.", 16, INK, f_sans)
+	else: _ink(v, "Predict first: work it out, write it here, then build.", 18, RED_INK, f_semi)
 	var fields: Array = []
 	for pr in preds:
 		_ink(v, str(pr.name).trim_prefix("Your prediction: "), 16, INK, f_sans)
@@ -631,8 +644,8 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 		v.add_child(le); fields.append([str(pr.id), le])
 	var lock := func() -> void: bench.lock_predictions(fields.map(func(fl): return [fl[0], (fl[1] as LineEdit).text]))
 	for fl in fields: (fl[1] as LineEdit).text_submitted.connect(func(_tx): lock.call())
-	_key(v, "Lock in", lock, "", true)
-	if not fields.is_empty(): (fields[0][1] as LineEdit).call_deferred("grab_focus")
+	_key(v, "Lock in" if open else "Change answer", lock, "", true)
+	if open and not fields.is_empty(): (fields[0][1] as LineEdit).call_deferred("grab_focus")
 
 func _control_plate(pos: Vector2, above: Control) -> void:
 	var cv := _plate(pos, "Bench control")

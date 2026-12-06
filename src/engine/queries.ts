@@ -10,7 +10,7 @@ import type { PlacedPart } from '../sim/board/types';
 import type { Pad } from '../sim/board/types';
 import { pinPads } from '../sim/board/footprints';
 import { checkRatings, ratingProbes } from '../sim/ratings';
-import { explainFailure, si, sig, type DebCtx, type ExplainContext, type LedLoop, type OaChannel } from '../sim/explain';
+import { explainFailure, plainNumber, si, sig, type DebCtx, type ExplainContext, type LedLoop, type OaChannel } from '../sim/explain';
 import { nameVars, partNames, plainProbe } from './names';
 import { elementPowers, thermalState } from '../sim/thermal';
 import { SCOPE_SCREEN_POINTS } from '../sim/live';
@@ -29,6 +29,7 @@ import { partPrice } from './metrics';
 import { FAILURE_LOG_CAP, SCOPE_POINTS_CAP, UNDO_CAP, type NodeState, type TicketState } from './state';
 import { isUnlocked, levelDefOf } from './tickets';
 import { liveRig } from './ticket-run';
+import { specUnit } from './spec-unit';
 import { balanceFormula, rSide } from './nullcheck';
 import { say } from './text';
 import { buildDebrief, starsRule } from './debrief';
@@ -56,7 +57,10 @@ const mineSolution = (tk: TicketState, def: LevelDef): Solution | null => { cons
 /** How the chit explains the payout: "fee $3.00 + $1.00 per new star". */
 const payText = (def: LevelDef, pack: ReturnType<typeof REGIONS.get>): string => (def.pay ? t('pay.explain', { fee: formatMinor(def.pay.fee, pack), perStar: formatMinor(def.pay.perStar, pack) }) : '');
 const PREDICT_GRADE: Record<string, string> = { exact: 'bench.predict.exact', close: 'bench.predict.close', miss: 'bench.predict.miss' };
-const text = (f: { key: string; vars: Record<string, string | number> }): string => say(f.key, f.vars);
+/** Every number in a player text goes through plainNumber: no exponent notation, no float noise, noise-floor values as 0 (H15). */
+/** 4 significant digits; the plain-words bench misses (`bench.plain.*`) add digits on purpose until a reading just outside its band no longer prints as the edge it missed (0.7, Mina). */
+const cleanVars = (key: string, vars: Record<string, string | number>): Record<string, string | number> => { const o: Record<string, string | number> = {}; for (const [k, v] of Object.entries(vars)) o[k] = typeof v === 'number' ? plainNumber(v, key.startsWith('bench.plain.') ? 8 : 4) : v; return o; };
+const text = (f: { key: string; vars: Record<string, string | number> }): string => say(f.key, cleanVars(f.key, f.vars));
 
 /** Context the explainers need to put the player's own numbers in (resistances, electrolytics, supply and LED figures). */
 /** 3-2: what OUT did. From the scope's own sweep when it is complete (the same samples the player sees), otherwise the exact RC response of the same circuit. */
@@ -191,11 +195,17 @@ function explainCtx(tk: TicketState | null, def: LevelDef | undefined, prior = 0
   if (def.explain === 'amp' && q5 && qd) {
     const n = nodesOf(q5.uid), nC = n[qd.pins.indexOf('C')] ?? -1, nB = n[qd.pins.indexOf('B')] ?? -1, nE = n[qd.pins.indexOf('E')] ?? -1, nV = cn.VCC ?? -1, nG = cn.GND ?? -1;
     const bf = qd.tolerance?.Bf, rng = Array.isArray(bf) ? bf : [qd.model.Bf ?? 200, qd.model.Bf ?? 200];
-    ctx.amp = { r1: resBetween(nV, nB), r2: resBetween(nB, nG), rc: resBetween(nV, nC), re: resBetween(nE, nG), vcc: 9, rsrc: 600, rload: 47e3, beta: { low: rng[0]!, mid: qd.model.Bf ?? rng[0]!, high: rng[1]! } };
+    // H17: which legs the stage has. A coupling capacitor joins IN to the base and the collector to OUT; the direct "is it there" answers name the likely leg when the swing is dead or wrong.
+    const capBetween5 = (a: number, b: number): boolean => tk.board.parts.some((p) => { const k = getDef(p.partId)?.kind, n = nodesOf(p.uid); return !p.fixed && (k === 'C' || k === 'CE') && ((n[0] === a && n[1] === b) || (n[0] === b && n[1] === a)); });
+    ctx.amp = { r1: resBetween(nV, nB), r2: resBetween(nB, nG), rc: resBetween(nV, nC), re: resBetween(nE, nG), vcc: 9, rsrc: 600, rload: 47e3, beta: { low: rng[0]!, mid: qd.model.Bf ?? rng[0]!, high: rng[1]! },
+      cin: capBetween5(cn.IN ?? -1, nB), cout: capBetween5(nC, cn.OUT ?? -1) };
   }
   if (def.explain === 'amplifierexam' && q5) {
     const n = nodesOf(q5.uid), nB = n[1] ?? -1, nC = n[0] ?? -1, nV = rig.conn.nodeOfPad([2, 2]);
-    ctx.ce = { rb: resBetween(nV, nB) || 565e3, rc: resBetween(nV, nC) || 3e3, beta: 100, vcc: 12, vbe: 0.7 };
+    // H14 (hand play 5-5: "RB = 568 kohm", which is 565 k + 3 k): resistors between the same two nodes are in PARALLEL, never added; none at all reads 0 and the explainer says the leg is missing
+    const par = (a: number, b: number): number => { const g = resistors.filter((p) => !p.fixed).filter((p) => { const n = nodesOf(p.uid); return (n[0] === a && n[1] === b) || (n[0] === b && n[1] === a); }).reduce((acc, p) => acc + (p.value ? 1 / p.value : 0), 0); return g > 0 ? 1 / g : 0; };
+    const rbNodes = par(nV, nB), rcNodes = par(nV, nC);
+    ctx.ce = { rb: rbNodes, rc: rcNodes, beta: 100, vcc: 12, vbe: 0.7, joined: nB === nC };
   }
   // chapter 6: every op-amp / comparator channel as built (feedback to each input, input resistor from IN, a capacitor across), the source's resistance, the pull-up, the heat program
   if (def.explain === 'opamp') {
@@ -292,7 +302,7 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       return {
         id: def.id, chapter: def.chapter, title: t(def.titleKey), brief: t(def.briefKey, { customer, mentor, stall, lane }), customerId: def.customer, customer, mentor, stall, lane,
         examHidden, sources,
-        specs: def.bench.specs.filter((x) => def.bench.names[x.id] && !(examHidden && (x.kind === 'level' || x.kind === 'metric'))).map((x) => ({ id: x.id, name: t(def.bench.names[x.id]!), ...(x.kind === 'level' ? { probe: x.probe, unit: ({ i: 'A', p: 'W', v: 'V' } as Record<string, string>)[x.probe.trim().toLowerCase()[0] ?? 'v'] ?? 'V' } : {}) })),
+        specs: def.bench.specs.filter((x) => def.bench.names[x.id] && !(examHidden && (x.kind === 'level' || x.kind === 'metric'))).map((x) => ({ id: x.id, name: t(def.bench.names[x.id]!), ...(x.kind === 'level' ? { probe: x.probe } : {}), ...(specUnit(x) !== undefined ? { unit: specUnit(x) } : {}) })),
         bin: def.bin.map((b) => ({ partId: b.partId, values: allowedValues(getDef(b.partId)!, b), variants: allowedVariants(getDef(b.partId)!, b), max: b.max ?? null })),
         maxParts: def.constraints?.maxParts ?? 40, stars: def.stars, instruments: { supply: def.supplies.some((x) => x.kind === 'bench'), gen: def.supplies.some((x) => x.kind === 'gen'), scope: !!def.instruments.scope },
         hasHints: !!def.hints, hintRung: o.tk.hintRung,

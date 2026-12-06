@@ -51,7 +51,7 @@ function bjt() {
   const sat = at(rbPicks[2]!), half = at(rbPicks[1]!);
   return [
     step('npn', {}, { quantities: ['current'] }),
-    step('saturation', { vsat: r3(sat.vce) }, { values: { vsat: r3(sat.vce), halfOnWatts: r3(half.p), satMa: r3(sat.ic) }, params: { vcc, rLoad, ctl }, plot, demo: d, quantities: ['current', 'voltage', 'power'] }),
+    step('saturation', { vsat: r3(sat.vce), rbOn: rbPicks[2]! / 1000, rbOff: rbPicks[0]! / 1000, vOff: r3(at(rbPicks[0]!).vce) }, { values: { vsat: r3(sat.vce), halfOnWatts: r3(half.p), satMa: r3(sat.ic) }, params: { vcc, rLoad, ctl }, plot, demo: d, quantities: ['current', 'voltage', 'power'] }),
     step('base_resistor', {}, { formula: true, params: { pinV, rPin: pinR }, quantities: ['voltage', 'current', 'resistance'] }),
   ];
 }

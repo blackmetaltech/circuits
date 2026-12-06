@@ -2235,6 +2235,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if mode == "title": return
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
+		if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and ui != null and ui.panel_at(mb.position): return   # H8: the wheel over a panel never reaches the camera
 		var over_tray := {} if not (mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]) else _tray_slot_hit(ray_hit(mb.position))
 		var over_volt := mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and ray_hit(mb.position) == "psu_volt"
 		var over_wire := mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not over_volt and ray_hit(mb.position) == "slidewire"
@@ -2800,7 +2801,7 @@ func lock_predictions(fields: Array) -> void:
 	for fl in fields:
 		var r: Dictionary = backend.predict(str(fl[0]), float(str(fl[1]).strip_edges().replace(",", ".")))
 		if not r.ok: note = str(r.msg); changed.emit(); return
-	note = "Predictions locked in. Now build it and measure."
+	note = "Answer saved. Change it any time before the test passes." if not (backend.ticket.get("answers", []) as Array).is_empty() else "Predictions locked in. Now build it and measure."
 	changed.emit()
 
 func paid_text() -> String: return _paid_text if _paid_text != "" else "nothing"
@@ -2896,7 +2897,8 @@ func live_specs() -> Dictionary:
 	if g is Dictionary and str(backend.scope_view.get("text", "")) != "":
 		out[str(g.spec)] = _sig3(backend.scope_view)
 		var gu := str(g.get("unit", ""))
-		if gu != "": out[str(g.spec)] = band_si(str(g.spec), BenchUI.si_value("%s %s" % [str(backend.scope_view.get("value", 0.0)), str(backend.scope_view.get("unit", gu))], gu), gu)
+		if gu == "uA": out[str(g.spec)] = "%s µA" % EngineBench._g(float(backend.scope_view.get("value", 0.0)), 3)   # H12: band_si put the k of 1650 in front of the engine's "uA": "1.65 kuA"
+		elif gu != "": out[str(g.spec)] = band_si(str(g.spec), BenchUI.si_value("%s %s" % [str(backend.scope_view.get("value", 0.0)), str(backend.scope_view.get("unit", gu))], gu), gu)
 	# 0.6 (Noor on 1-2): LED 1 showed the live gauge while LEDs 2 and 3 showed the last test (the tired battery), so a series
 	# chain read as three different currents. Every current spec on a part now reads the live frame, as the gauge does, and a
 	# current is shown as its size: the battery's "-19.6 mA" (current into its plus terminal) reads "19.6 mA" delivered.
@@ -2964,6 +2966,8 @@ func spec_text(id: String, v: float) -> String:
 	for s in backend.ticket.get("specs", []): if str(s.id) == id: nm = str(s.get("name", "")).to_lower(); eu = str(s.get("unit", ""))
 	var g = backend.card.get("gauge", null)
 	if eu == "" and g is Dictionary and str(g.get("spec", "")) == id: eu = str(g.get("unit", ""))
+	if eu == "%": return "%s %%" % EngineBench._g(v, 3)   # H3: the engine says what the row measures; a time is s, a count has no unit
+	if eu == "count": return str(int(roundf(v)))
 	if eu == "A": v = _shown_current(id, v)   # Ravi: the size only where the band is all at or below zero (1-2's battery)
 	if eu != "" and id != "ipin": return band_si(id, v, eu)   # the engine's own unit (level probe or gauge): 2-1 printed "3.27 W" when "with" matched " w"
 	var words := nm.replace(",", " ").replace("(", " ").replace(")", " ").split(" ", false)

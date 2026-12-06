@@ -38,7 +38,7 @@ func empty_spot() -> Vector2:
 	for y in range(40, int(vs.y) - 40, 30):
 		for x in range(40, int(vs.x) - 40, 30):
 			var p := Vector2(x, y)
-			if wb._pick_item(p).is_empty() and wb.ray_hit(p) == "": return p
+			if wb._pick_item(p).is_empty() and wb.ray_hit(p) == "" and not wb.ui.panel_at(p): return p
 	return Vector2(-1, -1)
 
 func _initialize() -> void:
@@ -56,6 +56,15 @@ func _initialize() -> void:
 	ok(same_angle(p0, p1) and float(p1[3]) < float(p0[3]), "wheel up zooms in (%.3f -> %.3f m) and keeps the angle" % [float(p0[3]), float(p1[3])])
 	btn(MOUSE_BUTTON_WHEEL_DOWN, true, e); btn(MOUSE_BUTTON_WHEEL_DOWN, false, e)
 	ok(same_angle(p1, pose()), "wheel down keeps the angle")
+	# 1b. H8 (hand play): the wheel over the ticket panel zoomed the camera too. Over a panel it changes nothing; the first spot under the paper is found from the paper itself.
+	var card: Control = wb.ui.find_child("TicketCard", true, false)
+	ok(card != null and card.is_visible_in_tree(), "the ticket paper is on the screen")
+	if card != null:
+		var on_card := card.get_global_rect().get_center()
+		ok(wb.ui.panel_at(on_card), "the paper's centre counts as over a panel (%s)" % str(on_card))
+		var q0 := pose()
+		btn(MOUSE_BUTTON_WHEEL_UP, true, on_card); btn(MOUSE_BUTTON_WHEEL_UP, false, on_card); btn(MOUSE_BUTTON_WHEEL_DOWN, true, on_card); btn(MOUSE_BUTTON_WHEEL_DOWN, false, on_card)
+		ok(same_pose(q0, pose()), "the wheel over the ticket panel leaves the camera (%.3f -> %.3f m)" % [float(q0[3]), float(pose()[3])])
 	# 2. a right drag orbits; a middle press during it changes nothing (still an orbit, the target stays)
 	p0 = pose()
 	btn(MOUSE_BUTTON_RIGHT, true, e); move(e, e + Vector2(80, 0))

@@ -74,7 +74,7 @@ export const primersCh1En: Record<string, string> = {
   'primers.node_solve.text': 'Here only the voltage at A is unknown. The current in from the battery is the push across the {r1} Ω resistor divided by {r1} Ω; each current out is the voltage at A divided by its resistance. Write every current with the voltage at A in it, make the ins equal the outs, and solve: A sits at {va} V, with {iin} mA in and {io1} mA plus {io2} mA out.',
   'primers.charging.title': 'A battery can be pushed backwards',
   'primers.charging.text': "A battery does not always give current. Connect a higher push across it through a resistor and current flows into its + end, backwards: the cell is charging. Turn the push down below the cell's own {vc} V and the current turns round: the cell gives current again, discharging. The direction of the current tells you which.",
-  'primers.charging.formula': 'I1 + I2 + I3 = 0   (every current counted into the node)',
+  'primers.charging.formula': 'I = (push − cell voltage) / R   (above zero: charging, below zero: discharging)',
 
   'primers.ctl.ohm_volts.cells': 'Cells in the holder',
   'primers.out.ohm_volts.volts': 'Pack voltage',

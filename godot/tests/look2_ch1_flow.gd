@@ -113,6 +113,11 @@ func _run() -> void:
 		for i in (LevelBurnt.get(id, []) as Array):
 			var n = wb.parts3d.get(i, null)
 			ok(n != null and n._smoked, "%s arrived burnt and is drawn charred (bench_q smoked: %s)" % [i, str((wb.backend.bench_q.get("parts", []) as Array).filter(func(q): return bool(q.get("smoked", false))).map(func(q): return q.uid))])
+		# H10: a ticket with a gauge passes by itself once the gauge holds, and says so; one without a gauge says nothing
+		var self_line := false
+		for sl in wb.ui.find_children("*", "Label", true, false): if (sl as Label).text.contains("Checks itself while powered."): self_line = true
+		var gauged: bool = wb.backend.card.get("gauge", null) is Dictionary and not bool(wb.backend.ticket.get("eb", false))   # an exam is graded on predictions: no auto-pass
+		if not repair: ok(self_line == gauged, "%s: the ticket says it checks itself while powered exactly when it has a gauge and is not an exam (line %s, gauge %s)" % [id, str(self_line), str(gauged)])
 		if id == "1-1":
 			# phase C: the tray is a sorting box on the bench and the bench test is a key on the supply (no 2D tray, no control plate)
 			await _frames(3)
@@ -148,6 +153,10 @@ func _run() -> void:
 					var lb: AABB = lm.global_transform * lm.get_aabb()
 					var lp := wb.cam.unproject_position(lb.get_center() + Vector3(0, lb.size.y * 0.5, 0))
 					ok(not wb.last_failure.is_empty(), "1-1: the burn is explained before the swap")
+					# H11: "fresh" fits the same rating; the ticket says so and where a different one comes from
+					var burnt_tip := ""
+					for tl in wb.ui.find_children("*", "Label", true, false): if (tl as Label).text.contains("Right-click a burnt part"): burnt_tip = (tl as Label).text
+					ok(burnt_tip.contains("same rating") and burnt_tip.contains("parts bin"), "1-1: the burnt-part tip says the fresh part has the same rating and a different one comes from the bin (%s)" % burnt_tip)
 					wb._set_pick_hl(wb._pick_item(lp)); wb._right_click(lp); await _frames(3)
 					ok(wb.backend.arrived_burnt.is_empty() and wb.last_failure.is_empty(), "1-1: a fresh LED in the same holes, and the old burn text is gone (%s / %s)" % [wb.note, str(wb.last_failure.get("title", ""))])
 					wb.undo(); await _frames(2)

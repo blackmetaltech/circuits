@@ -20,6 +20,14 @@ describe('chapter 5 cards: c5.bjt and c5.flyback', () => {
     expect(step('c5.bjt', 'base_resistor').formula).toBe('Ib ≈ Ic / 10     Rb = (Vpin − 0.65 V) / Ib');
     expect(step('c5.bjt', 'base_resistor').text).toContain('microcontroller'); expect(step('c5.bjt', 'base_resistor').text).toContain('forced gain of ten');
   });
+  it('H16: the saturation text says which demo setting its 0.15 V belongs to, and the demo starts where most of the supply is across the transistor', () => {
+    const t = step('c5.bjt', 'saturation'), sat = at('c5.bjt', 'saturation', 'rb', 3900), start = at('c5.bjt', 'saturation', 'rb', 91000);
+    const vs = t.demo!.controls[0]!, text = t.text;
+    expect(vs.initial, 'the demo starts at its largest resistor').toBe(91000);
+    expect(start.values.vce!, 'the bench readout at that moment').toBeGreaterThan(12);
+    expect(text).toContain(`${sat.values.vce} V across it`); expect(text).toMatch(/In the demo this is the 3\.9 kΩ setting\. The demo starts at 91 kΩ, where the transistor is barely on and 13(\.\d)? V of the supply is across it\./);
+    expect(text).not.toMatch(/\{\w+\}/);
+  });
   it('kick: without a diode the stray capacitance lets the switched end rise to the coil\'s I x sqrt(L / C), about 1600 V from 14.4 V (39 mH and 120 pF of stray capacitance, the educator\'s 33 mH and 47 pF equalled other jobs\' values); with a diode across the coil it stays a diode drop above the supply (15.2 V)', () => {
     const k = v('c5.flyback', 'kick'), i = 14.4 / 160, closed = i * Math.sqrt(0.039 / 120e-12);
     near(k.peakNoDiode!, closed, closed * 0.05); near(k.peakWithDiode!, 14.4 + 0.8, 0.5); expect(k.supplyV).toBe(14.4);
@@ -69,7 +77,7 @@ describe('chapter 5 cards: c5.bias, c5.gain and c5.gm', () => {
     expect(g(0).values.gain!).toBeGreaterThan(100); expect(g(0).values.thd!).toBeGreaterThan(10); expect(g(0).flags).toEqual(['clipped']); expect(g(160).flags).toBeUndefined();
     const r = v('c5.gain', 're_gain'); expect(r.lowBypassed!).toBeLessThan(1.8); expect(r.highBypassed!).toBeGreaterThan(12);
     near(g(160).values.gain!, 2700 / (160 + 0.02585 / 0.0022), 1.5);   // RC / (RE + 26 mV / Ie)
-    expect(step('c5.gain', 're_gain').text).toContain('it clips'); expect(step('c5.gain', 'input_r').formula).toBe('gain ≈ − RC / (RE + 26 mV / Ie)');
+    expect(step('c5.gain', 're_gain').text).toContain('it clips'); expect(step('c5.gain', 'input_r').formula).toBe('signal reaching the stage = source × Rin / (Rsource + Rin)');   // H21: the line belongs to the page it is on (the gain line is in the text of re_gain)
     expect(step('c5.gain', 're_gain').demo!.settings.every((s) => s.plot!.more![0]!.y.length === s.plot!.x.length)).toBe(true);
   });
   it('gm: 15.8 / 71 / 154 mA per volt at 0.4 / 1.8 / 3.9 mA (the educator\'s 0.36, 1.6 and 3.6 mA moved to avoid other jobs\' values; hand I / 25.85 mV: 15.5, 69.6, 150.9; the Early effect adds 2 %)', () => {

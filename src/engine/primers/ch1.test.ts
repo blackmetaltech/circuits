@@ -100,6 +100,6 @@ describe('chapter 1 cards: c1.inside and c1.node', () => {
   });
   it('charging: 0.6 V gives 37.5 mA out of the cell (negative), 1.2 V none, 1.8 V 37.5 mA in, 2.4 V 75 mA in', () => {
     expect([0.6, 1.2, 1.8, 2.4].map((x) => at('c1.node', 'charging', 'supply', x).values.ma)).toEqual([-37.5, 0, 37.5, 75]);
-    expect(step('c1.node', 'charging').formula).toMatch(/^I1 \+ I2 \+ I3 = 0/);
+    expect(step('c1.node', 'charging').formula).toMatch(/^I = \(push − cell voltage\) \/ R/);   // H21: the page is about a cell being pushed backwards, not the node law of page one
   });
 });
