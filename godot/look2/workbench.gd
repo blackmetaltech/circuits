@@ -795,17 +795,6 @@ func back_to_title() -> void:
 	_title_still(true)
 	set_view(2); changed.emit()
 
-## The customer's device (art read 12-06), the thing the board came out of: left of the case, behind the bin, its back off. Freed with
-## board_root's children when the next job opens.
-const DEVICE_PROP := preload("res://look2/device_prop.gd")
-func _device_prop(id: String) -> void:
-	if not DEVICE_PROP.has_prop(id) or case_node == null or case_node is RepairGadget: return
-	var dp: Node3D = DEVICE_PROP.new(); board_root.add_child(dp); dp.name = "DeviceProp"
-	var c := case_node.global_position
-	dp.global_position = Vector3(c.x - case_node.size.x * 0.5 - 0.072, c.y - 0.0165, c.z - 0.095)   # on the mat, where the case stands
-	dp.rotation.y = deg_to_rad(18.0); dp.scale = Vector3.ONE * 0.8
-	dp.build(id)
-
 ## the title's still life (an opened cassette player and its board on a tray) is on the bench only on the title
 func _title_still(on: bool) -> void:
 	if not on:
@@ -825,7 +814,7 @@ func _after_open() -> void:
 	for sfx_node in smoke_fx: if is_instance_valid(sfx_node): sfx_node.queue_free()
 	smoke_fx.clear()
 	board = Board3D.new(); board_root.add_child(board)
-	board.build(int(backend.ticket.board.w), int(backend.ticket.board.h), backend.ticket.board.connectors)
+	board.build(int(backend.ticket.board.w), int(backend.ticket.board.h), backend.ticket.board.connectors, backend.parts.filter(func(q): return bool(q.get("fixed", false))).map(func(q): return q.get("pins", [])))
 	var c := Vector3((board.w - 1) * P * 0.5, 0, (board.h - 1) * P * 0.5)
 	board.position = Vector3(-0.02, 0.003 + 0.012 + MeshKit.BOARD_T, 0.07) - c
 	board.set_keepout(backend.bench_q.get("keepOut", []), str(backend.mains.get("keepOut", "")))   # 4-1: the mains side of the board
@@ -842,7 +831,6 @@ func _after_open() -> void:
 		case_node.global_position = board.to_global(c)
 		case_node.set_state("closed", false)
 		if case_node is RepairGadget: repair_desk = RepairDesk.new(); add_child(repair_desk); repair_desk.setup(self, case_node)   # chapter 9 hook
-		_device_prop(str(backend.ticket.get("id", "")))
 	_layout_for_ticket()
 	_cables()
 

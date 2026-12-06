@@ -67,7 +67,7 @@ func p_loaded_divider(r: Rect2) -> void:
 		var d := dstack(cx, y0, y1, rr, rr, "", ld, false)
 		vlab(Vector2(cx + 70, y0 + 40), "2 × " + ohm(rr))
 		var vo := rf("outBig", 2.4) if k == 0 else rf("outSmall", 2.4)
-		var m := meter(Vector2(cx - 80, d.out.y), "%s V" % num(vo), "voltage", 17); leads(m, d.out + Vector2(-6, 0), Vector2(cx - 6, y1 - 4))
+		var m := meter(Vector2(cx - 82, d.out.y - 14), "%s V" % num(vo), "voltage", 17); leads(m, d.out + Vector2(-6, 0), Vector2(cx - 6, y1 - 4))
 		var hh := y1 - y0 - 60
 		vbar(Vector2(cx - 150, y1 - 20), hh, vo / maxf(pf("vin", 4.8), 0.1), QCOL.voltage, 22)
 		txt(Vector2(cx, y0 - 26), "a big divider" if k == 0 else "a small divider", INK, 16, 0, true)
@@ -193,9 +193,9 @@ func p_open_short(r: Rect2) -> void:
 
 func p_copy(r: Rect2) -> void:
 	var ld := cf("load", 0.0)
-	var bx := r.position.x + r.size.x * 0.04; var by := r.position.y + 70
+	var bx := r.position.x + r.size.x * 0.04; var by := r.position.y + 40   # two rows 130 apart: the lower row's meter (and its cords) must end inside the picture
 	for k in 2:
-		var y := by + k * 150.0
+		var y := by + k * 130.0
 		var vv := rf("box", 3.4) if k == 0 else rf("copy", 3.4)
 		if k == 0:
 			rrect(Rect2(bx, y, 130, 110), Color(0.62, 0.63, 0.66), INK, 3.0, 8.0); txt(Vector2(bx + 65, y + 55), "box", INK, 18, 0, true)

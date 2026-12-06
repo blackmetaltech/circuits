@@ -9,16 +9,18 @@ func hres(a: Vector2, b: Vector2, ohms: float, label := "", body := 56.0, hl := 
 
 func p_npn(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.28; var cy := r.get_center().y - 10
-	# the black half-round body, three legs E B C
-	drect(Rect2(cx - 60, cy - 50, 120, 70), Color(0.12, 0.12, 0.13), true); darc(Vector2(cx, cy - 50), 60.0, PI, TAU, 24, Color(0.12, 0.12, 0.13), 3.0, true)
-	dpoly(PackedVector2Array([Vector2(cx - 60, cy - 50), Vector2(cx - 42, cy - 90), Vector2(cx - 0, cy - 102), Vector2(cx + 42, cy - 90), Vector2(cx + 60, cy - 50)]), Color(0.12, 0.12, 0.13))
+	# the black body, flat face to you, its top rounded; three legs E B C (round 4: the half-round and a polygon left pale slivers)
+	var body := Color(0.12, 0.12, 0.13)
+	rrect(Rect2(cx - 56, cy - 100, 112, 90), body, body, 0.0, 34.0); drect(Rect2(cx - 56, cy - 40, 112, 60), body, true)
+	line(Vector2(cx - 40, cy - 66), Vector2(cx + 40, cy - 66), Color(0.30, 0.30, 0.32), 2.0)
 	for i in 3:
 		var x := cx - 40 + 40 * i; line(Vector2(x, cy + 20), Vector2(x, cy + 90), INK, 4.0); txt(Vector2(x, cy + 112), ["E", "B", "C"][i], INK, 18, 0, true)
-	var sx := r.position.x + r.size.x * 0.60; var sy := cy
-	var T := npn(Vector2(sx, sy), 38.0)
-	txt(T.b + Vector2(-14, 0), "B", INK, 16, 1, true); txt(T.c + Vector2(16, 0), "C", INK, 16, -1, true); txt(T.e + Vector2(16, 0), "E", INK, 16, -1, true)
-	arrow(T.b + Vector2(-70, -26), T.b + Vector2(-10, -26), QCOL.current, 3.0, 9.0); txt(T.b + Vector2(-40, -50), "small", QCOL.current.darkened(0.25), 16, 0, true)
-	arrow(T.c + Vector2(-26, 8), T.e + Vector2(-26, -8), QCOL.current, 8.0, 16.0); txt(Vector2(T.c.x - 50, sy + 10), "big", QCOL.current.darkened(0.25), 16, 1, true)
+	# the symbol, larger; the two currents drawn beside it, not through it (round 4: "small" and "big" sat on the symbol)
+	var sx := r.position.x + r.size.x * 0.58; var sy := cy - 10
+	var T := npn(Vector2(sx, sy), 50.0)
+	txt(T.b + Vector2(-12, 14), "B", INK, 16, 1, true); txt(T.c + Vector2(-14, 4), "C", INK, 16, 1, true); txt(T.e + Vector2(-14, -4), "E", INK, 16, 1, true)
+	arrow(T.b + Vector2(-80, -26), T.b + Vector2(-14, -26), QCOL.current, 3.0, 9.0); txt(T.b + Vector2(-47, -50), "small", QCOL.current.darkened(0.25), 16, 0, true)
+	arrow(Vector2(T.c.x + 40, T.c.y + 4), Vector2(T.e.x + 40, T.e.y - 4), QCOL.current, 8.0, 16.0); txt(Vector2(T.c.x + 60, sy), "big", QCOL.current.darkened(0.25), 18, -1, true)
 
 func p_saturation(r: Rect2) -> void:
 	var rb := cf("rb", 16000.0); var ib := rf("ib", 0.1); var ic := rf("ic", 20.0); var vce := rf("vce", 6.0)
