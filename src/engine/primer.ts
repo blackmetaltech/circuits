@@ -9,7 +9,7 @@ import { EXPANDERS, NetlistBuilder } from '../sim/mna/netlist';
 import { compileNetlist } from '../sim/mna/compile';
 import { solveOp, nodeVoltage } from '../sim/mna/op';
 import { runTran } from '../sim/mna/tran';
-import { sine } from '../sim/mna/waveforms';
+import { sine, square } from '../sim/mna/waveforms';
 import type { Circuit } from '../sim/mna/types';
 import { sig } from '../sim/explain';
 import { getDef } from './board';
@@ -20,10 +20,10 @@ import { exp, log } from '@core/numerics/dmath';
 
 /** Every text key the cards use, spelled out (the locale test looks for each key in the source). */
 const KEYS = {
-  card: { 'R-1': 'primer.R-1.title', 'R-2': 'primer.R-2.title', 'R-3': 'primer.R-3.title' } as Record<string, string>,
-  title: { capstan: 'primer.capstan.title', motor_speed: 'primer.motor_speed.title', follower: 'primer.follower.title', laser_iv: 'primer.laser_iv.title', sink: 'primer.sink.title', rectifier: 'primer.rectifier.title', ripple: 'primer.ripple.title', stored_charge: 'primer.stored_charge.title' } as Record<string, string>,
-  text: { capstan: 'primer.capstan.text', motor_speed: 'primer.motor_speed.text', follower: 'primer.follower.text', laser_iv: 'primer.laser_iv.text', sink: 'primer.sink.text', rectifier: 'primer.rectifier.text', ripple: 'primer.ripple.text', stored_charge: 'primer.stored_charge.text' } as Record<string, string>,
-  formula: { follower: 'primer.follower.formula', sink: 'primer.sink.formula', ripple: 'primer.ripple.formula', stored_charge: 'primer.stored_charge.formula' } as Record<string, string>,
+  card: { 'R-1': 'primer.R-1.title', 'R-2': 'primer.R-2.title', 'R-3': 'primer.R-3.title', 'R-4': 'primer.R-4.title', 'R-5': 'primer.R-5.title', 'R-6': 'primer.R-6.title', 'R-7': 'primer.R-7.title' } as Record<string, string>,
+  title: { capstan: 'primer.capstan.title', motor_speed: 'primer.motor_speed.title', follower: 'primer.follower.title', laser_iv: 'primer.laser_iv.title', sink: 'primer.sink.title', rectifier: 'primer.rectifier.title', ripple: 'primer.ripple.title', stored_charge: 'primer.stored_charge.title', dc_blind: 'primer.dc_blind.title', coupling: 'primer.coupling.title', pushpull: 'primer.pushpull.title', series_drop: 'primer.series_drop.title', where_lost: 'primer.where_lost.title', fuse_opens: 'primer.fuse_opens.title', ohms_off: 'primer.ohms_off.title', inductor_energy: 'primer.inductor_energy.title', boost: 'primer.boost.title' } as Record<string, string>,
+  text: { capstan: 'primer.capstan.text', motor_speed: 'primer.motor_speed.text', follower: 'primer.follower.text', laser_iv: 'primer.laser_iv.text', sink: 'primer.sink.text', rectifier: 'primer.rectifier.text', ripple: 'primer.ripple.text', stored_charge: 'primer.stored_charge.text', dc_blind: 'primer.dc_blind.text', coupling: 'primer.coupling.text', pushpull: 'primer.pushpull.text', series_drop: 'primer.series_drop.text', where_lost: 'primer.where_lost.text', fuse_opens: 'primer.fuse_opens.text', ohms_off: 'primer.ohms_off.text', inductor_energy: 'primer.inductor_energy.text', boost: 'primer.boost.text' } as Record<string, string>,
+  formula: { follower: 'primer.follower.formula', sink: 'primer.sink.formula', ripple: 'primer.ripple.formula', stored_charge: 'primer.stored_charge.formula', pushpull: 'primer.pushpull.formula', where_lost: 'primer.where_lost.formula', ohms_off: 'primer.ohms_off.formula', boost: 'primer.boost.formula', coupling: 'primer.coupling.formula' } as Record<string, string>,
 };
 
 export interface PrimerPlot { xLabel: string; yLabel: string; x: number[]; y: number[]; marks?: { x: number; y: number; label: string }[] }
@@ -38,6 +38,14 @@ export const PRIMER_DEMO = {
   sink: { vb: 2.2, re: 68, vc: [2.5, 3.5, 4.5] },    // R-2: base 1.44 V, Re 15 ohm, 5 V
   rect: { rs: 10, iLoad: 0.1, caps: [68e-6, 120e-6, 470e-6] },   // R-3: 4.7 ohm surge resistor, 150 mA, 220 uF (9.9 uF dried)
   store: { bleeder: 330e3 },                         // R-3 has no bleeder; the stored-charge demo uses the 470 uF demo part at its own solved voltage
+  // R-4 (boombox 680 / 1 ohm / 47 uF / 1000 uF, 12 V, 0.9 V peak): a 0.8 V peak swing on 3.6 V, a 33 uF capacitor into 22 ohm, a 12 V push-pull stage with 1.2 kohm and 270 ohm
+  trace: { vBias: 3.6, amp: 0.8, f: 1200, rLoad: 2200 }, couple: { c: 33e-6, r: 22, fs: [25, 50, 100, 200, 400, 800, 1600, 3200] }, pp: { vcc: 7.5, rBias: 1200, rIn: 22, rLoad: 33, vin: [2.75, 3.25, 3.75, 4.25, 4.75] },
+  // R-5 (3.0 V cells, 12 mA, 15 / 680 ohm): a 4.5 V cell, 3.3 ohm in series (a stand-in), loads of 20 .. 120 mA; two series parts of 0.4 and 2.7 ohm
+  drop: { e: 4.5, rs: 3.3, mA: [8, 25, 45, 70, 90, 110, 130], ra: 0.4, rb: 2.7, iPath: 0.1 },
+  // R-6 (a 1 A fuse, 12 V rms secondary): a 0.4 A demo fuse on 24 V into loads that draw 0.6 .. 4 A; a 1N4148 at the meter's 1 mA test current
+  fuse: { variant: '0.4A', v: 24, amps: [0.6, 0.8, 1.2, 2, 4], rTest: 1e-3 },
+  // R-7 (1.5 V cell, 100 uH, 4.7 uF, 470 / 560 ohm, 34 % at 50 kHz): 2.4 V, 330 uH, 6.8 uF, 270 / 390 ohm, 40 kHz
+  boost: { vin: 2.4, l: 330e-6, c: 6.8e-6, rb: 270, rLoad: 390, f: 40e3, duty: [0.2, 0.3, 0.4, 0.5], tOn: [3e-6, 6e-6, 10e-6, 12e-6, 15e-6] },
 } as const;
 
 const r4 = (x: number): number => sig(x, 4);
@@ -193,7 +201,133 @@ function cardR3(def: LevelDef): PrimerStep[] {
   ];
 }
 
-const CARDS: Record<string, (def: LevelDef) => PrimerStep[]> = { 'R-1': cardR1, 'R-2': cardR2, 'R-3': cardR3 };
+
+// ---------------------------------------------------------------- R-4 .. R-7
+/** A transient of a circuit over the last `tail` seconds of `tStop`: the probe's samples (time, value). */
+function tail(ckt: Circuit, probe: string, tStop: number, h: number, from: number): { t: number[]; y: number[] } {
+  const r = runTran(ckt, { h, tStop, ic: 'zero', probes: [probe] }); if (!r.ok) throw new Error('primer: transient failed');
+  const t: number[] = [], y: number[] = [];
+  r.t.forEach((x, i) => { if (x >= from - 1e-12) { t.push(x); y.push(r.series[probe]![i]!); } });
+  return { t, y };
+}
+const mean = (t: number[], y: number[]): number => { let a = 0; for (let i = 1; i < t.length; i++) a += 0.5 * (y[i]! + y[i - 1]!) * (t[i]! - t[i - 1]!); return a / (t[t.length - 1]! - t[0]!); };
+const vpp = (y: number[]): number => Math.max(...y) - Math.min(...y);
+
+function cardR4(): PrimerStep[] {
+  const T = PRIMER_DEMO.trace, k = PRIMER_DEMO.couple, pp = PRIMER_DEMO.pp, per = 1 / T.f;
+  // a node that carries a swing around a DC level: the meter reads the level whether or not the swing is there; the scope reads the swing
+  const node = (amp: number): { mean: number; vpp: number } => {
+    const ckt = circuit([], (n) => { n.add({ id: 'vs', kind: 'V', owner: '', nodes: [n.node('a'), 0], p: { v: T.vBias }, wave: sine(amp, T.f, 0, T.vBias) }); n.add({ id: 'rl', kind: 'R', owner: '', nodes: [n.node('a'), 0], p: { r: T.rLoad } }); });
+    const w = tail(ckt, 'v(a)', 6 * per, per / 100, 4 * per); return { mean: r4(mean(w.t, w.y)), vpp: r4(vpp(w.y)) };
+  };
+  const on = node(T.amp), off = node(0);
+  // a capacitor in series with a load: the swing that reaches the load against frequency, from the solver
+  const through = (f: number): number => {
+    const ckt = circuit([['c1', 'cap-el', k.c, '25V', { '+': 'a', '-': 'b' }]], (n) => { n.add({ id: 'vs', kind: 'V', owner: '', nodes: [n.node('a'), 0], p: { v: 0 }, wave: sine(1, f) }); n.add({ id: 'rl', kind: 'R', owner: '', nodes: [n.node('b'), 0], p: { r: k.r } }); });
+    const T2 = 1 / f, w = tail(ckt, 'v(b)', Math.max(14 * T2, 0.06), T2 / 200, Math.max(14 * T2, 0.06) - 2 * T2); return vpp(w.y) / 2;
+  };
+  const ratio = k.fs.map(through), fc = 1 / (2 * Math.PI * k.r * k.c);
+  const rCurve = sample((f) => [f, through(f)], 25, 3200, { n: 10, log: true, stops: k.fs });
+  // the push-pull stage: the output follows the input about the middle of the supply, each transistor on for its half
+  const stage = (vin: number): { out: number; ma: number } => {
+    const ckt = circuit([['q1', '2n3904', null, 'TO92', { C: 'vcc', B: 'bu', E: 'o' }], ['q2', '2n3906', null, 'TO92', { C: '0', B: 'bl', E: 'o' }], ['d1', '1n4148', null, 'DO35', { A: 'bu', K: 'm' }], ['d2', '1n4148', null, 'DO35', { A: 'm', K: 'bl' }]], (n) => {
+      n.add({ id: 'vcc', kind: 'V', owner: '', nodes: [n.node('vcc'), 0], p: { v: pp.vcc } });
+      n.add({ id: 'r1', kind: 'R', owner: '', nodes: [n.node('vcc'), n.node('bu')], p: { r: pp.rBias } });
+      n.add({ id: 'r2', kind: 'R', owner: '', nodes: [n.node('bl'), 0], p: { r: pp.rBias } });
+      n.add({ id: 'vi', kind: 'V', owner: '', nodes: [n.node('in'), 0], p: { v: vin } });
+      n.add({ id: 'ri', kind: 'R', owner: '', nodes: [n.node('in'), n.node('m')], p: { r: pp.rIn } });
+      n.add({ id: 'rl', kind: 'R', owner: '', nodes: [n.node('o'), n.node('mid')], p: { r: pp.rLoad } });
+      n.add({ id: 'vm', kind: 'V', owner: '', nodes: [n.node('mid'), 0], p: { v: pp.vcc / 2 } });
+    });
+    const o = solveOp(ckt); if (!o.ok) throw new Error('primer: no operating point');
+    return { out: nodeVoltage(o.x, ckt.nodeIndex.o!), ma: 0 };
+  };
+  const outs = pp.vin.map((v) => stage(v).out), slope = (stage(4.05).out - stage(3.45).out) / 0.6;
+  const curve = sample((v) => [v, stage(v).out], 2.75, 4.75, { n: 12, stops: pp.vin });
+  return [
+    step('dc_blind', { v: T.vBias, a: T.amp, f: T.f, vpp: on.vpp }, { values: { biasV: T.vBias, swingPeak: T.amp, meterWith: on.mean, meterWithout: off.mean, scopeWith: on.vpp, scopeWithout: off.vpp } }),
+    step('coupling', { c: sig(k.c * 1e6, 3), r: k.r, fc: sig(fc, 3), lo: r4(ratio[0]! * 100), hi: r4(ratio[ratio.length - 1]! * 100) }, {
+      formula: formula('coupling'), plot: { xLabel: say('primer.axis.hz'), yLabel: say('primer.axis.share'), ...rCurve },
+      values: Object.fromEntries([['demoUf', sig(k.c * 1e6, 3)], ['loadOhm', k.r], ['cornerHz', sig(fc, 3)], ...k.fs.map((f, i) => [`share${f}Hz`, r4(ratio[i]!)])]),
+    }),
+    step('pushpull', { vcc: pp.vcc, mid: pp.vcc / 2, slope: r4(slope) }, {
+      formula: formula('pushpull'), plot: { xLabel: say('primer.axis.vin'), yLabel: say('primer.axis.vout'), ...curve },
+      values: Object.fromEntries([['supplyV', pp.vcc], ['slope', r4(slope)], ...pp.vin.flatMap((v, i) => [[`vin${i + 1}`, v], [`vout${i + 1}`, r4(outs[i]!)]])]),
+    }),
+  ];
+}
+function cardR5(): PrimerStep[] {
+  const d = PRIMER_DEMO.drop;
+  const rail = (i: number): number => {
+    const ckt = circuit([], (n) => { n.add({ id: 'e', kind: 'V', owner: '', nodes: [n.node('e'), 0], p: { v: d.e } }); n.add({ id: 'rs', kind: 'R', owner: '', nodes: [n.node('e'), n.node('r')], p: { r: d.rs } }); n.add({ id: 'ld', kind: 'I', owner: '', nodes: [n.node('r'), 0], p: { i: i / 1000 } }); n.add({ id: 'rb', kind: 'R', owner: '', nodes: [n.node('r'), 0], p: { r: 1e9 } }); });
+    return op(ckt)('r');
+  };
+  const rails = d.mA.map(rail), curve = sample((i) => [i, rail(i)], 8, 130, { n: 12, stops: d.mA });
+  // two parts in series on the path: the meter across each shows where the volts go
+  const path = op(circuit([], (n) => { n.add({ id: 'e', kind: 'V', owner: '', nodes: [n.node('e'), 0], p: { v: d.e } }); n.add({ id: 'ra', kind: 'R', owner: '', nodes: [n.node('e'), n.node('m')], p: { r: d.ra } }); n.add({ id: 'rb', kind: 'R', owner: '', nodes: [n.node('m'), n.node('r')], p: { r: d.rb } }); n.add({ id: 'ld', kind: 'I', owner: '', nodes: [n.node('r'), 0], p: { i: d.iPath } }); n.add({ id: 'rk', kind: 'R', owner: '', nodes: [n.node('r'), 0], p: { r: 1e9 } }); }));
+  const dA = r4(d.e - path('m')), dB = r4(path('m') - path('r'));
+  return [
+    step('series_drop', { e: d.e, rs: d.rs, i1: d.mA[1]!, v1: r4(rails[1]!), i2: d.mA[d.mA.length - 1]!, v2: r4(rails[rails.length - 1]!) }, {
+      plot: { xLabel: say('primer.axis.loadMa'), yLabel: say('primer.axis.railV'), ...curve },
+      values: Object.fromEntries([['cellV', d.e], ['seriesOhm', d.rs], ...d.mA.flatMap((m, i) => [[`ma${i}`, m], [`rail${i}`, r4(rails[i]!)]])]),
+    }),
+    step('where_lost', { ma: d.iPath * 1000, ra: d.ra, rb: d.rb, da: dA, db: dB }, {
+      formula: formula('where_lost'),
+      values: { pathMa: d.iPath * 1000, firstOhm: d.ra, secondOhm: d.rb, firstDrop: dA, secondDrop: dB },
+    }),
+  ];
+}
+function cardR6(): PrimerStep[] {
+  const f = PRIMER_DEMO.fuse, fd = getDef('fuse')!, irated = fd.variants.find((x) => x.id === f.variant)!.ratings.Irated ?? 0.4;
+  // the time a demo fuse takes to open at each current: its load's voltage collapses when it opens
+  const tOpen = (a: number): number => {
+    const ckt = circuit([['f1', 'fuse', null, f.variant, { '1': 'v', '2': 'l' }]], (n) => { n.add({ id: 'vs', kind: 'V', owner: '', nodes: [n.node('v'), 0], p: { v: f.v } }); n.add({ id: 'rl', kind: 'R', owner: '', nodes: [n.node('l'), 0], p: { r: f.v / a } }); });
+    const r = runTran(ckt, { h: 5e-5, tStop: 1.5, ic: 'zero', probes: ['v(l)'] }); if (!r.ok) throw new Error('primer: fuse transient failed');
+    const y = r.series['v(l)']!, pk = y.indexOf(Math.max(...y)), k = y.findIndex((x, i) => i > pk && x < 0.5 * y[pk]!); return k < 0 ? 1.5 : r.t[k]!;
+  };
+  const ts = f.amps.map(tOpen), curve = sample((a) => [a, tOpen(a) * 1000], f.amps[0]!, f.amps[f.amps.length - 1]!, { n: 8, stops: f.amps });
+  const volts = op(circuit([['d1', '1n4148', null, 'DO35', { A: 'a', K: '0' }]], (n) => n.add({ id: 'i1', kind: 'I', owner: '', nodes: [0, n.node('a')], p: { i: f.rTest } })))('a');
+  const good = r4(volts / f.rTest);
+  return [
+    step('fuse_opens', { a: irated, v: f.v, a1: f.amps[0]!, t1: sig(ts[0]! * 1000, 3), a2: f.amps[f.amps.length - 1]!, t2: sig(ts[ts.length - 1]! * 1000, 3) }, {
+      plot: { xLabel: say('primer.axis.amps'), yLabel: say('primer.axis.ms'), ...curve },
+      values: Object.fromEntries([['ratedA', irated], ...f.amps.flatMap((a, i) => [[`amps${i}`, a], [`openMs${i}`, sig(ts[i]! * 1000, 3)]])]),
+    }),
+    step('ohms_off', { good, ma: f.rTest * 1000 }, { formula: formula('ohms_off'), values: { testMa: f.rTest * 1000, goodForwardOhm: good } }),
+  ];
+}
+function cardR7(): PrimerStep[] {
+  const b = PRIMER_DEMO.boost, per = 1 / b.f;
+  const ramp = circuit([['l1', 'ind-pwr', b.l, '0.5A', { '1': 'a', '2': 'b' }]], (n) => { n.add({ id: 'vs', kind: 'V', owner: '', nodes: [n.node('a'), 0], p: { v: b.vin } }); n.add({ id: 'sw', kind: 'R', owner: '', nodes: [n.node('b'), 0], p: { r: 0.05 } }); });
+  const r = runTran(ramp, { h: 1e-7, tStop: Math.max(...b.tOn), ic: 'zero', probes: ['i(l1)'] }); if (!r.ok) throw new Error('primer: inductor transient failed');
+  const at = (t: number): number => { let k = 0; while (k < r.t.length - 1 && r.t[k]! < t - 1e-12) k++; return r.series['i(l1)']![k]!; };
+  const amps = b.tOn.map(at), ramps = dense((t) => at(t * 1e-6) * 1000, 0, Math.max(...b.tOn) * 1e6, { n: 12, stops: b.tOn.map((x) => x * 1e6) });
+  const iPk = amps[2]!, eJ = 0.5 * b.l * iPk * iPk;
+  // the boost stage of the card: an NPN switch driven by a square wave, the inductor, a Schottky diode and a reservoir into a load
+  const run = (duty: number): { mean: number; ripple: number } => {
+    const ckt = circuit([['q1', '2n2222a', null, 'TO92', { C: 'sw', B: 'bs', E: '0' }], ['d1', '1n5819', null, 'DO41', { A: 'sw', K: 'o' }], ['l1', 'ind-pwr', b.l, '0.5A', { '1': 'vin', '2': 'sw' }], ['c1', 'cap-el', b.c, '10V', { '+': 'o', '-': '0' }]], (n) => {
+      n.add({ id: 'vb', kind: 'V', owner: '', nodes: [n.node('vin'), 0], p: { v: b.vin } });
+      n.add({ id: 'osc', kind: 'V', owner: '', nodes: [n.node('os'), 0], p: { v: 0 }, wave: square(0, b.vin, per, duty) });
+      n.add({ id: 'rb', kind: 'R', owner: '', nodes: [n.node('os'), n.node('bs')], p: { r: b.rb } });
+      n.add({ id: 'rl', kind: 'R', owner: '', nodes: [n.node('o'), 0], p: { r: b.rLoad } });
+    });
+    const w = tail(ckt, 'v(o)', 12e-3, 1e-6, 11e-3); return { mean: mean(w.t, w.y), ripple: vpp(w.y) };
+  };
+  const outs = b.duty.map((d) => run(d)), curve = sample((d) => [d * 100, run(d).mean], 0.2, 0.5, { n: 6, stops: b.duty });
+  const vout = outs[2]!.mean, pOut = (vout * vout) / b.rLoad, pEst = 0.5 * b.l * iPk * iPk * b.f * (vout / (vout - b.vin));
+  return [
+    step('inductor_energy', { vin: b.vin, l: sig(b.l * 1e6, 3), t: b.tOn[2]! * 1e6, i: sig(iPk * 1000, 3), e: sig(eJ * 1e6, 3) }, {
+      plot: { xLabel: say('primer.axis.us'), yLabel: say('primer.axis.coilMa'), ...ramps },
+      values: Object.fromEntries([['supplyV', b.vin], ['coilUh', sig(b.l * 1e6, 3)], ...b.tOn.flatMap((t, i) => [[`us${i}`, t * 1e6], [`ma${i}`, sig(amps[i]! * 1000, 4)]]), ['energyUj', sig(eJ * 1e6, 3)]]),
+    }),
+    step('boost', { vin: b.vin, f: b.f / 1000, d1: b.duty[0]! * 100, v1: r4(outs[0]!.mean), d2: b.duty[3]! * 100, v2: r4(outs[3]!.mean) }, {
+      formula: formula('boost'), plot: { xLabel: say('primer.axis.duty'), yLabel: say('primer.axis.railV'), ...curve },
+      values: Object.fromEntries([['supplyV', b.vin], ['switchKhz', b.f / 1000], ['loadOhm', b.rLoad], ['deliveredMw', sig(pOut * 1000, 3)], ['estimateMw', sig(pEst * 1000, 3)], ...b.duty.flatMap((d, i) => [[`duty${i}`, d * 100], [`out${i}`, r4(outs[i]!.mean)], [`ripple${i}`, r4(outs[i]!.ripple)]])]),
+    }),
+  ];
+}
+
+const CARDS: Record<string, (def: LevelDef) => PrimerStep[]> = { 'R-1': cardR1, 'R-2': cardR2, 'R-3': cardR3, 'R-4': cardR4, 'R-5': cardR5, 'R-6': cardR6, 'R-7': cardR7 };
 const memo = new Map<string, Primer>();
 
 /** The concept card for a repair ticket, or null for any other ticket. Deterministic (memoised: the card depends only on the catalogue and the level data). */

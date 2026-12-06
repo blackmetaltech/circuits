@@ -303,6 +303,9 @@ export interface LevelDef {
   after?: string[];
   /** Chapter 9 (repairs): the customer's gadget the front end shows working or not, driven by simulated values only (see GadgetDef, docs/API-REPAIRS.md). */
   gadget?: GadgetDef;
+  /** Engine only so far: the job is built and tested but has no front end yet, so the chapter map (and with it the front end's job list) leaves it out. `openTicket` still opens it by id.
+   *  Remove the flag when the front end draws the gadget (docs/API-REPAIRS.md, "Gating"). */
+  gated?: boolean;
   /** Chapter 9 (R-3): parts that arrive holding a charge after the plug was pulled (the tube's anode, the main filter capacitor) and the rules for touching
    *  the board while they do (see ChargeDef). */
   charge?: ChargeDef;
@@ -313,7 +316,8 @@ export interface LevelDef {
  *  cd:   the laser current -> light = slope (I - Ith) of the laser part; works when the current is inside `lo` .. `hi` (A): the disc reads and the spindle turns.
  *  crt:  the rectified DC rail -> picture = the fraction of the frame the rail holds at or above `level` (V, the regulator's dropout: under it the line stage stops); works when that is the whole
  *        frame and the rail's ripple (max - min) is at most `hi` (V). */
-export interface GadgetDef { kind: 'tape' | 'cd' | 'crt'; probe: string; part: string; lo: number; hi: number; level?: number }
+export interface GadgetDef { kind: 'tape' | 'cd' | 'crt' | 'boombox' | 'handheld' | 'vcr' | 'pager'; probe: string; part: string; lo: number; hi: number; level?: number;
+  /** boombox: the good channel's probe, watched alongside `probe` (`live.watch2`): the level the faulty channel is compared with. */ ref?: string }
 
 /** Stored charge (chapter 9, R-3). `parts`: the board parts (uids) that arrive charged and to what voltage. While the set is unplugged the live view keeps
  *  simulating them (sources removed, the capacitors starting from their stored voltage), so a discharge tool or a bleeder drains them by the RC law and the meter

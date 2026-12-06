@@ -50,7 +50,7 @@ export const PRICES_GLOBAL_CENTS: Record<string, number> = {
   // Chapter 4 fixtures (game values): the customer's constant-current load, priced only so the Sandbox never shows a free part.
   'load-cc:cc': 50,
   // Chapter 9 Repairs (game values): the gadgets' own parts are priced only so the Sandbox never shows a free part; the 400 V reservoir is a bin part (voltage base; the value surcharge is added by priceCents).
-  'motor-capstan:3V': 150, 'laser-cd:780nm': 400, 'crt-tube:14in': 2000, 'cap-el-hv:250V': 30, 'cap-el-hv:400V': 45, 'cap-el-hv:450V': 55,
+  'cells-aa:2xAA': 60, 'bat-spring:steel': 10, 'bat-spring:gold': 25, 'motor-capstan:3V': 150, 'laser-cd:780nm': 400, 'crt-tube:14in': 2000, 'cap-el-hv:250V': 30, 'cap-el-hv:400V': 45, 'cap-el-hv:450V': 55,
   // Batteries (game values)
   'bat-pp3:fresh': 100, 'bat-pp3-tired:tired': 100, 'bat-aa:fresh': 40, 'bat-cr2032:fresh': 30,
   // Textbook ideal parts (bat ideal-*, res-exact) are free: no entry.

@@ -156,6 +156,8 @@ export interface LiveState {
   sweep?: string;
   /** Chapter 9: the gadget probe over the last powered frame: [min, max, mean, fraction of the frame at or above the gadget level]. */
   watch?: number[];
+  /** Chapter 9 (R-4): the second gadget probe (the good channel) over the last powered frame, same layout as `watch`. */
+  watch2?: number[];
 }
 
 export interface TicketState {

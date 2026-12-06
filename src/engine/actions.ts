@@ -177,7 +177,7 @@ function leadRange(tk: TicketState, def: LevelDef, pad: Pad, what: string): void
   const v = padVolts(def, tk, pad, tk.live.powered);
   if (v !== null && Math.abs(v) > ch.meterMax) refuseKey('charge.meter.over', { v: volts(v), max: ch.meterMax, what });
 }
-const resetLive = (live: TicketState['live']): void => { live.x = []; live.hist = []; live.h = 0; live.be = 0; live.t = 0; live.issues = []; live.scope = { ch1: [], ch2: [], t0: 0, dt: 0 }; delete live.dw; delete live.sweep; delete live.watch; };
+const resetLive = (live: TicketState['live']): void => { live.x = []; live.hist = []; live.h = 0; live.be = 0; live.t = 0; live.issues = []; live.scope = { ch1: [], ch2: [], t0: 0, dt: 0 }; delete live.dw; delete live.sweep; delete live.watch; delete live.watch2; };
 
 function validPad(tk: TicketState, v: unknown, name: string): Pad {
   if (!Array.isArray(v) || v.length !== 2 || !Number.isInteger(v[0]) || !Number.isInteger(v[1])) refuseKey('err.arg.pad', { name });

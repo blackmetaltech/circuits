@@ -357,7 +357,7 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
     /** Chapter 1 as Wren's notebook page: the tickets as pinned chits with state, stars, fee and page position. */
     chapterMap: (s, chapter?: unknown) => {
       const ch = typeof chapter === 'number' ? chapter : 1, pk = pack(s);
-      const list = defs.filter((d) => d.chapter === ch);
+      const list = defs.filter((d) => d.chapter === ch && !d.gated);
       const tickets = list.map((d) => {
         const p = s.progress.tickets[d.id], unlocked = isUnlocked(d, (a) => !!s.progress.tickets[a]?.passed), passed = !!p?.passed;
         return {
