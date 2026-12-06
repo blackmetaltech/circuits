@@ -8,11 +8,11 @@
 // VDD dips under 2.4 V and the chip resets.
 // HAND CALCULATION (checked against the solver in src/engine/repairs-gadgets.test.ts):
 //   rule: V(VDD) = 3.0 V - I (0.292 + Rc): a series resistance drops I x R and whatever is downstream carries the loss. Sound on, average I = about 65 mA: 3.0 - 0.065 x 10.3 = 2.33 V (the solver: 2.34 V mean,
-//         2.30 V lowest); healthy 3.0 - 0.065 x 0.34 = 2.98 V (2.94 V mean, 2.90 V lowest: the beeps load the cells' own 0.3 ohm too).
+//         2.30 V lowest); healthy 3.0 - 0.065 x 0.34 = 2.98 V on fresh cells. The bench's worst row is the tired pair (0.8 ohm for the two cells, not each): 3.0 - 0.065 x 0.85 = 2.94 V mean (the solver: 2.94 V mean, 2.90 V lowest).
 //   find it: DC volts across the spring (CELLS to VDD): with the sound off 0.124 V against 4 mV healthy; with the sound on 0.59 V against 4.4 mV. Measuring the rail alone (VDD to GND) says "low" and not where
 //         the loss is: the loss is across the contact and across no other part.
 //   wrong fixes: a bigger decoupling capacitor smooths the dips (the lowest VDD rises to within 30 mV of the average) but the average stays 2.34 V: both rows still fail, and the explainer says why.
-//   no degenerate win: a jumper across the spring drops 0 V and fails the contact row (the contact is in the path and drops 0.5 mV to 100 mV); with the part missing there is nothing to measure.
+//   no degenerate win: a second spring in parallel is refused by the bin (the corroded spring counts as the one spring the bin has); a jumper across the spring drops 0 V and fails the contact row (the contact is in the path and drops 0.5 mV to 100 mV); with the part missing there is nothing to measure.
 //   fix: a new spring (swap the variant, or delete it and fit one from the box).
 import type { LevelDef } from './types';
 
@@ -79,7 +79,7 @@ export const LR_5: LevelDef = {
   measureFirstKey: 'bench.measureFirst.repair',
   measureArrived: true,
   ref: { parts: [{ partId: 'bat-spring', value: null, variant: 'steel', x: 11, y: 2, rot: 0, flip: false }], wires: EDIT_WIRES },
-  hints: { nudge: 'ticket.R-5.hint.nudge', equation: { key: 'ticket.R-5.hint.equation', vars: { ma: 110, r: 0.05, dv: 0.01 } } },
+  hints: { nudge: 'ticket.R-5.hint.nudge', equation: { key: 'ticket.R-5.hint.equation', vars: { ma: 110, r: 0.05, dv: 0.0055 } } },
   onBoard: 'ticket.R-5.onboard',
   specShort: 'ticket.R-5.short',
   coach: [

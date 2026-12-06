@@ -166,7 +166,7 @@ export const partsEn: Record<string, string> = {
   'part.cap-el-hv.desc': 'A large polarised capacitor for a mains reservoir. It holds a dangerous charge long after the set is unplugged.',
   'part.bat-spring.name': 'Battery spring contact',
   'part.bat-spring.desc': 'The spring or plate that presses on a battery end. A clean one is 0.05 ohm. Crust from a leaked cell can raise it to ohms.',
-  'part.simplify.bat-spring-fixture': 'The contact is a fixture made up for the game: a plain resistance of 0.05 ohm, with the gold variant a little better. A part that has aged measures far higher.',
+  'part.simplify.bat-spring-fixture': 'The contact is a fixture made up for the game: a plain resistance of 0.05 ohm; the gold variant is the same. A part that has aged measures far higher.',
   'part.cells-aa.name': 'Pair of cells',
   'part.cells-aa.desc': 'Two alkaline cells in series: 3.0 V behind about 0.3 ohm.',
   'part.simplify.cells-fixture': 'The cells are a fixture made up for the game: 3.0 V behind 0.292 ohm, two cells at 0.146 ohm each. A tired pair has a higher internal resistance.',

@@ -125,7 +125,7 @@ describe('R-5 handheld game: voltage drop under load, a corroded battery contact
     expect(t[0]).toMatch(/battery spring contact: it measures 10 Ω, where a good one is 0\.05 Ω/); expect(t[0]).toMatch(/restarts/);
     expect(t.join(' ')).toMatch(/A larger capacitor smooths the dips but does not bring the average back/);
   });
-  it('the ref repair (a fresh spring) passes sound on and sound on with tired cells (0.8 Ω each): lowest VDD 2.90 V, average 2.94 V; the gadget works with the sound on', () => {
+  it('the ref repair (a fresh spring) passes sound on and sound on with tired cells (0.8 Ω for the pair): lowest VDD 2.90 V, average 2.94 V; the gadget works with the sound on', () => {
     const e = fixed('R-5'); const b = q(e, 'benchResult'); expect(b.pass).toBe(true); expect(b.measured.reset).toBeGreaterThan(2.8); expect(b.measured.screen).toBeGreaterThan(2.9);
     sound(e, true); adv(e, 40); const g = q(e, 'gadget'); expect(g.works).toBe(true); expect(g.resets).toBe(false);
   });
@@ -135,8 +135,13 @@ describe('R-5 handheld game: voltage drop under load, a corroded battery contact
     const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.screen).toBeLessThan(2.4); expect(Math.abs(b.measured.reset - b.measured.screen)).toBeLessThan(0.03);
     const t = texts(b); expect(t.some((x) => /A larger capacitor smooths the dips but does not bring the average back/.test(x))).toBe(true); expect(t.every((x) => /battery spring contact/.test(x))).toBe(true);
   });
-  it('the gold spring is a fresh part too (the drift goes with the swap) and passes; the worst row bites: tired cells alone push 6 Ω of contact under 2.4 V', () => {
+  it('the gold spring is a fresh part too (the drift goes with the swap, and it measures the same 0.05 Ω as the steel one) and passes', () => {
     const e = open('R-5'); ok(e, 'swapVariant', 'x1', 'gold'); expect(tk(e).board.parts.find((p) => p.uid === 'x1')!.drift).toBeUndefined(); expect(bench(e).pass).toBe(true);
+    const st = open('R-5'); ok(st, 'swapVariant', 'x1', 'steel'); expect(bench(st).measured.contact).toBeCloseTo(bench(e).measured.contact, 6);
+  });
+  it('no degenerate win: a second spring in parallel with the corroded one is refused (the bin has one spring, and the corroded one is it); with the corroded one deleted the new one is simply the fix', () => {
+    const e = open('R-5'); expect(no(e, 'placePart', 'bat-spring', null, 'steel', 11, 4, 0, false)).toMatch(/only 1 of bat-spring/);
+    ok(e, 'deletePart', 'x1'); ok(e, 'placePart', 'bat-spring', null, 'steel', 11, 2, 0, false); ok(e, 'addWire', [[9, 2], [11, 2]]); ok(e, 'addWire', [[17, 2], [19, 2]]); expect(bench(e).pass).toBe(true);
   });
   it('no degenerate win: with the spring taken out the path is open and the bench fails on the rail', () => {
     const e = open('R-5'); ok(e, 'deletePart', 'x1'); const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.screen ?? 0).toBeLessThan(0.5);
@@ -164,6 +169,8 @@ describe('R-6 video recorder: root cause, a shorted bridge diode behind an opene
     const e = open('R-6'); ok(e, 'readSafety'); ok(e, 'power', true); adv(e, 30);
     expect(Math.abs(volts(e, [20, 2], [2, 14]))).toBeLessThan(0.5); expect(Math.abs(volts(e, [20, 10], [2, 14]))).toBeLessThan(0.5);
     ok(e, 'attachProbe', 1, [12, 2]); ok(e, 'advance', 3); expect(vpp(e, 'ch1', 200)).toBeGreaterThan(0);   // the winding's end swings
+    ok(e, 'attachProbe', 2, [12, 6]); ok(e, 'advance', 3);   // across the whole winding (S1 to S2): 12 V rms is 17 V peak, 34 V peak to peak
+    const [a, b2] = [tk(e).live.scope.ch1.slice(-200), tk(e).live.scope.ch2.slice(-200)]; const d = a.map((x, i) => x - b2[i]!); expect(Math.max(...d) - Math.min(...d)).toBeGreaterThan(33); expect(Math.max(...d) - Math.min(...d)).toBeLessThan(35);
     ok(e, 'power', false);
     const ohm = (r: [number, number], b: [number, number]): number => { ok(e, 'setMeter', 'ohm', [r, b]); return q(e, 'meter').value as number; };
     expect(ohm([13, 2], [13, 8])).toBeGreaterThan(400);
@@ -202,7 +209,12 @@ describe('R-6 video recorder: root cause, a shorted bridge diode behind an opene
     const e = refBoard('R-6'); ok(e, 'deletePart', 'p4'); const b = bench(e); expect(b.pass).toBe(false);
     expect(b.measured.logic).toBeCloseTo(5, 1); expect(b.measured.headroom).toBeLessThan(10); expect(b.measured.ripple).toBeGreaterThan(2.5);
   });
-  it('no degenerate win: a wire in place of D3 puts the winding across itself and the fresh fuse opens: dead rail in every condition', () => {
+  it('a 1N4148 as the new D3 is refused by the ratings row: it carries pulses of 0.9 A against a repetitive peak rating of 0.5 A (the rail itself is fine)', () => {
+    const e = refBoard('R-6'); ok(e, 'deletePart', 'p4'); ok(e, 'placePart', '1n4148', null, 'DO35', 15, 14, 3, false); ok(e, 'addWire', [[15, 10], [15, 8]]);
+    const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.logic).toBeCloseTo(5, 1);
+    expect(texts(b).some((x) => /1N4148 signal diode carried pulses of 0\.9\d* A, but its repetitive peak current is only 0\.5 A/.test(x))).toBe(true);
+  });
+  it('no degenerate win: a wire in place of D3 shorts the winding on every other half cycle and the fresh fuse opens: dead rail in every condition', () => {
     const e = refBoard('R-6'); ok(e, 'deletePart', 'p4'); ok(e, 'addWire', [[15, 14], [15, 8]]);
     const b = bench(e); expect(b.pass).toBe(false); expect(texts(b).some((x) => /5 V rail is dead/.test(x))).toBe(true);
   });
