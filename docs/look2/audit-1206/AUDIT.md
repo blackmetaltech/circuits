@@ -120,3 +120,119 @@ Checked: every job, the title, 0-0, one card per chapter, a result, at 1920x1080
 eye (the frame flows check both 16:9 and 16:10), orbit and zoom by eye, pad and touch.
 
 Sigrid Halvorsen, Art Director
+
+# Round 2, 12-06
+
+Branch layer-0.7 at 78f9512. Same method as round 1 (GPU, 1920x1080, throwaway save, `scripts/shot.sh`). Sheets:
+`sweep2/sheet-1.jpg` .. `sheet-6.jpg`. R-3 with its safety card read: `CB_REPAIR_SAFE=1` (existing shot hook), `sweep2/R-3-safe.jpg`.
+
+**Verdict: mean 6.5 over 43 entries (round 1 ended at 5.8), 13 at 7 or more (was 2).** The board now reads at arm's length
+and sits in a warm pool of light; the meter is whole, the ticket covers no display. What holds the rest under 7 is the same
+list as before: exam tickets are text blocks, most chapter jobs have no customer's gadget on the mat, R-3 is still a dark slab
+behind a card, and the leads lie across the work.
+
+## 1. What landed
+
+- **3cbab72, the set and the light.** Work view: the open case is 46 % of the width at 0.485 (was 40 % at 0.455). The meter
+  stands in by the case, wholly in frame at 16:9 and 16:10 on every job (right edge 1888 px at most); the supply moved right and
+  back, its posts above the meter; the scope 2.5 cm forward. This also unblocked 8de1f2b (2-3's 6.5 mm lead bend is gone; the
+  meter covers no supply post). 4-1's isolation transformer stands back right with its outlet facing the board; the open lid
+  lies in front of the case, out of frame. Light: a narrow warm core in the lamp lands on the case; the wide lamp (4.2 to 1.0),
+  the fill and the sky ambient come down; bin tags and meter holster duller. Squint test on 1-1, 1-4, 2-2, 3-2, 5-1, R-1: case
+  and board first, instrument displays second, ticket third; mat and bin quiet. On R-1 the cassette player is brightest, which
+  is right (it is the customer's).
+- **b09913c and 78f9512, idea cards.** Paper on the bench: square corners, lamp shadow, masking tape, typed red heading over a
+  rule, a lighter shade. One counter, "Page 4 of 7". primer_flow now fails first on a label clipped, within 8 px of another,
+  crossed by a line, half on a part, pushed over 24 px, or under 16 px at 1080p (1920x1080 and 1280x800); before the fixes 162
+  crossed, 50 on a part, 78 pushed, 112 too close at 1080p alone. Checked by eye at 1280x800: 3-4, 4-3 ("IN GND OUT" apart),
+  2-2, 6-2, 6-4, 2-1, 3-3, 5-1.
+
+Flows: wires 859 (isolated run; its frame-time rows missed under load in shared runs, geometry rows never), bench_frame 562,
+frame 72, ch45 258 (run three times), repairs, ui, still, layout, resize, camera, ch23, ch6, pad, ticket, pins, primer 137.
+look2_ch1 fails "Enter in a box locks the predictions in" after the merge of origin's H25 exam change; it failed "the worked
+answer shows on request" on HEAD before any of this round. Neither touches a file of this round; the programmer on play bugs
+owns it.
+
+## 2. Scores, round 2
+
+| Entry | R1 after | R2 | The one thing that would raise it |
+|---|---|---|---|
+| Title | 5.5 | 5.5 | Not touched: a subject in the lamp pool. |
+| 0-0 | 5.5 | 6.5 | Nothing on the board to look at. |
+| 1-1 | 6 | 6.5 | Black case swallows the light; a torch on the mat. |
+| 1-2 | 6 | 7 | |
+| 1-3 | 6.5 | 7 | |
+| 1-4 | 6.5 | 7.5 | |
+| 1-5 | 5.5 | 6 | Exam text block. |
+| 2-1 | 6 | 7 | The weather station on the mat. |
+| 2-2 | 6.5 | 7 | |
+| 2-3 | 6 | 6.5 | The sealed box reads as a black lump. |
+| 2-4 | 5.5 | 6 | Exam text block. |
+| 3-1 | 6 | 6.5 | Black case; probe body across the board. |
+| 3-2 | 6.5 | 7.5 | |
+| 3-3 | 6 | 7 | |
+| 3-4 | 5.5 | 6 | Exam text block. |
+| 4-1 | 6.5 | 7 | |
+| 4-2 | 6 | 6.5 | Toolbar full width. |
+| 4-3 | 6 | 7 | |
+| 4-4 | 5.5 | 6.5 | Nothing says bench supply. |
+| 4-5 | 5.5 | 6 | Exam text block. |
+| 5-1 | 7 | 7.5 | |
+| 5-2 | 5.5 | 6.5 | The LED strip on the mat. |
+| 5-3 | 6 | 7 | |
+| 5-4 | 5.5 | 6.5 | The synth on the mat. |
+| 5-5 | 5 | 5.5 | Exam text block over an empty board. |
+| 6-1 | 6 | 7 | |
+| 6-2 | 6 | 6.5 | Mic or sensor on the mat. |
+| 6-3 | 6 | 6.5 | Black case under the pool. |
+| 6-4 | 6 | 6.5 | The blue lead runs out of the frame bottom right. |
+| 6-5 | 6 | 6.5 | The heater on the mat. |
+| 6-6 | 6 | 6.5 | |
+| 6-7 | 5.5 | 6 | Exam text block. |
+| R-1 | 7 | 7 | Black lead across the board. |
+| R-2 | 6.5 | 6.5 | Open lid still a flat bright disc behind the tray. |
+| R-3 | 5 | 5 | Safety card over a black slab (round 3). |
+| Result 1-2 | 6.5 | 6.5 | The card's heading is cut at the top. |
+| Card ch1 | 5 | 6.5 | Buttons are still web pills. |
+| Card ch2 | 5 | 6.5 | |
+| Card ch3 | 5 | 6.5 | |
+| Card ch4 | 5 | 6 | Diagram sparse for the space. |
+| Card ch5 | 5 | 6 | "small" and B crowd the transistor symbol. |
+| Card ch6 | 5 | 6.5 | |
+| Card R | 5.5 | 6.5 | |
+
+Mean 6.5 (280.5 / 43). At 7 or more: 13. Smallest text on screen: bin tags 15 px, card labels 16 px at 1080p, toolbar key
+hints about 13 px (not touched).
+
+## 3. Leads by eye (for the wires engineer): 5/10
+
+Shapes are legal; they lie on the work. In router terms:
+1. **R-3 red HV lead**: drops from out of the top of the frame behind the tube to the probe. Exit the probe's tail to the back
+   left and lie on the bench behind the set; never hang from above the frame.
+2. **R-3 discharge lead (coral)**: humps up over the screen's lower edge, then falls across the board onto the filter cap. Exit
+   the probe toward the board's back edge, run behind the components, drop onto the cap from the back.
+3. **R-3 blue mains lead**: brown and blue cross in a hook at the outlet. Blue exits its socket straight for the L/N pins and
+   passes in front of (below) the brown.
+4. **4-1 blue flex**: short and direct from the outlet now; it crosses the transformer part on the board. Approach the L/N
+   pins from the board's left edge.
+5. **3-2 scope probe cable**: leaves the case over the left wall in a loop over the bin, then crosses the whole board around
+   the arcade button. Come from CH1 over the back wall and drop to the probe tip; never on the front half of the board.
+6. **5-1 yellow lead**: a high arc from the microcontroller over the left wall, then along the back row. Cross the left wall low
+   at the point nearest PIN and drop straight.
+7. **R-1 black lead**: lies across the board over the jumper and resistors before reaching GND. Drop over the tray's back-left
+   edge onto GND from behind.
+8. **Supply leads over R-1/R-2**: span the tray area in the air. Run along the mat on the right, behind the meter, and climb
+   only at the board's edge.
+9. **3-1 probe body**: lies across the board with its cable along the back wall over the IN resistor. Stand the body on OUT;
+   cable over the back wall.
+10. **6-4 blue lead**: runs out of the frame bottom right. Keep it on the mat inside the case's right side.
+11. **1-4 red lead over the 5 W resistor**: not seen this round (the shot hook did not build the board); not checked.
+
+## 4. Not done, round 3
+
+The customer's device on the mat (chapter jobs), R-3's slab, R-2's lid, exam tickets as drawn cards, the title subject, card
+buttons as drawn keys, the 3-4 schematic tangle and 2-1's "ADC input" label crossed by its box (not reached). Not checked:
+1280x800 and 2560x1440 by eye for the bench (the flows check 16:9 and 16:10), orbit and zoom by eye, pad and touch; the low
+tier now has two shadowed lamp lights (the core's shadow is off on low).
+
+Sigrid Halvorsen, Art Director
