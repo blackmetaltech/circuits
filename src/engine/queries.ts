@@ -29,6 +29,7 @@ import { partPrice } from './metrics';
 import { FAILURE_LOG_CAP, SCOPE_POINTS_CAP, UNDO_CAP, type NodeState, type TicketState } from './state';
 import { isUnlocked, levelDefOf } from './tickets';
 import { liveRig } from './ticket-run';
+import { specUnit } from './spec-unit';
 import { balanceFormula, rSide } from './nullcheck';
 import { say } from './text';
 import { buildDebrief, starsRule } from './debrief';
@@ -292,7 +293,7 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       return {
         id: def.id, chapter: def.chapter, title: t(def.titleKey), brief: t(def.briefKey, { customer, mentor, stall, lane }), customerId: def.customer, customer, mentor, stall, lane,
         examHidden, sources,
-        specs: def.bench.specs.filter((x) => def.bench.names[x.id] && !(examHidden && (x.kind === 'level' || x.kind === 'metric'))).map((x) => ({ id: x.id, name: t(def.bench.names[x.id]!), ...(x.kind === 'level' ? { probe: x.probe, unit: ({ i: 'A', p: 'W', v: 'V' } as Record<string, string>)[x.probe.trim().toLowerCase()[0] ?? 'v'] ?? 'V' } : {}) })),
+        specs: def.bench.specs.filter((x) => def.bench.names[x.id] && !(examHidden && (x.kind === 'level' || x.kind === 'metric'))).map((x) => ({ id: x.id, name: t(def.bench.names[x.id]!), ...(x.kind === 'level' ? { probe: x.probe } : {}), ...(specUnit(x) !== undefined ? { unit: specUnit(x) } : {}) })),
         bin: def.bin.map((b) => ({ partId: b.partId, values: allowedValues(getDef(b.partId)!, b), variants: allowedVariants(getDef(b.partId)!, b), max: b.max ?? null })),
         maxParts: def.constraints?.maxParts ?? 40, stars: def.stars, instruments: { supply: def.supplies.some((x) => x.kind === 'bench'), gen: def.supplies.some((x) => x.kind === 'gen'), scope: !!def.instruments.scope },
         hasHints: !!def.hints, hintRung: o.tk.hintRung,

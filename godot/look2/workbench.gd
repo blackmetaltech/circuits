@@ -2950,6 +2950,8 @@ func spec_text(id: String, v: float) -> String:
 	for s in backend.ticket.get("specs", []): if str(s.id) == id: nm = str(s.get("name", "")).to_lower(); eu = str(s.get("unit", ""))
 	var g = backend.card.get("gauge", null)
 	if eu == "" and g is Dictionary and str(g.get("spec", "")) == id: eu = str(g.get("unit", ""))
+	if eu == "%": return "%s %%" % EngineBench._g(v, 3)   # H3: the engine says what the row measures; a time is s, a count has no unit
+	if eu == "count": return str(int(roundf(v)))
 	if eu == "A": v = _shown_current(id, v)   # Ravi: the size only where the band is all at or below zero (1-2's battery)
 	if eu != "" and id != "ipin": return band_si(id, v, eu)   # the engine's own unit (level probe or gauge): 2-1 printed "3.27 W" when "with" matched " w"
 	var words := nm.replace(",", " ").replace("(", " ").replace(")", " ").split(" ", false)
