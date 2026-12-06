@@ -50,6 +50,7 @@ var smoke_fx: Array = []
 var capture_until := 0.0
 var last_failure := {}              ## {title, text, hint} shown in the UI
 var case_node: DeviceCase                ## the customer's device around the board (jobs only)
+var title_still: Node3D                  ## the title's subject in the lamp pool (only on the title)
 var repair_desk: RepairDesk              ## chapter 9 hook: the gadget's motion, R-3's safety card and discharge tools (null off a repair)
 var handed := false
 var primer: PrimerCard                  ## the concept cards while they are open (null otherwise)
@@ -123,7 +124,7 @@ func _ready() -> void:
 		if OS.get_environment("CB_POWER") == "1": toggle_power()   # 0.7: the key's own path (its note changes too)
 		if OS.get_environment("CB_VIEW") != "": set_view(int(OS.get_environment("CB_VIEW")), true)
 		if OS.get_environment("CB_DEMO") != "": _demo(OS.get_environment("CB_DEMO"))
-	else: mode = "title"; changed.emit()
+	else: mode = "title"; _title_still(true); changed.emit()
 	if OS.get_environment("CB_MAXFPS") != "": Engine.max_fps = int(OS.get_environment("CB_MAXFPS"))   # software-rendered harness runs: cap the CPU
 	if OS.get_environment("CB_FRAMETIME") != "":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -786,9 +787,32 @@ func back_to_title() -> void:
 	if ui: ui.title_settings = false   # the title opens on its main keys
 	for c in board_root.get_children(): c.queue_free()
 	board = null; parts3d.clear(); wires3d.clear(); _sig_parts = ""; _sig_wires = ""
+	_title_still(true)
 	set_view(2); changed.emit()
 
+## The customer's device (art read 12-06), the thing the board came out of: left of the case, behind the bin, its back off. Freed with
+## board_root's children when the next job opens.
+const DEVICE_PROP := preload("res://look2/device_prop.gd")
+func _device_prop(id: String) -> void:
+	if not DEVICE_PROP.has_prop(id) or case_node == null or case_node is RepairGadget: return
+	var dp: Node3D = DEVICE_PROP.new(); board_root.add_child(dp); dp.name = "DeviceProp"
+	var c := case_node.global_position
+	dp.global_position = Vector3(c.x - case_node.size.x * 0.5 - 0.072, c.y - 0.0165, c.z - 0.095)   # on the mat, where the case stands
+	dp.rotation.y = deg_to_rad(18.0); dp.scale = Vector3.ONE * 0.8
+	dp.build(id)
+
+## the title's still life (an opened cassette player and its board on a tray) is on the bench only on the title
+func _title_still(on: bool) -> void:
+	if not on:
+		if title_still: title_still.queue_free(); title_still = null
+		return
+	if title_still: return
+	title_still = load("res://look2/title_still.gd").new(); add_child(title_still)
+	title_still.position = Vector3(-0.045, 0.003 + 0.012 + MeshKit.BOARD_T, 0.015); title_still.rotation.y = deg_to_rad(-6.0)
+	title_still.build()
+
 func _after_open() -> void:
+	_title_still(false)
 	hover_tip = ""; _pick_hl = {}; _pad_tip_shown = false   # 0.6: the last ticket's tip stayed on the rail into the next job
 	for c in board_root.get_children(): c.queue_free()
 	parts3d.clear(); wires3d.clear(); _sig_parts = ""; _sig_wires = ""; last_failure = {}
@@ -813,6 +837,7 @@ func _after_open() -> void:
 		case_node.global_position = board.to_global(c)
 		case_node.set_state("closed", false)
 		if case_node is RepairGadget: repair_desk = RepairDesk.new(); add_child(repair_desk); repair_desk.setup(self, case_node)   # chapter 9 hook
+		_device_prop(str(backend.ticket.get("id", "")))
 	_layout_for_ticket()
 	_cables()
 
