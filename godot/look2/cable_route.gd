@@ -748,23 +748,30 @@ static func hop(pts: PackedVector3Array, obstacles: Array, r: float, keep := 0.0
 	var local_obs: Array = []
 	for bb: AABB in obstacles: if bb.intersects(span): local_obs.append(bb)
 	obstacles = local_obs
-	for it in 8:
-		var need := h.duplicate()
+	# Each pass sweeps the samples in order and then back: a sample is lifted over a box when the height it already has (its own, or the ramp
+	# from its neighbour) is inside the box's height range, so a ramp that comes down across a box is lifted as a whole in one sweep. (The
+	# loop that lifted every sample from the heights of the last pass moved the plateau on by one sample a pass, 12-06: a wire hopping over a
+	# long lead came down through it after the 8 passes, 1-4 and 2-3 "wire being drawn").
+	var ends_down := func(i: int) -> bool: return keep > 0.0 and (cum[i] < keep * 0.5 or total - cum[i] < keep * 0.5)
+	for it in 16:
 		var changed := false
-		for i in n:
-			if keep > 0.0 and (cum[i] < keep or total - cum[i] < keep): continue
-			var p := Vector3(dense[i].x, h[i], dense[i].z)
-			for bb: AABB in obstacles:
-				var g := bb.grow(r + 0.0006)
-				if p.x >= g.position.x and p.x <= g.end.x and p.z >= g.position.z and p.z <= g.end.z and p.y <= g.end.y and p.y + r >= g.position.y - 0.0006:
-					need[i] = maxf(need[i], g.end.y + 0.0003)
-		# ramps: a wire bends up at most at `slope` (45 degrees for a laid jumper), so each raised span starts and ends with a climb
-		for i in range(1, n): need[i] = maxf(need[i], need[i - 1] - slope * (cum[i] - cum[i - 1]))
-		for i in range(n - 2, -1, -1): need[i] = maxf(need[i], need[i + 1] - slope * (cum[i + 1] - cum[i]))
-		for i in n:
-			if keep > 0.0 and (cum[i] < keep * 0.5 or total - cum[i] < keep * 0.5): need[i] = dense[i].y
-			if need[i] > h[i] + 1e-6: changed = true
-		h = need
+		for dir: int in [1, -1]:
+			var i: int = 0 if dir == 1 else n - 1
+			while i >= 0 and i < n:
+				if ends_down.call(i): h[i] = dense[i].y; i += dir; continue
+				var cur := h[i]
+				var nb: int = i - dir
+				if nb >= 0 and nb < n: cur = maxf(cur, h[nb] - slope * (cum[i] - cum[nb] if dir == 1 else cum[nb] - cum[i]))
+				if not (keep > 0.0 and (cum[i] < keep or total - cum[i] < keep)):
+					for _k in 2:
+						var lifted_here := false
+						for bb: AABB in obstacles:
+							var g := bb.grow(r + 0.0006)
+							if dense[i].x >= g.position.x and dense[i].x <= g.end.x and dense[i].z >= g.position.z and dense[i].z <= g.end.z and cur <= g.end.y and cur + r >= g.position.y - 0.0006 and cur < g.end.y + 0.0003:
+								cur = g.end.y + 0.0003; lifted_here = true
+						if not lifted_here: break
+				if cur > h[i] + 1e-6: h[i] = cur; changed = true
+				i += dir
 		if not changed: break
 	# 0.7 (W2): a wire lifted over two things close together bridges the gap between them (a bent wire does not dip 3 mm between two
 	# parts 2 cm apart: the sawtooth rule in look2_wires_flow)
