@@ -346,8 +346,24 @@ func _entry_point(L: PackedVector3Array, cs: Rect2) -> Vector2:
 		if cs.has_point(q): return q
 	return Vector2.INF
 
+## the leads (whose key `pick` accepts) that cross the case's wall more than 20 % (and 20 mm) dearer than the best clear wall
+func _bad_way_in(cs: Rect2, ws: Array, solids: Array, pick: Callable) -> Array:
+	var bad: Array = []
+	for c in _crossers(ws, cs):
+		if not pick.call(str(c[0])): continue
+		var wi := _entry_wall(c[1], cs, c[2])
+		if wi < 0: continue
+		var mine := _way_in(cs, wi, c[2], c[3], solids)
+		var best := float(mine.cost)
+		for w2 in 4:
+			var o := _way_in(cs, w2, c[2], c[3], solids)
+			if bool(o.ok) and float(o.cost) < best: best = float(o.cost)
+		if float(mine.cost) > best * 1.2 + 0.02: bad.append("%s over wall %d (%.0f mm of way in, the best clear wall %.0f)" % [c[0], wi, float(mine.cost) * 1000.0, best * 1000.0])
+	return bad
+
 ## WIRES_PENDING=1 also runs the checks whose routing fix has not landed (docs/look2/audit-1206/BUGS.md): the wall way-in, over the parts, and
 ## crossings from one set of terminals. Each moves into the suite when the jobs that fail it are fixed.
+var mains_rows := 0   ## states in which the mains way-in row ran (the end checks that it met 4-1)
 var _pending := OS.get_environment("WIRES_PENDING") != ""   ## (the router preferences are off by default: CB_LEAD_PREFS=1 WIRES_PENDING=1 runs the lead list's checks against them)
 
 func route_checks(tag: String, ws: Array, solids: Array) -> void:
@@ -355,18 +371,19 @@ func route_checks(tag: String, ws: Array, solids: Array) -> void:
 	var lk := _frame_leaks(ws)
 	if _pending: ok(lk.is_empty(), "%s: every lead stays inside the work view (%d leave it%s)" % [tag, lk.size(), (": " + str(lk.slice(0, 3))) if not lk.is_empty() else ""])
 	var hint: Dictionary = wb._grid.get("hint", {})
+	# W1 (12-06): the way in is in the suite for the isolated mains leads (4-1, R-3: the two leads from the isolation box's outlet); for every
+	# other lead it stays in WIRES_PENDING (the scope probe's cable and the supply's third lead on chapter 6 still cross the far wall)
+	if hint.has("case") and wb.iso_box != null and wb.iso_box.is_visible_in_tree():
+		var outlet: Vector3 = wb.iso_box.outlet_world(0)
+		var mains := func(k: String) -> bool: return wb.lead_ends.has(k) and ((wb.lead_ends[k][0] as Vector3).distance_to(outlet) < POST_GROUP or (wb.lead_ends[k][1] as Vector3).distance_to(outlet) < POST_GROUP)
+		var nm := 0
+		for c in _crossers(ws, hint.case): if mains.call(str(c[0])): nm += 1
+		var bad_m := _bad_way_in(hint.case, ws, solids, mains)
+		if nm > 0: mains_rows += 1
+		if nm > 0: ok(bad_m.is_empty(), "%s: the mains leads from the isolation box cross the case's wall where their way in is shortest (%d of %d do not%s)" % [tag, bad_m.size(), nm, (": " + str(bad_m.slice(0, 2))) if not bad_m.is_empty() else ""])
 	if hint.has("case") and _pending:
 		var cs: Rect2 = hint.case
-		var bad: Array = []
-		for c in _crossers(ws, cs):
-			var wi := _entry_wall(c[1], cs, c[2])
-			if wi < 0: continue
-			var mine := _way_in(cs, wi, c[2], c[3], solids)
-			var best := float(mine.cost)
-			for w2 in 4:
-				var o := _way_in(cs, w2, c[2], c[3], solids)
-				if bool(o.ok) and float(o.cost) < best: best = float(o.cost)
-			if float(mine.cost) > best * 1.2 + 0.02: bad.append("%s over wall %d (%.0f mm of way in, the best clear wall %.0f)" % [c[0], wi, float(mine.cost) * 1000.0, best * 1000.0])
+		var bad := _bad_way_in(cs, ws, solids, func(_k: String) -> bool: return true)
 		ok(bad.is_empty(), "%s: every lead crosses the case's wall where its way in is shortest (%d do not%s)" % [tag, bad.size(), (": " + str(bad.slice(0, 3))) if not bad.is_empty() else ""])
 		# the parts: no lead lies over the board's parts and jumpers when a way to its pin that keeps off them exists
 		var fps := _footprints(solids)
@@ -792,6 +809,7 @@ func _initialize() -> void:
 		await _frames(Workbench.SETTLE_FRAMES + 4)
 	ok(far_seen.size() >= 1 and guide_seen.size() >= 1, "the Q37 checks meet a probe moved more than %.0f mm (%d: %s) and one moved onto another rim guide (%d: %s)" % [FAR_MOVE * 1000.0, far_seen.size(), str(far_seen.keys().slice(0, 4)), guide_seen.size(), str(guide_seen.keys().slice(0, 4))])
 	ok(relaid.size() >= 2, "the check meets a moved lead that is laid again from nothing (%d: %s)" % [relaid.size(), str(relaid.keys().slice(0, 6))])
+	if OS.get_environment("WIRES_JOBS") == "" or "4-1" in OS.get_environment("WIRES_JOBS").split(","): ok(mains_rows >= 4, "the mains way-in check met the isolation box's leads crossing the case (%d states, at least 4)" % mains_rows)
 	ok(blinks.is_empty(), "after a far probe move no lead that was drawn disappears (the moved lead too), on any job (%d: %s)" % [blinks.size(), str(blinks.values().slice(0, 8))])
 	# the free bench's testbed devices
 	for d in ([] if OS.get_environment("WIRES_JOBS") != "" else Testbed.DEVICES):

@@ -55,6 +55,12 @@ const WALL_BAND := 0.006     ## the wall's band: inside the case's footprint, le
 ## each is clean on every job: with them on, the smoothness and span rows of look2_wires_flow fail on 5-1, 6-7, 2-3 and 6-4 (docs/look2/audit-1206/BUGS.md).
 ## CB_LEAD_PREFS=1 switches them on (a QA / development switch, like CB_LEAD_CURVE).
 static var PREFS := OS.get_environment("CB_LEAD_PREFS") == "1"
+## the preferences as bits of a mask (`pref` of _try, _plan, _raster): the case's inside, the parts, the frame, crossing a lead
+const P_INSIDE := 1
+const P_PARTS := 2
+const P_FRAME := 4
+const P_CROSS := 8
+const P_ALL := 15
 
 ## build() runs on the rope worker threads: it writes no static state but these two counters, under a lock
 static var builds := 0       ## curves built since start
@@ -128,11 +134,75 @@ static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gr
 	if best_rank == 1:   # only a shape fault is left: fair the curve (5.)
 		var fr := fair(best.line, r, grid, own, priors, str(best.why).begins_with("shape: floats"))
 		if not fr.is_empty(): best = {"line": fr, "why": ""}; best_rank = 0
+	if best_rank == 0 and not PREFS:
+		var alt := _preferred(a, heads, b, db, r, grid, own, priors, ph, stiff, name, best.line)
+		if not alt.is_empty(): best = alt
 	_count(best_rank > 0)
 	if _dbg == "all": print("BUILD %s %s -> %s rank %d why '%s' n %d" % [name, str(a), str(b), best_rank, str(best.why), best.line.size()])
 	if best_rank > 0:
 		if _log: print("LeadCurve: no clean curve for %s %s (%s) -> %s (%s): %s" % [name, str(a), str(da), str(b), str(db), str(best.why)])
 	return {"line": best.line, "ok": best_rank == 0, "why": best.why}
+
+## W1 (12-06): route preferences that can never make a lead worse. The clean curve build() found without them is the baseline; a
+## preferred curve is built beside it only when the baseline breaks a rule below, and kept only when it is clean by the same verify (every
+## hit, lead and shape rule the wire check has) AND keeps that rule clearly better. Else the baseline stays, unchanged. The rules:
+## - the way in: a lead from outside the case to a pin in it runs inside the walls no further than it must (4-1: the mains flex ran across
+##   the board over the transformer). Tried with the case's inside cost, then with the parts' cost on top.
+## At most PREF_TRIES variants per mask, so a lead's worst case is bounded (the baseline's loop plus 2 x PREF_TRIES tries).
+const PREF_TRIES := 14
+static func _preferred(a: Vector3, heads: Array, b: Vector3, db: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, ph: Dictionary, stiff: float, name: String, base: PackedVector3Array) -> Dictionary:
+	var hint: Dictionary = grid.get("hint", {})
+	if not hint.has("case"): return {}
+	var cs: Rect2 = hint.case
+	var pa := Vector2(a.x, a.z); var pb := Vector2(b.x, b.z)
+	if cs.has_point(pa) == cs.has_point(pb): return {}
+	var pin := pa if cs.has_point(pa) else pb
+	var src := pb if cs.has_point(pa) else pa
+	var wc: Array = []
+	for w in 4: wc.append(_way_in(cs, w, src, pin))
+	var lo: float = wc.min()
+	var bw := _entry_wall(base, cs, src)
+	if bw < 0 or float(wc[bw]) <= lo * 1.2 + 0.02: return {}
+	var best := {}; var best_c: float = wc[bw]; var why := ""
+	for mask in [P_INSIDE | P_CROSS, P_INSIDE | P_PARTS | P_CROSS, P_INSIDE, P_INSIDE | P_PARTS]:
+		for d0 in heads:
+			for vi in PREF_TRIES:
+				var res := _try(a, d0, b, db, r, grid, own, priors, ph, stiff, VARIANTS[vi], name, mask)
+				if str(res.why) != "":
+					if why == "": why = str(res.why)
+					continue
+				var cw := _entry_wall(res.line, cs, src)
+				if cw >= 0 and float(wc[cw]) < best_c: best = {"line": res.line, "why": ""}; best_c = wc[cw]
+				break
+		if not best.is_empty(): break
+	if _dbg == "all" or _dbg == "pref" or (_dbg != "" and _dbg == name): print("PREF %s wall %d (%.0f mm, best %.0f) -> %s (first fault: %s)" % [name, bw, float(wc[bw]) * 1000.0, lo * 1000.0, ("%.0f mm" % (best_c * 1000.0)) if not best.is_empty() else "baseline kept", why])
+	return best
+
+## the cost of the way in over wall `w` (0 back, 1 front, 2 left, 3 right) of the case: outside the walls at 1 a metre, inside at INSIDE_K,
+## the crossing where it is cheapest (every 5 mm along the wall, less 10 mm at each corner). The wire check's own measure
+## (tests/look2_wires_flow.gd _way_in) without its look for instruments in the way: a preferred curve must lower it on the wall it crosses.
+static func _way_in(cs: Rect2, w: int, src: Vector2, tgt: Vector2) -> float:
+	var best := INF
+	var along := cs.size.x if w < 2 else cs.size.y
+	var s := 0.010
+	while s <= along - 0.010:
+		var g := Vector2(cs.position.x + s, cs.position.y if w == 0 else cs.end.y) if w < 2 else Vector2(cs.position.x if w == 2 else cs.end.x, cs.position.y + s)
+		best = minf(best, src.distance_to(g) + INSIDE_K * g.distance_to(tgt))
+		s += 0.005
+	return best
+
+## which wall a lead crosses: the side of the footprint nearest its first sample inside it, coming from `src` (as the wire check)
+static func _entry_wall(l: PackedVector3Array, cs: Rect2, src: Vector2) -> int:
+	var sm := _samples(l, 0.0015)
+	if Vector2(l[0].x, l[0].z).distance_to(src) > Vector2(l[l.size() - 1].x, l[l.size() - 1].z).distance_to(src): sm.reverse()
+	for e in sm:
+		var q := Vector2((e[0] as Vector3).x, (e[0] as Vector3).z)
+		if cs.has_point(q):
+			var d := [q.y - cs.position.y, cs.end.y - q.y, q.x - cs.position.x, cs.end.x - q.x]
+			var bi := 0
+			for i in 4: if float(d[i]) < float(d[bi]): bi = i
+			return bi
+	return -1
 
 ## A short lead (a probe's ground lead, 10 to 60 mm): too short for a route and a profile. A cubic curve from each terminal along its axis,
 ## bulged up and to either side by a few sizes, in a fixed order (shortest first); the first that keeps clear of every solid and earlier lead
@@ -177,7 +247,7 @@ static func _short(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, g
 
 ## ------------------------------------------------------------------------------------------------ one variant
 
-static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, ph: Dictionary, stiff: float, v: Array, name := "") -> Dictionary:
+static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, ph: Dictionary, stiff: float, v: Array, name := "", pref := 0) -> Dictionary:
 	var chord := Vector2(b.x - a.x, b.z - a.z)
 	var to_b := chord.normalized() if chord.length() > 1e-5 else Vector2(1, 0)
 	# a short lead (a probe's ground lead) has a short window and a gentler slope (the same bound on its bend)
@@ -200,7 +270,7 @@ static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gri
 	# along the route's first metres, replaces the samples it covers
 	var T0 := Vector2(a.x, a.z) if bool(ea.free) else Vector2(ea.o.x, ea.o.z)
 	var T1 := Vector2(b.x, b.z) if bool(eb.free) else Vector2(eb.o.x, eb.o.z)
-	var plan := _plan(T0, ea.u, bool(ea.free), T1, eb.u, bool(eb.free), a, b, r, grid, own, priors, v, rp, rp_min, short)
+	var plan := _plan(T0, ea.u, bool(ea.free), T1, eb.u, bool(eb.free), a, b, r, grid, own, priors, v, rp, rp_min, short, pref)
 	if plan.is_empty(): return {"line": _straight(a, b), "why": "hit: no route"}
 	var P: PackedVector2Array = plan.pts
 	if bool(ea.free):
@@ -347,7 +417,7 @@ static func _cell(p: Vector2) -> Vector2i: return Vector2i(floori((p.x - BX0) / 
 static func _cpos(c: Vector2i) -> Vector2: return Vector2(BX0 + (float(c.x) + 0.5) * CELL, BZ0 + (float(c.y) + 0.5) * CELL)
 
 ## {pts: plan samples every DS from the A piece's end to the B piece's end, squeezed: a turn had to be tighter than R_PLAN_MIN} or {}
-static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector2, free1: bool, a: Vector3, b: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, v: Array, rp: float, rp_min: float, short: bool) -> Dictionary:
+static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector2, free1: bool, a: Vector3, b: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, v: Array, rp: float, rp_min: float, short: bool, pref := 0) -> Dictionary:
 	if short:   # a short lead: no grid (its two ends face each other); a straight run, rounded into its two end headings
 		var V := PackedVector2Array([P0])
 		var lead := minf(rp, P0.distance_to(P1) * 0.3)
@@ -357,7 +427,7 @@ static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector
 		var f := _fillet(V, rp, rp_min * 0.5)
 		return {"pts": _resample2(f.pts, DS), "squeezed": false}
 	var rect := _mat_rect(a, b, r)
-	var ras := _raster(grid, own, priors, r, rect, P0, P1, v, u0 if not free0 else Vector2.ZERO, u1 if not free1 else Vector2.ZERO)
+	var ras := _raster(grid, own, priors, r, rect, P0, P1, v, u0 if not free0 else Vector2.ZERO, u1 if not free1 else Vector2.ZERO, pref)
 	var got := _astar(ras, P0, u0, free0, P1, u1, free1, rp)
 	if got.is_empty(): return {}
 	var V3: PackedVector2Array = got
@@ -429,7 +499,8 @@ static func _astar(ras: Dictionary, P0: Vector2, u0: Vector2, free0: bool, P1: V
 ## `e0`, `e1`: the plan headings the ends leave along (zero for a free end). A tall solid an end plugs into is open only inside its own
 ## box and along that heading: the route leaves its clearance band before it turns (2-3, 5-3: a meter lead turned along the meter's
 ## face and grazed it 20 mm from the jack, past the 15 mm the checks leave out).
-static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect: Rect2, P0: Vector2, P1: Vector2, v: Array, e0 := Vector2.ZERO, e1 := Vector2.ZERO) -> Dictionary:
+static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect: Rect2, P0: Vector2, P1: Vector2, v: Array, e0 := Vector2.ZERO, e1 := Vector2.ZERO, pref := 0) -> Dictionary:
+	if PREFS: pref = P_ALL
 	var own_cost: float = float(v[8]) if v.size() > 8 else 0.0
 	var W := PackedFloat32Array(); W.resize(BNX * BNZ); W.fill(1.0)
 	var c0 := _cell(rect.position); var c1 := _cell(rect.end)
@@ -437,7 +508,7 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 	cr.end = Vector2i(mini(c1.x, BNX), mini(c1.y, BNZ))
 	var infl: float = float(v[0]) + r
 	var lift_w: float = float(v[4])
-	var hint: Dictionary = grid.get("hint", {}) if PREFS else {}
+	var hint: Dictionary = grid.get("hint", {}) if pref != 0 else {}
 	var wb := AABB(Vector3(rect.position.x - 0.02, -0.05, rect.position.y - 0.02), Vector3(rect.size.x + 0.04, 0.4, rect.size.y + 0.04))
 	var sols := CableRoute.cands(grid, wb)
 	for sl in sols:
@@ -478,11 +549,11 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 				elif tall: W[i] = -1.0
 				else:
 					var cx := cost
-					if is_part and PREFS and pc.distance_to(P0) > PART_END and pc.distance_to(P1) > PART_END: cx += PART_X
+					if is_part and (pref & P_PARTS) != 0 and pc.distance_to(P0) > PART_END and pc.distance_to(P1) > PART_END: cx += PART_X
 					W[i] = maxf(W[i], cx)
 	# a lead from outside the case to a pin in it (the instruments stand outside): what is inside the walls costs more per metre, so the lead
 	# stays on the mat for as long as it can and crosses where the way in is shortest, then drops
-	if hint.has("case"):
+	if hint.has("case") and (pref & P_INSIDE) != 0:
 		var cs: Rect2 = hint.case
 		if cs.has_point(P0) != cs.has_point(P1):
 			var core := cs.grow(-WALL_BAND)
@@ -493,7 +564,7 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 					if W[i3] < 0.0: continue
 					if core.has_point(Vector2(BX0 + (float(x) + 0.5) * CELL, BZ0 + (float(z) + 0.5) * CELL)) and Vector2(BX0 + (float(x) + 0.5) * CELL, BZ0 + (float(z) + 0.5) * CELL).distance_to(pin_in) > PIN_FREE: W[i3] *= INSIDE_K
 	# the work view's frame: a lead does not run out of the picture (the 6-4 supply's third lead ran out of the bottom right)
-	if hint.has("frame_lo"):
+	if hint.has("frame_lo") and (pref & P_FRAME) != 0:
 		var flo: PackedFloat32Array = hint.frame_lo; var fhi: PackedFloat32Array = hint.frame_hi
 		for z in range(cr.position.y, cr.end.y):
 			var lo_x := flo[z]; var hi_x := fhi[z]
@@ -503,7 +574,7 @@ static func _raster(grid: Dictionary, own: Array, priors: Array, r: float, rect:
 				var i4 := z * BNX + x
 				if W[i4] >= 0.0: W[i4] += FRAME_W
 	# the leads laid before: crossing one costs (it goes over it); where it lies high (over a case) the cost is the same
-	var pw: float = float(v[1]) * (CROSS_X if PREFS else 1.0)
+	var pw: float = float(v[1]) * (CROSS_X if (pref & P_CROSS) != 0 else 1.0)
 	for pr in priors:
 		var L: PackedVector3Array = pr[0]
 		var rr: float = float(pr[1]) + r + GAP
