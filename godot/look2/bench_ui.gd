@@ -508,6 +508,8 @@ func _job_card() -> void:
 		var pay := str(t.get("pay_text", "")).trim_prefix("fee ")
 		_ink(v, ("Pays %s. Build cost %s." % [pay, str(bench.backend.last_result.get("costText", "$0.00"))]) if pay != "" else "Build cost %s." % str(bench.backend.last_result.get("costText", "$0.00")), 17, Color(0.30, 0.28, 0.25), f_sans)
 		_ink(v, "Burnt parts %s   Wallet %s" % [bench.burn_cost_text(), bench.backend.wallet_text], 17, Color(0.30, 0.28, 0.25), f_sans)
+		# H10: the bench passes a held gauge by itself (EngineBench auto_bench): say so on the ticket, as the repair desk does for its jobs
+		if bench.backend.auto_bench and not bool(t.get("eb", false)) and bench.backend.card.get("gauge", null) is Dictionary: _ink(v, "Checks itself while powered.", 17, Color(0.30, 0.28, 0.25), f_sans)
 	if bool(bench.backend.bench_q.get("waiting", false)) and not bench.backend.passed:
 		# 0.5 stakes: the customer is waiting at the counter; each failed TEST takes some of the tip (0.6: a share of the fee; none on 1-1)
 		var left := int(bench.backend.bench_q.get("tipLeft", 0)); var who := str(t.get("customer", "The customer"))

@@ -113,6 +113,11 @@ func _run() -> void:
 		for i in (LevelBurnt.get(id, []) as Array):
 			var n = wb.parts3d.get(i, null)
 			ok(n != null and n._smoked, "%s arrived burnt and is drawn charred (bench_q smoked: %s)" % [i, str((wb.backend.bench_q.get("parts", []) as Array).filter(func(q): return bool(q.get("smoked", false))).map(func(q): return q.uid))])
+		# H10: a ticket with a gauge passes by itself once the gauge holds, and says so; one without a gauge says nothing
+		var self_line := false
+		for sl in wb.ui.find_children("*", "Label", true, false): if (sl as Label).text.contains("Checks itself while powered."): self_line = true
+		var gauged: bool = wb.backend.card.get("gauge", null) is Dictionary and not bool(wb.backend.ticket.get("eb", false))   # an exam is graded on predictions: no auto-pass
+		if not repair: ok(self_line == gauged, "%s: the ticket says it checks itself while powered exactly when it has a gauge and is not an exam (line %s, gauge %s)" % [id, str(self_line), str(gauged)])
 		if id == "1-1":
 			# phase C: the tray is a sorting box on the bench and the bench test is a key on the supply (no 2D tray, no control plate)
 			await _frames(3)
