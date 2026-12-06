@@ -56,11 +56,11 @@ export const repairsEn: Record<string, string> = {
 
   // ---- R-4 Boombox
   'ticket.R-4.title': 'Boombox',
-  'ticket.R-4.brief': "{customer}'s boombox plays on the left and is silent on the right. The left side is the good one: compare the two. The right speaker should get the same swing as the left, 0.9 to 1.5 V peak to peak, at 1 kHz and at 100 Hz.",
-  'ticket.R-4.short': 'Right speaker 0.9 to 1.5 V peak to peak, at 1 kHz and 100 Hz',
+  'ticket.R-4.brief': "{customer}'s boombox plays on the left and is silent on the right. The left side is the good one: compare the two. The right speaker should get the same swing as the left, 1.0 to 1.5 V peak to peak, at 1 kHz and at 100 Hz.",
+  'ticket.R-4.short': 'Right speaker 1.0 to 1.5 V peak to peak, at 1 kHz and 100 Hz',
   'ticket.R-4.onboard': 'On the board: two identical amplifier channels from a 12 V supply, left and right. Each has a pair of transistors, a coupling capacitor and an 8 Ω speaker. The left channel is the reference and is fixed. The posts AMPL and AMPR are the amplifier outputs, SPKL and SPKR the speakers.',
-  'ticket.R-4.spec.level': 'The right speaker gets 0.9 to 1.5 V peak to peak',
-  'ticket.R-4.hint.nudge': 'A DC meter reads the average, and a signal swings around it, so the meter cannot tell a working channel from a dead one. Put the scope on the same point of each channel and walk along the path until the two differ.',
+  'ticket.R-4.spec.level': 'The right speaker gets 1.0 to 1.5 V peak to peak',
+  'ticket.R-4.hint.nudge': 'On DC volts the meter reads the average, and a signal swings around it, so it cannot tell a working channel from a dead one. Put the scope on the same point of each channel and walk along the path until the two differ.',
   'ticket.R-4.hint.equation': 'A capacitor in series with the speaker passes a share of the signal: 8 Ω / sqrt(8² + Xc²), with Xc = 1 / (2 pi f C). A {c} µF part at {f} Hz has Xc = {xc} Ω.',
   'coach.R-4.s1': "{customer}'s boombox. Switch it on and listen: the tag shows both channels.",
   'coach.R-4.s2': 'Scope on AMPL, then on SPKL. Then the same two points on the right. The left shows a swing at both. Where does the right lose it?',
@@ -259,8 +259,8 @@ export const repairsEn: Record<string, string> = {
   'explain.rep.crt.small': 'The DC rail ripples {ripple} V peak to peak{cond}; the set allows {lim} V. Between mains peaks the regulator and line stage take {iMA} mA for about {t} ms: {q} µC, and your {cMarked} sags that much. For at most {lim} V you need about {cNeed} or more.',
   'explain.rep.crt.mean': 'The DC rail averages {value} V{cond}; the set needs at least {lim} V. The ripple pulls the average down: fix the ripple first.',
 
-  'explain.rep.boombox.dried': 'The right speaker gets {vpp} peak to peak{cond}; it needs {lo} to {hi} V. The signal is there at AMPR but not at SPKR, so it is lost between them, at {part}. It is marked {cm} and measures only {ce}: at {f} that is {xc} Ω in series with the {rl} Ω speaker, so {pct} % of the swing gets through.',
-  'explain.rep.boombox.small': 'The right speaker gets {vpp} peak to peak{cond}; it needs {lo} to {hi} V. {Part} measures {ce}: at {f} it is {xc} Ω in series with the {rl} Ω speaker, so only {pct} % of the swing gets through. A bigger capacitor passes more of the low pitch.',
+  'explain.rep.boombox.open': 'The right speaker gets {vpp} peak to peak{cond}; it needs {lo} to {hi} V. The signal is there at AMPR but not at SPKR, so it is lost between them, at {part}. It is marked {cm} and measures only {ce}, so it has gone open. At {f} that is {xc} Ω in series with the {rl} Ω speaker, so {pct} % of the swing gets through. Fit the marked value or larger.',
+  'explain.rep.boombox.small': 'The right speaker gets {vpp} peak to peak{cond}; it needs {lo} to {hi} V. {Part} measures {ce}: at {f} it is {xc} Ω in series with the {rl} Ω speaker, so only {pct} % of the swing gets through. A bigger capacitor passes more of the low pitch: fit the marked value or larger.',
   'explain.rep.boombox.stage': 'The right speaker gets {vpp} peak to peak{cond}; it needs {lo} to {hi} V. The coupling capacitor passes the swing, so the signal is lost earlier: put the scope on AMPR and follow it back, comparing with AMPL.',
   'explain.rep.boombox.loud': 'The right speaker gets {vpp} peak to peak{cond}, over the {hi} V it should. Compare it with the left channel.',
   'explain.rep.handheld.reset': 'VDD falls to {v} V{cond}, under the {lo} V the chip needs, so the game restarts. The cells give {vc} V; the loss is in {part}: it measures {rc} Ω, where a good one is {rGood} Ω. At {i} that is {dv}, against {dvGood} for a good one.',

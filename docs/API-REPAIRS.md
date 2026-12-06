@@ -225,18 +225,18 @@ No test changes are needed. When all four are un-gated the `gated` flag and its 
 ## R-4 Boombox (`gadget.kind: 'boombox'`)
 
 - **New concept (one line):** tracing a signal with the scope and comparing a bad channel with a good one: the fault is invisible to DC volts, which every earlier job used.
-- **Customer:** "the left plays, the right is silent". Spec: right speaker 0.9 to 1.5 V peak to peak at 1 kHz and at 100 Hz (`level` on `v(spkr)`, metric `vpp`), plus the ratings row.
+- **Customer:** "the left plays, the right is silent". Spec: right speaker 1.0 to 1.5 V peak to peak at 1 kHz and at 100 Hz (`level` on `v(spkr)`, metric `vpp`), plus the ratings row.
 - **Board (24 x 16):** connectors `VCC` (11,0) rail, `GND` (11,15), `INL` (7,9) and `INR` (19,9) sources, `AMPL` (8,6), `AMPR` (20,6), `SPKL` (11,7), `SPKR` (23,7) probes. Supplies: `psu9` bench 12 V (the id is old), `srcl` and `srcr` pin sine, 0.9 V peak, 50 Ω, 1 kHz.
   Per channel (left fixed `f1`..`f11`, right removable `x1`..`x9`, 12 columns further right): R1 and R2 680 Ω `res-cf` (1,1) and (1,9) rot 1; D1, D2 `1n4148` (4,2), (4,7) rot 1; Q1 `2n3904` (6,1), Q2 `2n3906` (6,12);
   Re1, Re2 1 Ω (9,2), (9,7) rot 1; Cout `cap-el` 1000 µF 16 V (10,5) rot 1; input capacitor 47 µF (6,7) and speaker `speaker-8` (10,8) rot 1, both fixed in both channels. Nets: VCC bus, base ladder (BU, MID, BL), emitters, the amp node (AMP post, Cout +), SPK (Cout -, speaker, SPK post), GND bus.
-- **Fault:** right Cout has drift 0.001 (1 µF instead of 1000 µF): open for signal. **Fix actions:** `setValue x9 <C>` (220 µF, 470 µF, 1000 µF pass; 100 µF and 47 µF fail the 100 Hz row at 0.65 V and 0.35 V; 10 µF fails both) or `deletePart x9`, `placePart cap-el`, `addWire`. `refActions` fits a fresh 1000 µF.
+- **Fault:** right Cout has drift 0.001 (1 µF instead of 1000 µF): the capacitor is open. **Fix actions:** `setValue x9 <C>` (470 µF and 1000 µF pass; 220 µF reads 0.978 V at 100 Hz and fails the 1.0 V floor, because a part 20 % under its marking would read 0.896 V; 100 µF and 47 µF fail the 100 Hz row at 0.65 V and 0.35 V; 10 µF fails both) or `deletePart x9`, `placePart cap-el`, `addWire`. `refActions` fits a fresh 1000 µF.
 - **Test points (good / faulty):** DC volts to GND on AMPL and AMPR: 6.02 V and 6.00 V (equal in both states: DC cannot tell); on SPKL and SPKR: 0.01 V and 0.04 V (the meter catches a little swing). Scope at 1 kHz, peak to peak: AMPL 1.2 V, AMPR 1.2 V, SPKL 1.2 V, SPKR 1.21 V fixed / 0.078 V arrived.
   Ohms across Cout (power off): not a test, the bench has no capacitance range; trace with the scope.
-- **`works` signal:** peak to peak of `v(spkr)` over the last frame inside 0.9 to 1.5 V (`g.lo`, `g.hi`), and nothing burnt. `value` = that swing; `extra` = the left channel's swing; `ratio` = right / left; `note` says silent (under 10 % of the left), faint, loud, or both play.
+- **`works` signal:** peak to peak of `v(spkr)` over the last frame inside 1.0 to 1.5 V (`g.lo`, `g.hi`), and nothing burnt. `value` = that swing; `extra` = the left channel's swing; `ratio` = right / left; `note` says silent (under 10 % of the left), faint, loud, or both play.
 - **Fixed, visible:** both speaker cones move with equal amplitude (`ratio` near 1); the right cone is still, or barely moves, on arrival.
 - **Physical form:** a stereo radio-cassette about 45 x 20 x 18 cm. A plastic back panel (5 screws) lifts off and the main board lies flat under the tape deck, in sight with the deck lifted. The two speakers sit in the front corners; the right speaker's lead comes
   to a two-pin socket on the board. The amplifier is a small heatsink-less stage at the right edge of the board, with a tall electrolytic beside it: the one to test.
-- **Wrong fixes tested:** a fresh resistor in the stage (the dried capacitor stays, named); 47 µF and 100 µF (only the 100 Hz row fails, "a bigger capacitor passes more of the low pitch"); a wire across Cout (refused by the straight-wire rule: AMPR joined to SPKR).
+- **Wrong fixes tested:** a fresh resistor in the stage (the open capacitor stays, named); 47 µF and 100 µF (only the 100 Hz row fails, "a bigger capacitor passes more of the low pitch: fit the marked value or larger"); a wire across Cout (refused by the straight-wire rule: AMPR joined to SPKR).
 
 ## R-5 Handheld game (`gadget.kind: 'handheld'`)
 

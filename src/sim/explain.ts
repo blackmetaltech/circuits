@@ -616,7 +616,7 @@ function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
     if (c && Number.isFinite(f0) && c.eff > 0) {
       const xc = 1 / (2 * Math.PI * f0 * c.eff);
       Object.assign(vars, { ...pn(c.part), cm: si(c.marked, 'F'), ce: si(c.eff, 'F'), xc: sig(xc, 3), pct: sig((rl / dmath.hypot(rl, xc)) * 100, 3) });
-      if (value < lo) return { key: c.eff < 0.2 * c.marked ? 'explain.rep.boombox.dried' : xc > rl / 2 ? 'explain.rep.boombox.small' : 'explain.rep.boombox.stage', vars };
+      if (value < lo) return { key: c.eff < 0.2 * c.marked ? 'explain.rep.boombox.open' : xc > rl / 2 ? 'explain.rep.boombox.small' : 'explain.rep.boombox.stage', vars };
     }
     return { key: value > hi ? 'explain.rep.boombox.loud' : 'explain.rep.boombox.stage', vars };
   }

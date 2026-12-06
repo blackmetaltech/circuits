@@ -52,13 +52,14 @@ describe('the four newer repairs are chapter 9, gated, in order, and open by id'
 });
 
 describe('R-4 boombox: signal tracing, an open coupling capacitor in the right channel', () => {
-  it('arrives silent on the right: 0.078 V peak to peak at 1 kHz against 1.2 V on the left, and the explainer names the capacitor and its reactance', () => {
+  it('arrives silent on the right: 0.078 V peak to peak at 1 kHz (5 % of the 1.55 V AMPR swings with no speaker load) against 1.2 V on the left, and the explainer names the capacitor and its reactance', () => {
     const e = open('R-4'); ok(e, 'power', true); adv(e, 30);
     const g = q(e, 'gadget'); expect(g.works).toBe(false); expect(g.extra).toBeGreaterThan(1.1); expect(g.value).toBeLessThan(0.1); expect(g.note).toMatch(/silent/);
+    ok(e, 'attachProbe', 1, [20, 6]); ok(e, 'attachProbe', 2, [23, 7]); adv(e, 3); expect(vpp(e, 'ch1')).toBeCloseTo(1.55, 1); expect(vpp(e, 'ch2') / vpp(e, 'ch1')).toBeCloseTo(0.0502, 2);   // SPKR over AMPR: 8 / sqrt(8^2 + 159^2)
     const b = bench(e); expect(b.pass).toBe(false); expect(b.measured.level).toBeLessThan(0.01);
     const t = texts(b); expect(t.length).toBe(2);                                   // both conditions
     expect(t[0]).toMatch(/1 kHz test/); expect(t[1]).toMatch(/100 Hz test/);
-    expect(t[0]).toMatch(/lost between them, at the 1 mF electrolytic capacitor/); expect(t[0]).toMatch(/measures only 1 µF/); expect(t[0]).toMatch(/159 Ω in series with the 8 Ω speaker, so 5\.02 % of the swing/);
+    expect(t[0]).toMatch(/lost between them, at the 1 mF electrolytic capacitor/); expect(t[0]).toMatch(/measures only 1 µF, so it has gone open/); expect(t[0]).toMatch(/159 Ω in series with the 8 Ω speaker, so 5\.02 % of the swing/);
   });
   it('a DC meter cannot tell the channels apart; the scope on AMPR and SPKR against AMPL and SPKL can', () => {
     const a = open('R-4'); ok(a, 'power', true); adv(a, 80);
@@ -70,24 +71,35 @@ describe('R-4 boombox: signal tracing, an open coupling capacitor in the right c
     ok(a, 'attachProbe', 1, [8, 6]); ok(a, 'attachProbe', 2, [11, 7]); ok(a, 'advance', 3);
     expect(vpp(a, 'ch1')).toBeGreaterThan(1.1); expect(vpp(a, 'ch2')).toBeGreaterThan(1.1);   // the good channel keeps it to the speaker
   });
-  it('the ref repair (a fresh 1000 µF) passes both conditions: 1.14 V peak to peak at the worst (100 Hz), the gadget works and matches the left channel', () => {
+  it('the ref repair (a fresh 1000 µF) passes both conditions (1.19 V peak to peak at 100 Hz, 1.21 V at 1 kHz), the gadget works and matches the left channel', () => {
     const e = fixed('R-4'); const b = q(e, 'benchResult'); expect(b.pass).toBe(true); expect(b.measured.level).toBeGreaterThan(0.9); expect(b.measured.level).toBeLessThan(1.5);
     adv(e, 30); const g = q(e, 'gadget'); expect(g.works).toBe(true); expect(g.ratio).toBeCloseTo(1, 1);
   });
-  it('worst condition: a 100 µF part passes at 1 kHz and fails only the 100 Hz row (0.65 V), with the capacitor named; a 47 µF fails at 100 Hz too; 220 µF and 470 µF pass', () => {
-    for (const [c, pass] of [[100e-6, false], [47e-6, false], [220e-6, true], [470e-6, true]] as const) {
+  it('worst condition: a 100 µF part passes at 1 kHz and fails only the 100 Hz row (0.65 V), with the capacitor named; 47 µF and 220 µF fail at 100 Hz too (0.98 V is under the 1.0 V floor); 470 µF passes', () => {
+    for (const [c, pass] of [[100e-6, false], [47e-6, false], [220e-6, false], [470e-6, true]] as const) {
       const e = refBoard('R-4'); ok(e, 'setValue', 'p9', c); const b = bench(e); expect(b.pass, `${c}`).toBe(pass);
-      if (!pass) { const t = texts(b); expect(t.length, `${c}`).toBe(1); expect(t[0]).toMatch(/100 Hz test/); expect(t[0]).toMatch(/A bigger capacitor passes more of the low pitch/); }
+      if (!pass) { const t = texts(b); expect(t.length, `${c}`).toBe(1); expect(t[0]).toMatch(/100 Hz test/); expect(t[0]).toMatch(/A bigger capacitor passes more of the low pitch: fit the marked value or larger/); }
     }
     const e = refBoard('R-4'); ok(e, 'setValue', 'p9', 10e-6); const b = bench(e); expect(texts(b).length).toBe(2);   // too small even for 1 kHz
   });
-  it('wrong fixes keep their own reason: a new resistor, transistor or diode leaves the dried capacitor in place and the explainer still names it', () => {
+  it('the boundary does not depend on the luck of the part: a 220 µF electrolytic 20 % under its marking fails, and a 470 µF or 1000 µF one 20 % under still passes', () => {
+    const run = (c: number, drift: number) => { const e = refBoard('R-4'); ok(e, 'setValue', 'p9', c); tk(e).board.parts.find((p) => p.uid === 'p9')!.drift = drift; return bench(e); };
+    expect(run(220e-6, 1).measured.level).toBeCloseTo(0.978, 2); expect(run(220e-6, 0.8).measured.level).toBeCloseTo(0.896, 2); expect(run(220e-6, 0.8).pass).toBe(false);
+    expect(run(470e-6, 0.8).pass).toBe(true); expect(run(1000e-6, 0.8).pass).toBe(true);
+  });
+  it('the meter has no AC volts reading yet (R-4 and R-6 alike), so the jobs send the player to the scope for the signal', () => {
+    for (const [id, red, black] of [['R-4', [20, 6], [11, 15]], ['R-6', [12, 2], [2, 14]]] as const) {
+      const e = open(id); if (id === 'R-6') ok(e, 'readSafety'); ok(e, 'power', true); adv(e, 30); ok(e, 'setMeter', 'acv', [red, black]); ok(e, 'advance', 2);
+      const m = q(e, 'meter'); expect(m.valid, id).toBe(false); expect(m.value, id).toBeNull(); expect(m.text, id).toMatch(/not available yet/);
+    }
+  });
+  it('wrong fixes keep their own reason: a new resistor, transistor or diode leaves the open capacitor in place and the explainer still names it', () => {
     const e = open('R-4'); ok(e, 'setValue', 'x1', 680);                           // R1 of the right channel: a fresh part, the same value
     const b = bench(e); expect(b.pass).toBe(false); expect(texts(b)[0]).toMatch(/measures only 1 µF/);
   });
-  it('no degenerate win: a wire in place of the capacitor puts DC across the speaker and the bench refuses it (the speaker is rated 0.5 W)', () => {
-    const e = open('R-4'); ok(e, 'addWire', [[22, 5], [22, 7]]);                        // across the dried capacitor
-    const b = bench(e); expect(b.pass).toBe(false); console.log('WIRE', JSON.stringify(texts(b)));
+  it('no degenerate win: a wire across the capacitor joins AMPR to SPKR, and the bench refuses it (the straight-wire rule: nothing between them to test)', () => {
+    const e = open('R-4'); ok(e, 'addWire', [[22, 5], [22, 7]]);                        // across the open capacitor
+    const b = bench(e); expect(b.pass).toBe(false); expect(texts(b)).toEqual([expect.stringMatching(/SPKR is wired straight to AMPR, so nothing sits between them to test/)]);
   });
 });
 
