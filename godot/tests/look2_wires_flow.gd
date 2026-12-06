@@ -424,8 +424,21 @@ func _drawn_wire_is_seen(t: String, b: Board3D) -> void:
 	wb.backend.delete_wire(last_id); wb.sync_board(); await _frames(3)
 	ok(not wb.wires3d.has(last_id) and wb.backend.wires.size() == before_wires, "%s: removing the drawn wire takes its mesh away again (%d wires)" % [t, wb.backend.wires.size()])
 
+## H4 (hand play 12-06; found with pixels, tests/look2_wirepix_flow.gd): a tube whose path starts or ends with a repeated point (a hopping wire's insulation end
+## lands on the next sample) had a zero tangent, no ring and no thickness: a hairline, invisible, on every renderer. The mesh's own extent, not its centre line.
+func _tube_has_body() -> void:
+	var r := 0.0007
+	for pts in [PackedVector3Array([Vector3(0, 0.0016, 0), Vector3(0, 0.0016, 0), Vector3(0.0008, 0.004, 0), Vector3(0.004, 0.004, 0)]),
+			PackedVector3Array([Vector3(0, 0, 0), Vector3(0.004, 0, 0), Vector3(0.004, 0, 0)]), PackedVector3Array([Vector3(0, 0, 0), Vector3(0.004, 0, 0)])]:
+		var vs: PackedVector3Array = (MeshKit.tube(pts, r, 10) as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var bb := AABB(vs[0], Vector3.ZERO)
+		for v in vs: bb = bb.expand(v)
+		var thin := minf(bb.size.x, minf(bb.size.y, bb.size.z))
+		ok(thin >= 1.5 * r, "a tube with repeated points keeps its thickness (thinnest side %.2f mm of %.2f mm; %d points)" % [thin * 1000.0, 2000.0 * r, pts.size()])
+
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
+	_tube_has_body()
 	wb = Workbench.new(); root.add_child(wb)
 	no_wait_on_the_frame_path()
 	wb.rope_sync = true   # the audits solve the ropes on the main thread, in the frame, so a run gives the same lines every time (budget() runs the threads)
@@ -437,7 +450,7 @@ func _initialize() -> void:
 	if OS.get_environment("WIRES_JOBS") != "": jobs = Array(OS.get_environment("WIRES_JOBS").split(","))   # a quick run while fixing (the suite runs all)
 	# H4: first, on their own boards, so the wire made here never touches the audits below
 	for t in ["1-3", "1-4", "2-1"]:
-		wb.backend.unlock_through(t); wb.start_job(t); await _frames(5)
+		OS.set_environment("CB_L2_TICKET", t); wb.backend.unlock_through(t); wb.start_job(t); await _frames(5)
 		wb.open_case(); await create_timer(1.2).timeout; await _frames(8)
 		await _drawn_wire_is_seen(t, wb.board)
 	for t in jobs:

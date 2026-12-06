@@ -139,8 +139,12 @@ static func _axis_samples(seg: int, hh: float, r: float) -> Array:
 	return out
 
 ## A tube along a polyline (radius, sides), parallel-transport frames, closed caps optional, UV v along length in metres.
-static func tube(pts: PackedVector3Array, radius: float, sides := 10, caps := true) -> ArrayMesh:
+static func tube(pts_in: PackedVector3Array, radius: float, sides := 10, caps := true) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# H4 (hand play 12-06): two equal points in a row give a zero tangent, the ring frame collapses to nothing and the whole tube is a hairline nobody can see.
+	# A wire that hops near its end did this (the insulation end is moved 1.6 mm along a path whose first step is 0.8 mm): equal points are dropped.
+	var pts := PackedVector3Array()
+	for q in pts_in: if pts.is_empty() or pts[pts.size() - 1].distance_to(q) > 1e-6: pts.append(q)
 	if pts.size() < 2: return ArrayMesh.new()
 	var t0 := (pts[1] - pts[0]).normalized()
 	var nrm := t0.cross(Vector3.UP)

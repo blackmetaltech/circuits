@@ -42,7 +42,7 @@ ifneq ($(filter $(SAVE),fresh continue),)
 RUN_ENV += XDG_DATA_HOME=$(CURDIR)/build/fresh-data
 endif
 
-.PHONY: help run build test flows shots export clean distclean deps import
+.PHONY: help run build test flows wirepix shots export clean distclean deps import
 
 help: ## List the targets
 	@echo "$(GAME): make <target>"
@@ -85,6 +85,11 @@ test: | deps ## Typecheck and run the unit tests (4 workers)
 
 flows: $(SIDECAR) $(IMPORTED) ## Run the Godot flow suite (strict shared runner)
 	bash scripts/flows.sh build/flows
+
+wirepix: $(SIDECAR) $(IMPORTED) ## Pixel check of drawn wires on the software (Compatibility) renderer under Xvfb; not part of flows (needs a real renderer)
+	@mkdir -p build/wirepix
+	LP_NUM_THREADS=4 XDG_DATA_HOME=$$(mktemp -d) WP_OUT=$(CURDIR)/build/wirepix xvfb-run -a -s "-screen 0 1280x800x24" $(GODOT) --path godot --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1280x800 -s res://tests/look2_wirepix_flow.gd 2>&1 | tee build/wirepix/log.txt | grep -E "^ +(ok|FAIL|skip)|renderer|checks"
+	@grep -q " 0 failed" build/wirepix/log.txt
 
 shots: $(SIDECAR) $(IMPORTED) ## Take screenshots on the NVIDIA GPU into build/shots
 	@mkdir -p build/shots
