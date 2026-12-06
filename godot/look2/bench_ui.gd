@@ -268,6 +268,13 @@ func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	_fit_paper.call_deferred(p, sc, v)
 	return v
 
+## H8: true when the pointer is over one of the bench's panels (the ticket, a plate, a card). The wheel there is the panel's, never the camera's.
+func panel_at(pos: Vector2) -> bool:
+	if _root == null: return false
+	for c in _root.get_children():
+		if c is PanelContainer and (c as Control).is_visible_in_tree() and (c as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE and (c as Control).get_global_rect().has_point(pos): return true
+	return false
+
 ## Q9: the top (canvas px) of the parts bin where it lies under the canvas columns x0..x1 in the current view's pose, or INF.
 func bin_top_under(x0: float, x1: float) -> float:
 	var sb: Node3D = bench.sort_box if "sort_box" in bench else null

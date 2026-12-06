@@ -2221,6 +2221,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if mode == "title": return
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
+		if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and ui != null and ui.panel_at(mb.position): return   # H8: the wheel over a panel never reaches the camera
 		var over_tray := {} if not (mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]) else _tray_slot_hit(ray_hit(mb.position))
 		var over_volt := mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and ray_hit(mb.position) == "psu_volt"
 		var over_wire := mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not over_volt and ray_hit(mb.position) == "slidewire"
