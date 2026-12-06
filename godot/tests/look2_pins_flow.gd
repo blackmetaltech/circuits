@@ -32,7 +32,11 @@ func _job(t: String) -> void:
 	var rings_bad := 0; var legs_bad := 0; var tip_bad := 0; var start_bad := 0; var first := ""
 	for pn in pins:
 		var pad: Vector2i = pn[0]
-		for lift in [0.0003, 0.003]:
+		# the second point is up the pin's leg by 45 percent of a hole pitch on the screen: under half a pitch, so the leg is still the nearest thing to it
+		# (a point further up lies nearer a neighbour's ring and is that neighbour's by the rule)
+		var per_m := absf(_at(pad, 0.0013).y - _at(pad, 0.0003).y) / 0.001
+		var up45 := clampf(0.45 * absf(_at(Vector2i(pad.x, pad.y + 1)).y - _at(pad).y) / maxf(per_m, 1.0), 0.0004, 0.006)
+		for lift in [0.0003, 0.0003 + up45]:
 			var at := _at(pad, lift)
 			wb.wire_from = Vector2i(-1, -1); wb.hover_tip = ""
 			wb._hover(at, true)
@@ -47,7 +51,7 @@ func _job(t: String) -> void:
 			if wb.wire_from != pad: start_bad += 1; if first == "": first = "%s pad %s: the wire started at %s" % [t, str(pad), str(wb.wire_from)]
 			wb._left(false, at); wb.wire_from = Vector2i(-1, -1); wb._wire_click = false
 	ok(rings_bad == 0, "%s: the pointer on a pin's ring picks that pin, every pin (%d pins, %d wrong; %s)" % [t, pins.size(), rings_bad, first])
-	ok(legs_bad == 0, "%s: the pointer on a pin's leg (3 mm up) picks that pin, every pin (%d wrong)" % [t, legs_bad])
+	ok(legs_bad == 0, "%s: the pointer on a pin's leg (up the screen by under half a hole pitch) picks that pin, every pin (%d wrong)" % [t, legs_bad])
 	ok(tip_bad == 0, "%s: the pin's name shows before the click (%d without)" % [t, tip_bad])
 	ok(start_bad == 0, "%s: a click on a pin starts the wire at it (%d did not)" % [t, start_bad])
 	# a wire let go over nothing is kept in hand, with a reason
