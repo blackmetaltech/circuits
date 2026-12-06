@@ -88,6 +88,58 @@ func _field(t: String) -> void:
 	Input.parse_input_event(mb); await _frames(2)
 	ok(not (root.gui_get_focus_owner() is LineEdit), "%s: a click on the bench gives the focus back" % t)
 
+## H25 (hand play 12-06, 6-7): the card must show what the predictions are worked from before Lock in; Lock in asks once and says answers cannot be changed; a locked exam can be sat again in one click.
+func _fields() -> Array:
+	return wb.find_children("*", "LineEdit", true, false).filter(func(l): return (l as LineEdit).is_visible_in_tree())
+
+func _btn(nm: String) -> Button:
+	return wb.find_child(nm, true, false) as Button
+
+func _exam(t: String, w: int, h: int) -> void:
+	root.size = Vector2i(w, h); await _frames(4)
+	await _open(t)
+	var tag := "%s %dx%d" % [t, w, h]
+	var brief := wb.find_child("ExamBrief", true, false) as Label
+	var sc := _scroll()
+	ok(brief != null and brief.visible and brief.text.length() > 80, "%s: the exam card text is on the ticket" % tag)
+	if brief == null or sc == null: return
+	var view := sc.get_global_rect(); var br := brief.get_global_rect()
+	ok(br.position.y >= view.position.y - 1.0 and br.end.y <= view.end.y + 1.0, "%s: all of the card text is inside the visible part (text %d..%d, box %d..%d)" % [tag, int(br.position.y), int(br.end.y), int(view.position.y), int(view.end.y)])
+	var li := _btn("LockIn")
+	ok(li != null and li.get_global_rect().position.y >= br.end.y - 1.0, "%s: Lock in comes after the card text" % tag)
+	var note := wb.find_child("LockNote", true, false) as Label
+	ok(note != null and note.text.contains("cannot change"), "%s: the ticket says answers cannot be changed before Lock in" % tag)
+	var ask := wb.find_child("LockAsk", true, false) as Control
+	ok(ask != null and not ask.visible, "%s: no question until Lock in is pressed" % tag)
+	if li == null or ask == null: return
+	li.pressed.emit(); await _frames(3)   # the ticket is rebuilt by the note: look the nodes up again
+	ask = wb.find_child("LockAsk", true, false) as Control; li = _btn("LockIn")
+	ok(not ask.visible and not wb.backend.predictions_done(), "%s: Lock in with empty boxes asks nothing and locks nothing" % tag)
+	var fl := _fields()
+	for f in fl: (f as LineEdit).text = "1"
+	li.pressed.emit(); await _frames(3)
+	var q := ask.find_children("*", "Label", true, false).filter(func(l): return (l as Label).text == "Lock in these answers? You cannot change them.")
+	ok(ask.visible and q.size() == 1 and not li.visible, "%s: Lock in asks 'Lock in these answers? You cannot change them.'" % tag)
+	ok(not wb.backend.predictions_done(), "%s: nothing is locked while it asks" % tag)
+	(_btn("LockNo")).pressed.emit(); await _frames(2)
+	ok(not ask.visible and li.visible and (_fields()[0] as LineEdit).text == "1", "%s: Keep editing goes back, the numbers stay" % tag)
+	li.pressed.emit(); await _frames(2); (_btn("LockYes")).pressed.emit(); await _frames(6)
+	ok(wb.backend.predictions_done(), "%s: Yes locks the answers" % tag)
+
+func _retry(t: String) -> void:
+	root.size = Vector2i(1280, 800); await _frames(4)
+	await _open(t); await _lines(t)
+	for pr in wb.backend.ticket.get("predictions", []): wb.backend.predict(str(pr.id), 1.0)   # a wrong guess, locked
+	wb.sync_board(); await _frames(3)
+	wb.run_test(); await _frames(10); await create_timer(1.0).timeout; await _frames(10)
+	ok(wb.backend.passed and wb.backend.predictions_done(), "%s: right build, wrong numbers: the exam passes with its predictions locked" % t)
+	var tb := _btn("TryAgain")
+	ok(tb != null and tb.is_visible_in_tree(), "%s: the result offers Try again, one click" % t)
+	if tb == null: return
+	tb.pressed.emit(); await _frames(8)
+	ok(not wb.backend.predictions_done() and not wb.backend.passed, "%s: Try again clears the predictions and the pass; the board stays (%d parts)" % [t, wb.backend.parts.size()])
+	ok(_fields().size() >= 1 and _btn("LockIn") != null, "%s: the boxes are open again and Lock in is back" % t)
+
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	wb = Workbench.new(); root.add_child(wb)
@@ -98,5 +150,8 @@ func _main() -> void:
 	root.size = Vector2i(1280, 800); await _frames(4)
 	for t in ["4-5", "5-1", "5-5"]: await _field(t)
 	for t in ["4-4", "5-4"]: await _results(t)
+	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
+		for t in ["1-5", "2-4", "3-4", "4-5", "5-5", "6-7"]: await _exam(t, sz.x, sz.y)
+	for t in ["5-5", "6-7"]: await _retry(t)
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)

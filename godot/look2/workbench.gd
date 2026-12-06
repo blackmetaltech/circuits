@@ -2829,6 +2829,17 @@ func next_job() -> void:
 
 var _paid_text := ""
 ## The exam slip's Lock in: every field must be a number; the engine records them and the hidden band appears.
+func predictions_valid(fields: Array) -> bool:
+	for fl in fields:
+		var tx := str(fl[1]).strip_edges().replace(",", ".")
+		if not tx.is_valid_float(): note = "'%s' is not a number. Write a number in each box." % tx if tx != "" else "Write a number in each box first."; changed.emit(); return false
+	return true
+
+## H25: sit the exam again (one click on the result): the predictions are cleared, the board stays.
+func retry_exam() -> void:
+	if backend.retry_exam(): note = "Answers cleared. Write them again, then test again."; sync_board()
+	changed.emit()
+
 func lock_predictions(fields: Array) -> void:
 	for fl in fields:
 		var tx := str(fl[1]).strip_edges().replace(",", ".")
