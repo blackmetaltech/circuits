@@ -321,6 +321,38 @@ static func _two_sentences(t: String) -> String:
 	return t
 
 ## Card text is never under 16 px (audit 11-30, cause 12: the secondary lines were 15).
+## Exam tickets (art read 12-06: "a long text block over a board"): the givens on a drawn exam card pinned to the ticket, paper like
+## the idea cards (a lighter card, a strip of masking tape, a typed red heading over a rule): the problem one statement to a line, the
+## givens of a statement with several values one to a line, then the circuit sketched in ink (the engine's figure, the exam slip's own
+## drawing). ExamBrief keeps every word of the brief (the givens test and the ticket flow read it).
+static var _re_sent: RegEx
+func _exam_card(v: Control, t: Dictionary) -> void:
+	var card := PanelContainer.new(); card.name = "ExamCard"; v.add_child(card)
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.99, 0.975, 0.925); sb.border_color = Color(0.72, 0.66, 0.55); sb.set_border_width_all(1)
+	sb.set_content_margin_all(12); sb.content_margin_top = 12
+	sb.shadow_color = Color(0, 0, 0, 0.20); sb.shadow_size = 3; sb.shadow_offset = Vector2(1, 2)
+	card.add_theme_stylebox_override("panel", sb)
+	var cv := VBoxContainer.new(); cv.add_theme_constant_override("separation", 6); card.add_child(cv)
+	var hd := _ink(cv, "Exam card", 17, RED_INK, f_type, false)
+	var tape := ColorRect.new(); tape.color = Color(0.92, 0.85, 0.62, 0.88); tape.size = Vector2(78, 15); tape.position = Vector2(150, -19); tape.rotation = -0.05
+	tape.mouse_filter = Control.MOUSE_FILTER_IGNORE; hd.add_child(tape)
+	var rule := ColorRect.new(); rule.color = Color(RED_INK, 0.75); rule.custom_minimum_size = Vector2(0, 2); rule.mouse_filter = Control.MOUSE_FILTER_IGNORE; cv.add_child(rule)
+	var text := str(t.get("brief", "")).replace(" Predict first, then build and probe.", "").trim_prefix("Exam card: ").strip_edges()
+	if _re_sent == null: _re_sent = RegEx.create_from_string("(?<=[.?])\\s+(?=[A-Z])")
+	var lines: Array = []
+	for sen in _re_sent.sub(text, "\n", true).split("\n"):
+		if sen.begins_with("Predict first"): continue   # the slip under the card says it
+		var parts := sen.split(", ")
+		if parts.size() >= 2 and Array(parts).all(func(pt): return pt.contains(" = ")):   # a list of values: one to a line
+			for part in parts: lines.append(part.strip_edges().trim_suffix("."))
+		else: lines.append(sen.strip_edges())
+	var lab := _ink(cv, "\n".join(lines).replace(" = ", "\u00a0=\u00a0"), 17, INK, f_sans); lab.name = "ExamBrief"   # "Rs = 300 ohm" never breaks at the sign
+	lab.add_theme_constant_override("line_spacing", 2)
+	var fig: Dictionary = t.get("figure", {}) if t.get("figure", null) is Dictionary else {}
+	if not fig.is_empty():
+		var fc := Control.new(); fc.name = "ExamFigure"; fc.custom_minimum_size = Vector2(0, 300); fc.mouse_filter = Control.MOUSE_FILTER_IGNORE; cv.add_child(fc)
+		fc.draw.connect(func(): ExamFigure.draw(fc, Rect2(Vector2.ZERO, fc.size), fig, Color(0.10, 0.14, 0.34), [], false))   # the slip's own size: 300 px keeps its hand labels at 16 px
+
 func _ink(parent: Node, text: String, size := 19, col := INK, font: Font = null, wrap := true) -> Label:
 	return _lab(parent, nb_units(text), maxi(size, 16), col, font if font else f_type, wrap)
 
@@ -476,7 +508,7 @@ func _job_card() -> void:
 		pass   # the result card: stamp, the checks with their values, one pay line (below); the customer's words and the problem text are not repeated
 	elif bool(t.get("eb", false)) and not bench.case_closed():
 		# an exam is a textbook problem: the paper must say the network to predict (Noor could not tell what to build)
-		_ink(v, str(t.get("brief", "")).replace(" Predict first, then build and probe.", ""), 17, INK, f_sans).name = "ExamBrief"   # H25: every given is here, at the top, before Lock in
+		_exam_card(v, t)   # H25: every given is on it, at the top, before Lock in
 	elif str(t.get("ask", "")) != "":
 		_ink(v, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, Color(0.14, 0.20, 0.42), f_hand)
 	if bench.case_closed() and not bench.handed:
