@@ -418,10 +418,10 @@ func _new_class(cname: String) -> Node3D:
 
 ## 0.7 (audit A5): the meter stands right of the case, under the supply's terminals and clear of the case lid at 0.65 of its size: at full size it covered the
 ## red post and the OUTPUT and TEST keys, or the lid, wherever the board-first camera left room (look2_bench_frame_flow scans it).
-const DMM_SCALE := 0.65
+const DMM_SCALE := 0.55
 func _instruments() -> void:
 	scope = _new_class("Scope3D"); psu = _new_class("Psu3D"); dmm = _new_class("Dmm3D"); mcu = _new_class("Mcu3D"); fan = _new_class("Fan3D")
-	var spots := [[scope, Vector3(-0.31, 0, -0.25), 14.0], [psu, Vector3(0.25, 0, -0.25), -22.0], [dmm, Vector3(0.24, 0, 0.02), -28.0], [mcu, Vector3(-0.19, 0.003, 0.13), 90.0], [fan, Vector3(0.11, 0.003, -0.11), -18.0]]
+	var spots := [[scope, Vector3(-0.31, 0, -0.25), 14.0], [psu, Vector3(0.26, 0, -0.29), -26.0], [dmm, Vector3(0.215, 0, 0.045), -22.0], [mcu, Vector3(-0.19, 0.003, 0.13), 90.0], [fan, Vector3(0.11, 0.003, -0.11), -18.0]]
 	for s in spots:
 		if s[0] == null: continue
 		var n: Node3D = s[0]; add_child(n); n.position = s[1]; n.rotation_degrees.y = s[2]
@@ -491,11 +491,15 @@ func set_view(v: int, snap := false) -> void:
 ## toward the job's connectors and parts. The instruments fit around that: the scope's top edge and the meter's display may be cut (the
 ## meter chip then carries the reading); look2_bench_frame_flow holds what stays.
 const CASE_SHARE := 0.40
-const CASE_X := 0.485
+const CASE_X := 0.455
 const CASE_FLOOR := 0.895
+const WORK_YAW := 2.0
+const WORK_PITCH := -24.0
 func work_pose(aspect: float) -> Array:
 	var a := clampf(aspect, 1.3, 2.4)
-	var yaw := deg_to_rad(8.0); var pitch := deg_to_rad(-27.0)
+	# 12-06 (Sigrid, audit-1206): from 8 deg and -27 deg the scope's top, the supply's displays and the meter's display all fell off the
+	# frame; square on and 3 deg flatter, with the case a little left, the whole set (scope, supply, meter) stands in the picture
+	var yaw := deg_to_rad(WORK_YAW); var pitch := deg_to_rad(WORK_PITCH)
 	var d := 0.65 * sqrt(1.78 / a)
 	var tg := (board_centre() if board != null else Vector3(0, 0.02, 0.07)) + Vector3(0.02, 0.02, -0.14)
 	if board == null or case_node == null: return [tg, yaw, pitch, d]
@@ -2500,7 +2504,7 @@ func _end_name(pad: Vector2i) -> String:
 
 ## ------------------------------------------------------------------------------------------------ the sorting box (the parts tray)
 
-const SORT_BOX_AT := Vector3(-0.17, 0.0, 0.127)   ## front left of the case, below the ticket at 1280x800
+const SORT_BOX_AT := Vector3(-0.162, 0.0, 0.127)   ## front left of the case, below the ticket at 1280x800
 const REPAIR_BIN_AT := Vector3(0.115, 0.0, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
 const REPAIR_BIN_YAW := -6.0
 const REPAIR_ISO_AT := Vector3(-0.14, 0.0, -0.01)## R-3: the isolation transformer left of the tray
