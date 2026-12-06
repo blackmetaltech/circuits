@@ -172,10 +172,11 @@ func p_slew_demo(r: Rect2) -> void:
 	var a: Vector2 = P.inn + Vector2(-30, 0); var b: Vector2 = P.out + Vector2(-24, 0); var top := cy - 98.0
 	line(P.inn, a, INK, 3.0); line(a, Vector2(a.x, top), INK, 3.0); res(Vector2(a.x + 20, top), Vector2(b.x - 20, top), pf("rf", 36000.0), 70.0); line(Vector2(a.x, top), Vector2(a.x + 20, top), INK, 3.0); line(Vector2(b.x - 20, top), Vector2(b.x, top), INK, 3.0); line(Vector2(b.x, top), b, INK, 3.0)
 	line(a, Vector2(a.x, a.y + 40), INK, 3.0); res(Vector2(a.x, a.y + 40), Vector2(a.x, a.y + 100), pf("rg", 16000.0), 36.0); gnd(Vector2(a.x, a.y + 104))
-	vlab(Vector2((a.x + b.x) * 0.5, top - 24), "Rf " + ohm(pf("rf", 36000.0))); vlab(Vector2(a.x + 52, a.y + 70), "Rg " + ohm(pf("rg", 16000.0)))
+	vlab(Vector2((a.x + b.x) * 0.5, top + 26), "Rf " + ohm(pf("rf", 36000.0))); vlab(Vector2(a.x + 52, a.y + 70), "Rg " + ohm(pf("rg", 16000.0)))
 	var slew: bool = flags.has("slewing")
-	tag(Vector2(r.position.x + r.size.x * 0.18, r.end.y - 50), "asked: %s V/µs" % num(rf("asked", 0.04)), QCOL.voltage.darkened(0.3), 16); tag(Vector2(r.position.x + r.size.x * 0.50, r.end.y - 50), "the chip gives: %s V/µs" % num(rf("slope", 0.04)), RED_C if slew else QCOL.voltage.darkened(0.3), 16)
-	if slew: txt(Vector2(r.position.x + r.size.x * 0.80, r.end.y - 50), "it cannot keep up", RED_C, 16, 0, true)
+	# round 2: the readings stack at the top left, clear of Rg and of each other on a short picture (1280x800)
+	tag(Vector2(r.position.x + 12, r.position.y + 14), "asked: %s V/µs" % num(rf("asked", 0.04)), QCOL.voltage.darkened(0.3), 16, -1); tag(Vector2(r.position.x + 12, r.position.y + 42), ("the chip gives: %s V/µs, it cannot keep up" if slew else "the chip gives: %s V/µs") % num(rf("slope", 0.04)), RED_C if slew else QCOL.voltage.darkened(0.3), 16, -1)
+
 
 func p_ntc_curve(r: Rect2) -> void:
 	var cx := r.position.x + r.size.x * 0.36; var cy := r.get_center().y

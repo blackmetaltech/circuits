@@ -345,6 +345,7 @@ class Stamp extends Control:
 ## ------------------------------------------------------------------------------------------------ layout
 
 var _spec_vals := {}
+var _result_sig := ""   ## H23: the Test result the ticket has already scrolled to
 var _status: Label
 var _readout: Label
 var _meter: Label
@@ -353,7 +354,7 @@ var _ctl_plate: Control
 func _rebuild() -> void:
 	if _root: _root.queue_free()
 	_root = Control.new(); add_child(_root); _root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_spec_vals.clear(); _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
+	_spec_vals.clear(); _result_sig = ""; _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
 	if bench.mode == "title": _title(); return
 	if schem:
 		var sv := SchematicView.new(); sv.bench = bench; sv.ui = self; _root.add_child(sv); sv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -475,7 +476,7 @@ func _job_card() -> void:
 		pass   # the result card: stamp, the checks with their values, one pay line (below); the customer's words and the problem text are not repeated
 	elif bool(t.get("eb", false)) and not bench.case_closed():
 		# an exam is a textbook problem: the paper must say the network to predict (Noor could not tell what to build)
-		_ink(v, str(t.get("brief", "")).replace(" Predict first, then build and probe.", ""), 17, INK, f_sans)
+		_ink(v, str(t.get("brief", "")).replace(" Predict first, then build and probe.", ""), 17, INK, f_sans).name = "ExamBrief"   # H25: every given is here, at the top, before Lock in
 	elif str(t.get("ask", "")) != "":
 		_ink(v, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, Color(0.14, 0.20, 0.42), f_hand)
 	if bench.case_closed() and not bench.handed:
@@ -610,6 +611,10 @@ func _marked(v: Control) -> void:
 		var okr: bool = bool(row.get("ok", false))
 		_ink(v, "%s: you said %s, measured %s %s (%s%.1f %% off)" % [str(row.name).trim_prefix("Your prediction: "), EngineBench._g(float(row.entered), 4), EngineBench._g(float(row.truth), 4), str(row.unit), "+" if float(row.gapPct) > 0.0 else "", float(row.gapPct)], 15, Color(0.11, 0.45, 0.22) if okr else RED_INK, f_sans)
 	if str(d.get("starsText", "")) != "": _ink(v, str(d.starsText), 15, INK, f_sans)
+	# H25: the way to sit the exam again is one click here (it was only in the classic desk): it clears the predictions, the board stays
+	if bool(d.get("retry", false)):
+		_ink(v, "Wrote the wrong numbers? Try again clears your answers. Your build stays.", 15, INK, f_sans)
+		var rb := _key(v, "Try again", func(): bench.retry_exam(), "", false); rb.name = "TryAgain"
 	_key(v, "Hide the working" if show_working else "Show the working", func(): show_working = not show_working; _rebuild(), "", false, show_working)
 	if show_working:
 		if str(d.get("equation", "")) != "": _ink(v, str(d.equation), 15, INK, f_type)
@@ -631,7 +636,9 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 		if answers.is_empty(): return
 		preds = answers
 		_ink(v, "Your answer: change it and lock it in again any time.", 16, INK, f_sans)
-	else: _ink(v, "Predict first: work it out, write it here, then build.", 18, RED_INK, f_semi)
+	else:
+		_ink(v, "Predict first: work it out, write it here, then build.", 18, RED_INK, f_semi)
+		if answers.is_empty(): _ink(v, "When you lock in, you cannot change your answers.", 16, INK, f_sans).name = "LockNote"   # H25
 	var fields: Array = []
 	for pr in preds:
 		_ink(v, str(pr.name).trim_prefix("Your prediction: "), 16, INK, f_sans)
@@ -640,12 +647,28 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 		le.add_theme_color_override("font_color", INK); le.add_theme_color_override("font_placeholder_color", Color(0.38, 0.35, 0.31))
 		var sb := StyleBoxFlat.new(); sb.bg_color = Color(1.0, 0.99, 0.95); sb.border_color = Color(0.25, 0.22, 0.18); sb.set_border_width_all(2); sb.set_content_margin_all(6)
 		le.add_theme_stylebox_override("normal", sb); le.add_theme_stylebox_override("focus", sb)
+		le.gui_input.connect(func(ev: InputEvent): if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE: le.release_focus(); le.accept_event())
 		if pr.get("entered", null) != null: le.text = str(pr.entered)
 		v.add_child(le); fields.append([str(pr.id), le])
-	var lock := func() -> void: bench.lock_predictions(fields.map(func(fl): return [fl[0], (fl[1] as LineEdit).text]))
-	for fl in fields: (fl[1] as LineEdit).text_submitted.connect(func(_tx): lock.call())
-	_key(v, "Lock in" if open else "Change answer", lock, "", true)
-	if open and not fields.is_empty(): (fields[0][1] as LineEdit).call_deferred("grab_focus")
+	var pairs := func() -> Array: return fields.map(func(fl): return [fl[0], (fl[1] as LineEdit).text])
+	var lock := func() -> void: bench.lock_predictions(pairs.call())
+	if open and answers.is_empty():
+		# H25: an exam's predictions cannot be changed once locked, so Lock in asks once (the fields keep what was typed: no rebuild)
+		var ask := VBoxContainer.new(); ask.name = "LockAsk"; ask.visible = false; v.add_child(ask)
+		_ink(ask, "Lock in these answers? You cannot change them.", 17, RED_INK, f_semi)
+		var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8); ask.add_child(arow)
+		var first := _key(v, "Lock in", func() -> void: pass, "", true); first.name = "LockIn"
+		var yes := _key(arow, "Lock in", lock, "", true); yes.name = "LockYes"
+		var no := _key(arow, "Keep editing", func() -> void: ask.visible = false; first.visible = true, "", false); no.name = "LockNo"
+		var want := func() -> void:
+			if bench.predictions_valid(pairs.call()): ask.visible = true; first.visible = false
+		first.pressed.connect(want)
+		for fl in fields: (fl[1] as LineEdit).text_submitted.connect(func(_tx): want.call())
+		v.move_child(ask, first.get_index() + 1)
+	else:
+		for fl in fields: (fl[1] as LineEdit).text_submitted.connect(func(_tx): lock.call())
+		_key(v, "Lock in" if open else "Change answer", lock, "", true)
+	# H22 (hand play 12-06, 4-5, 5-1, 5-5): the first field took the focus by itself and swallowed the view keys. A field takes it when it is clicked.
 
 func _control_plate(pos: Vector2, above: Control) -> void:
 	var cv := _plate(pos, "Bench control")
@@ -914,6 +937,26 @@ func _refresh_live() -> void:
 			mark.text = "[✓]" if ok else "[✗]"; mark.add_theme_color_override("font_color", Color(0.12, 0.45, 0.20) if ok else RED_INK)
 		else:
 			mark.text = "[ ]"; mark.add_theme_color_override("font_color", INK)
+	var rsig := str(meas.hash()) + str(res.get("specs", []).size()) if not meas.is_empty() else ""
+	if rsig != _result_sig:
+		_result_sig = rsig
+		if rsig != "": _reveal_results.call_deferred()
+
+## H23 (hand play 12-06, 4-4 and 5-4): after a Test the result rows sat below the fold of the ticket. Once the new values are laid out the ticket scrolls so
+## that its last result row is in view, or its first one when the rows are taller than the box.
+func _reveal_results() -> void:
+	for i in 3: await get_tree().process_frame
+	var sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null else null
+	if sc == null or not is_instance_valid(sc): return
+	var rows: Array = []
+	for id in _spec_vals:
+		var val: Label = _spec_vals[id][1]
+		if is_instance_valid(val) and val.visible and val.text != "": rows.append(val)
+	if rows.is_empty(): return
+	sc.ensure_control_visible(rows[rows.size() - 1])
+	var view := sc.get_global_rect()
+	var first: Label = rows[0]
+	if first.get_global_rect().position.y < view.position.y: sc.scroll_vertical += int(first.get_global_rect().position.y - view.position.y) - 4
 
 ## ------------------------------------------------------------------------------------------------ schematic
 

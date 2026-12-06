@@ -46,6 +46,7 @@ export const L2_4: LevelDef = {
   live: { frameSim: 0.02, h: 2e-3, thermalSpeed: 1 },
   stars: { head: 'parts', par: { cost: 0, parts: 2, power: 0, area: 160 } },
   eb: true,
+  givens: ['4 V', '10 ohm', '100 cm', '75.0 cm', '67.5 cm', '4.5 ohm'],
   explain: 'pot',
   figure: { kind: 'pot', node: 'wire', sources: [], load: { name: '', ohm: 0 }, pot: { driverV: 4, rheostat: 10, wireCm: 100, wireOhm: 10, l1Cm: 75, l2Cm: 67.5, shunt: 4.5 } },
   hints: { nudge: 'ticket.2-4.hint.nudge' },

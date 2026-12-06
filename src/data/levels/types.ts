@@ -275,6 +275,8 @@ export interface LevelDef {
   nullCheck?: { wire: string; faults: { key: string; need: string[] }[] };
   /** Exam-bridge ticket (printed exam card, predict then probe). */
   eb?: boolean;
+  /** H25: the quantities an exam's reference prediction is worked from, as they are written in the card text (`ticket.<id>.brief`); a test checks each is printed there, before the player locks in. */
+  givens?: string[];
   /** The exam figure drawn on the problem slip (exam-bridge tickets). */
   figure?: ExamFigure;
   /** Numbers the player enters on the slip and the bench checks against the hidden truth (2-2). */

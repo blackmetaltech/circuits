@@ -242,7 +242,7 @@ func _run() -> void:
 			ok(marked and working_key != null, "the exam is marked on the ticket: your numbers against the bench, and a key for the working")
 			if working_key: working_key.pressed.emit(); await _frames(3)
 			var answer := false
-			for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text.contains("6.67"): answer = true
+			for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text.contains("A = 6.667"): answer = true   # H15 (0680270): one formatter, four significant digits; it read "6.67" before
 			ok(answer and wb.ui.show_working, "the worked answer shows on request")
 			wb.ui.show_working = false
 		wb.changed.emit(); await _frames(3)

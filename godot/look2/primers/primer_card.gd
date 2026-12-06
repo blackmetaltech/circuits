@@ -303,7 +303,9 @@ func _build_demo() -> void:
 				var b2: Button = ui._key(row, _fmt_ctl(cn, ov), func(): set_control(id, ov), "", false, absf(ov - cv) < 1e-9)
 				b2.name = "Ctl_%s_%s" % [id, PrimerPaint.num(ov)]
 	var st := setting()
-	var rrow := HBoxContainer.new(); rrow.add_theme_constant_override("separation", 22); rrow.name = "Readouts"; demo_box.add_child(rrow)
+	# H19 (hand play 12-06, 5-1 card 2): a row of readouts as wide as the card widened the card by up to 70 px at some settings of the slider, and Next moved with
+	# it. The readouts wrap instead; the card keeps its width.
+	var rrow := HFlowContainer.new(); rrow.add_theme_constant_override("h_separation", 22); rrow.add_theme_constant_override("v_separation", 2); rrow.name = "Readouts"; demo_box.add_child(rrow)
 	var bad: bool = false
 	for fl in st.get("flags", []): if str(fl) in ["over_rating", "burns"]: bad = true
 	for r in d.readouts:

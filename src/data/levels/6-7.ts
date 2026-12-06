@@ -55,6 +55,7 @@ export const L6_7: LevelDef = {
   ],
   stars: { head: 'parts', par: { cost: 0, parts: 5, power: 0, area: 100 } },
   eb: true,
+  givens: ['1.0 V', '10 kilohm', '2.0 V', '5 kilohm', '-0.5 V', '20 kilohm', 'Rf = 10 kilohm', '15 V'],
   explain: 'opamp',
   figure: {
     kind: 'sum', node: 'M',

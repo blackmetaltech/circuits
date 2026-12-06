@@ -31,7 +31,8 @@ func p_saturation(r: Rect2) -> void:
 	line(T.e, T.e + Vector2(0, 30), SLATE, 3.0); gnd(T.e + Vector2(0, 30))
 	var bx: Variant = T.b.x - 150.0
 	line(T.b, Vector2(bx + 40, T.b.y), INK, 3.0); res(Vector2(bx + 40, T.b.y), Vector2(bx - 60, T.b.y), rb, 70.0, true); txt(Vector2(bx - 10, T.b.y - 30), ohm(rb), QCOL.resistance.darkened(0.1), 16, 0, true)
-	txt(Vector2(bx - 66, T.b.y), "%s V" % num(pf("ctl", 3.6)), QCOL.voltage.darkened(0.3), 16, 1, true)
+	var ctl_s := "%s V" % num(pf("ctl", 3.6))   # round 2: never left of the picture on a narrow card (1280x800)
+	txt(Vector2(maxf(bx - 66, r.position.x + tw(ctl_s) + 8), T.b.y), ctl_s, QCOL.voltage.darkened(0.3), 16, 1, true)
 	arrow(Vector2(T.b.x - 70, T.b.y - 16), Vector2(T.b.x - 20, T.b.y - 16), QCOL.current, 2.0 + clampf(ib * 8.0, 0.0, 6.0), 9.0); txt(Vector2(T.b.x - 46, T.b.y - 38), "%s mA" % num(ib), QCOL.current.darkened(0.25), 16, 0, true)
 	arrow(Vector2(T.c.x + 26, T.c.y - 40), Vector2(T.c.x + 26, T.c.y + 30), QCOL.current, 2.0 + clampf(ic / 12.0, 0.0, 8.0), 12.0); txt(Vector2(T.c.x + 40, T.c.y - 6), "%s mA" % num(ic), QCOL.current.darkened(0.25), 16, -1, true)
 	bracket(Vector2(T.c.x + 120, T.c.y), Vector2(T.e.x + 120, T.e.y), QCOL.voltage, "%s V" % num(vce), 1)

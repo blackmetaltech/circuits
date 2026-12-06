@@ -29,7 +29,7 @@ const DEVICES := [
 				"do": [["delete", "res-cf"], ["wire", [4, 7], [8, 7]]]},
 		]},
 	# 0.6 (D-testbed-06): the phone charger stage that 0.5 cut, and two everyday devices loaded on a host ticket's bench
-	{"id": "charger", "ticket": "4-1", "safety": true, "name": "Phone charger stage", "what": "Mains through a transformer, a bridge of four diodes and a 1000 uF capacitor: smooth DC for the phone.",
+	{"id": "charger", "ticket": "4-1", "safety": true, "name": "Phone charger stage", "what": "Mains through a transformer, a bridge of four diodes and a 1000 µF capacitor: smooth DC for the phone.",
 		"breaks": [
 			{"id": "no_cap", "name": "Remove the smoothing capacitor", "what": "The bridge alone gives bumps at 100 Hz, not DC. Watch the scope.",
 				"do": [["delete", "cap-el"]]},
@@ -43,11 +43,11 @@ const DEVICES := [
 			{"id": "wiper_off", "name": "Wiper wire off", "what": "The base floats: the strip goes dark whatever the knob says.",
 				"do": [["unwire_at", [10, 8]]]},
 		]},
-	{"id": "relay_timer", "ticket": "1-3", "board": "relay_timer", "name": "Relay timer", "what": "4.7 k charges 220 uF; a transistor follows it; at 40 mA, about 2 s after power-on, the relay clicks and switches the heater on.",
+	{"id": "relay_timer", "ticket": "1-3", "board": "relay_timer", "name": "Relay timer", "what": "4.7 k charges 220 µF; a transistor follows it; at 40 mA, about 2 s after power-on, the relay clicks and switches the heater on.",
 		"breaks": [
 			{"id": "no_cap", "name": "Remove the capacitor", "what": "Nothing to charge: the relay clicks at once.",
 				"do": [["delete", "cap-el"]]},
-			{"id": "big_c", "name": "Swap 220 uF for 470 uF", "what": "About twice the capacitance, so about twice the wait: the relay clicks at about 4.2 s instead of 2 s.",
+			{"id": "big_c", "name": "Swap 220 µF for 470 µF", "what": "About twice the capacitance, so about twice the wait: the relay clicks at about 4.2 s instead of 2 s.",
 				"do": [["value_at", 6, 6, 0.00047]]},
 		]},
 ]

@@ -90,7 +90,7 @@ export const ch6En: Record<string, string> = {
   'coach.6-6.s4': 'Your generator makes triangles again.',
   // ---- 6-7 EB: Summing Amp
   'ticket.6-7.title': 'Exam: Summing Amp',
-  'ticket.6-7.brief': 'The exam desk: three voltages, each through its own resistor, into the - input of an op-amp with Rf from OUT. Work out OUT, then for every input doubled, then tripled. Then build it from the textbook parts and check.',
+  'ticket.6-7.brief': 'Three inputs go into the - input of an op-amp, each through its own resistor: V1 = 1.0 V through R1 = 10 kilohm, V2 = 2.0 V through R2 = 5 kilohm, V3 = -0.5 V through R3 = 20 kilohm. Rf = 10 kilohm runs from OUT back to the - input. The supply is +-15 V. The op-amp is the textbook one: huge gain, and OUT cannot go past the supply. Work out OUT, then OUT with every input doubled, then tripled. Then build it from the textbook parts and check.',
   'ticket.6-7.short': 'Predict OUT for the inputs x1, x2, x3; build it and match the card',
   'ticket.6-7.spec.v1': 'M reads -4.75 V (+-1 %) with the inputs as printed',
   'ticket.6-7.spec.v2': 'M reads -9.50 V (+-1 %) with every input doubled',

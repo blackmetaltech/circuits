@@ -39,6 +39,7 @@ export const L5_5: LevelDef = {
   live: { frameSim: 0.02, h: 2e-3, thermalSpeed: 1 },
   stars: { head: 'parts', par: { cost: 0, parts: 3, power: 0, area: 100 } },
   eb: true,
+  givens: ['12 V', '565 kilohm', '3 kilohm', '100', '0.7 V'],
   explain: 'amplifierexam',
   figure: { kind: 'amp', node: 'M', sources: [], load: { name: 'RC', ohm: 3000 }, amp: { vcc: 12, rb: 565e3, rc: 3000, beta: 100, vbe: 0.7 } },
   hints: { nudge: 'ticket.5-5.hint.nudge' },
