@@ -573,7 +573,7 @@ function measureOhms(tk: TicketState, def: LevelDef): number | null {
 }
 
 // ---------------------------------------------------------------- candidate actions
-/** The values the ticket's reference repair fits for a part (those the bin allows), so the solvability search tries the answer as well as the ends of the bin. */
+/** The values the ticket's reference repair fits for a part (those the bin allows), so the solvability search tries the answer as well as the ends of the bin when it places a new part (not on setValue: on a ready-made board a swap to the answer is the whole job). */
 function refValues(def: LevelDef, partId: string, allowed: readonly number[]): number[] {
   const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
   const out: number[] = [];
@@ -594,7 +594,7 @@ export function candidateActions(s: Readonly<NodeState>, defs: readonly LevelDef
     out.push({ name: 'deletePart', args: [p.uid] }, { name: 'rotatePart', args: [p.uid] });
     const d = getDef(p.partId);
     // a new value on an aged part (chapter 9 `drift`) is the repair itself, the way a player swaps it, so it is not offered as a shortcut: the oracle tests cover each value
-    if (d && p.drift === undefined) { const vals = allowedValues(d, def.bin.find((b) => b.partId === p.partId) ?? null); if (vals && vals.length > 1) { for (const v of [vals[0]!, ...refValues(def, p.partId, vals), vals[vals.length - 1]!]) out.push({ name: 'setValue', args: [p.uid, v] }); } }
+    if (d && p.drift === undefined) { const vals = allowedValues(d, def.bin.find((b) => b.partId === p.partId) ?? null); if (vals && vals.length > 1) { for (const v of [vals[0]!, vals[vals.length - 1]!]) out.push({ name: 'setValue', args: [p.uid, v] }); } }
   }
   for (const w of tk.board.wires.filter((x) => !x.fixed).slice(0, full ? 40 : 6)) out.push({ name: 'deleteWire', args: [w.wid] });
   for (const b of def.bin) {
