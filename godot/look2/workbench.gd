@@ -2046,8 +2046,34 @@ func _smoke_at(p: Vector3) -> void:
 
 ## ------------------------------------------------------------------------------------------------ input
 
+## H18 (hand play 12-06, 6-1: "pin rings under the chip body, clicks on the wrong hole"): for the tools that end on a leg, the pointer takes the leg or connector
+## whose ring, or whose leg standing up from the ring, is nearest to it ON THE SCREEN, within a few pixels. An IC's body is drawn over the holes behind its
+## legs, so the hole under the pointer in the board plane is often a neighbour's. Rings win a tie with legs. The radius stays under half a hole pitch on
+## screen, so a bare hole the player aims at is still a bare hole.
+const PIN_PICK_PX := 14.0
+const PIN_LEG_H := 0.004
+func _pin_near(mp: Vector2) -> Vector2i:
+	var up := board.global_transform.basis.y.normalized()
+	var pitch := cam.unproject_position(board.pad_world(1, 0)).distance_to(cam.unproject_position(board.pad_world(0, 0)))
+	var reach := minf(PIN_PICK_PX, 0.4 * pitch)
+	var best := Vector2i(-1, -1); var best_d := reach
+	for t in connect_targets():
+		var c := Vector2i(int(t[0]), int(t[1]))
+		var w := board.pad_world(c.x, c.y)
+		var r0 := cam.unproject_position(w + up * 0.0003)
+		var d := mp.distance_to(r0)
+		var r1 := cam.unproject_position(w + up * PIN_LEG_H)
+		var sg := r1 - r0
+		var u := clampf((mp - r0).dot(sg) / maxf(sg.length_squared(), 0.0001), 0.0, 1.0)
+		d = minf(d, mp.distance_to(r0 + sg * u) + 3.0)
+		if d < best_d: best_d = d; best = c
+	return best
+
 func ray_pad(mp: Vector2) -> Vector2i:
 	if board == null: return Vector2i(-1, -1)
+	if tool in ["wire", "red", "black", "probe", "probe2"]:
+		var near := _pin_near(mp)
+		if near.x >= 0: return near
 	var o := cam.project_ray_origin(mp); var d := cam.project_ray_normal(mp)
 	var hit = board.plane_world().intersects_ray(o, d)
 	if hit == null: return Vector2i(-1, -1)
@@ -2181,11 +2207,15 @@ func short_text(a: Vector2i, b: Vector2i) -> String:
 	return str(r.get("text", "")) if r is Dictionary and bool(r.get("short", false)) else ""
 
 ## Draw the wire unless it would short a source: then refuse with the reason (the end stays where it was).
-func _commit_wire(a: Vector2i, b: Vector2i) -> void:
+func _commit_wire(a: Vector2i, b: Vector2i) -> bool:
 	var sh := short_text(a, b)
-	if sh != "": note = "Not wired. " + sh; return
+	if sh != "": note = "Not wired. " + sh; return false
 	var rw := backend.add_wire([a.x, a.y], [b.x, b.y])
 	note = str(rw.get("note", rw.get("msg", "")))
+	if not bool(rw.get("ok", false)):   # H18: a refused wire never goes without a word
+		if note == "": note = "Not wired. A wire needs two different holes." if a == b else "Not wired. The bench would not take that wire."
+		return false
+	return true
 
 ## The wire being drawn, from wire_from to `pad` (the pointer's pad).
 var _preview_pad := Vector2i(-1, -1)   ## the pad the wire being drawn goes to (it is drawn again when a lead it hops over changes: _rope_publish)
@@ -2377,8 +2407,9 @@ func _left(pressed: bool, mp: Vector2) -> void:
 			"wire":
 				if pad.x >= 0:
 					if _wire_click and wire_from.x >= 0 and pad != wire_from:   # click, then click: the second click ends the wire
-						_commit_wire(wire_from, pad); wire_from = Vector2i(-1, -1); _wire_click = false; _clear_wire_preview()
+						if _commit_wire(wire_from, pad): wire_from = Vector2i(-1, -1); _wire_click = false; _clear_wire_preview()   # H18: a refused wire stays in hand
 					else: wire_from = pad; _wire_click = false
+				elif _wire_click and wire_from.x >= 0: note = "That is not a hole. Click a hole to finish the wire, or press Esc to drop it."
 			"discharge":   # chapter 9 hook (R-3): the picked discharge tool goes on this pad
 				if pad.x >= 0 and repair_desk: repair_desk.clip_at(pad)
 			"probe", "probe2":
@@ -2392,7 +2423,10 @@ func _left(pressed: bool, mp: Vector2) -> void:
 	else:
 		if tool == "wire" and wire_from.x >= 0:
 			if pad.x >= 0 and pad != wire_from:
-				_commit_wire(wire_from, pad)
+				if not _commit_wire(wire_from, pad):   # H18: refused, so it stays in hand (the note says why) and the next click may try another hole
+					_wire_click = true; changed.emit(); return
+			elif pad.x < 0:   # H18: let go over nothing: the wire stays in hand
+				_wire_click = true; note = "That end is not on a hole. Click a hole to finish the wire, or press Esc to drop it."; changed.emit(); return
 			elif pad == wire_from:
 				# released where it started: a click, not a drag (Noor clicked twice and nothing happened, 0.4 hand play). Stay armed.
 				_wire_click = true; note = "Wire from here: click the other end, or drag. Esc cancels."; changed.emit(); return
