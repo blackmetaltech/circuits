@@ -131,6 +131,16 @@ func _open_once() -> void:
 	_job("1-2"); await _frames(10)
 	ok(_open() and wb.primer.cards.size() == 2, "the next job (1-2) has new cards and opens them")
 	wb.primer.skip(); await _frames(3)
+	# the release smoke (CB_SMOKE=1) opens 1-1 on a fresh profile: no gate card may stand over the bench there
+	OS.set_environment("CB_SMOKE", "1"); PrimerSeen.reset()
+	_job("1-1"); await _frames(10)
+	ok(not _open(), "CB_SMOKE: a fresh profile's job 1-1 opens no gate card")
+	OS.unset_environment("CB_SMOKE"); PrimerSeen.reset()
+	_job("1-1"); await _frames(10)
+	ok(_open(), "without CB_SMOKE the same fresh profile opens the cards again")
+	wb.primer.skip(); await _frames(3)
+	_job("1-2"); await _frames(10)   # back to the state the rest of the flow expects: 1-1 and 1-2 seen
+	wb.primer.skip(); await _frames(3)
 	# 4-5 and 6-7 have no cards: nothing opens and no button is offered
 	_job("4-5"); await _frames(10)
 	ok(not _open() and _button(wb.ui, "HowItWorks") == null, "4-5 (nothing new): no cards, no How it works button")

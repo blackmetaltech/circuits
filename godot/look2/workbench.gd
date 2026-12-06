@@ -750,7 +750,7 @@ func _primer_sheet(dir: String) -> void:
 func primer_open() -> bool: return primer != null and is_instance_valid(primer)
 
 ## When a job opens: cards this save has not shown yet open before the work. QA hooks: CB_PRIMER=<card>:<step>[:<control>=<value>] (1-based) opens them at
-## that step in a shot; CB_PRIMERS_SEEN=all skips them (flows that test something else).
+## that step in a shot; CB_PRIMERS_SEEN=all skips them (flows that test something else); CB_SMOKE skips the gate cards (the release smoke starts on a fresh profile).
 func maybe_open_primers() -> void:
 	if OS.get_environment("CB_PRIMER_SHEET") != "": _primer_sheet.call_deferred(OS.get_environment("CB_PRIMER_SHEET")); return
 	var hook := OS.get_environment("CB_PRIMER")
@@ -761,6 +761,7 @@ func maybe_open_primers() -> void:
 			var kv := parts[2].split("=")
 			if kv.size() == 2: primer.set_control(kv[0], float(kv[1]))
 		return
+	if OS.has_environment("CB_SMOKE"): return   # the release smoke opens 1-1 on a fresh profile: a gate card would stand over the bench (EQUILIBRIUM macOS, 12-06)
 	var cards := primers_for(ticket_id)
 	if cards.is_empty() or not PrimerSeen.any_new(cards): return
 	show_primers()
