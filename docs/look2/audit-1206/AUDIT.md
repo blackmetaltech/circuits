@@ -340,3 +340,53 @@ exam figure hand labels 16 px.
    orbit and zoom, pad and touch.
 
 Sigrid Halvorsen, Art Director
+
+# Round 4 (sweep4, after b475760)
+
+**Verdict: mean 7.0 over 43 entries (300 / 43; round 3 ended at 6.9), 37 at 7 or more (was 30).** With the prop off the
+mat, every ticket, bin and case reads cleanly and nothing sits under the ticket. The cost: the customer's gadget is gone,
+so a chapter job is now told apart only by the case colour and the ticket. What holds the last 6 under 7: two
+"your own bench" jobs with nothing of their own, a case that glows in the lamp, the long 6-7 card, a small ch5 drawing,
+and 0-0.
+
+Checked: the six contact sheets, then full size the 13 entries under 7 in round 3. Entries at 7 or more that look the same
+on the sheets keep their round 3 score. Not checked: schematic views (not in the sweep), 1280x800 and 2560x1440, orbit,
+pad, touch.
+
+## Scores, round 4 (changed or re-judged entries)
+
+| Entry | R3 | R4 | Note |
+|---|---|---|---|
+| 0-0 | 6.5 | 6.5 | Unchanged. Empty board, nothing to look at. |
+| 1-4 | 6.5 | 6.5 | The car is gone, but the orange case now glows in the lamp instead. |
+| 2-2 | 6.5 | 7 | Ticket and slide wire clear. |
+| 4-2 | 6.5 | 7 | The bin is clear; the four tags read. |
+| 4-4 | 6.5 | 6.5 | Unchanged. Nothing says bench supply; the board is mostly empty. |
+| 6-1 | 6.5 | 7 | Clear. The red case is hot in the lamp, but holds. |
+| 6-2 | 6.5 | 7 | Clear. |
+| 6-4 | 6.5 | 7 | The blue lead stays in frame, to the supply. |
+| 6-5 | 6.5 | 7 | Clear. |
+| 6-6 | 6.5 | 6.5 | Unchanged. Nothing of your own generator. |
+| 6-7 | 6.5 | 6.5 | Unchanged. The figure is still cut off at the card's bottom. |
+| Card ch4 | 6.5 | 7 | Sine with peaks and the 20 ms span, plus socket, isolation, bench. Fills the card. |
+| Card ch5 | 6 | 6.5 | "small" and "big" are clear of the symbol. The drawing is small in a big empty card. |
+
+Smallest text: toolbar key hints about 13 px and bin tags 15 px (not touched).
+
+## Left for round 5 (ordered by gain)
+
+1. 6-7 exam card: put the figure above the prose, or cut the prose to 7 lines (one line for the three inputs:
+   "V1 1.0 V via 10 k, V2 2.0 V via 5 k, V3 -0.5 V via 20 k"; drop "The op-amp is the textbook one..." to a footnote),
+   so the whole figure shows at 1080p without scrolling.
+2. 4-4 and 6-6, your own bench: give the case a front panel of its own. 4-4: a hand-labelled "3.3 V" strip and two
+   binding posts (red, black) on the case front. 6-6: a "RAMP" strip and one jack. Same paper and ink as the tickets.
+3. Case colour in the lamp (1-4 orange, 6-1 red, also 3-2 magenta, 3-3 lime): lower the case colour's value to about
+   60 % and raise roughness to about 0.8, so the lit inner wall stops blowing out. The rim colour can stay strong.
+4. The customer's gadget: decide whether it comes back. If yes, at the back right, between the case and the supply,
+   scale about 0.6, and only on jobs where it clears the ticket, the bin and the meter at 1080p and 1280x800.
+5. Card ch5: scale the transistor drawing (part and symbol) up about 1.5 times and centre it in the top half.
+6. 0-0: a dim pencil outline on the board of where the LED and resistor go, so the warm-up has a target.
+7. Toolbar key hints: 13 px to 16 px; bin tags 15 px to 16 px.
+8. Not checked: schematic views, 1280x800 and 2560x1440, orbit and zoom, pad and touch.
+
+Sigrid Halvorsen, Art Director
