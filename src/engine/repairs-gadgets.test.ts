@@ -6,9 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { Engine } from '@core/kit';
 import { GAME } from '../game';
 import { LEVEL_DEFS } from '../data/levels';
+import type { LevelDef } from '../data/levels/types';
 import { refActions } from './replay';
 import { newTicketProgress, type NodeState } from './state';
 
+/** The level list, writable for the tests that swap in a variant of one level (a new object, so the bench memo starts empty) and put the original back. */
+const DEFS = LEVEL_DEFS as unknown as LevelDef[];
 const def = (id: string) => LEVEL_DEFS.find((d) => d.id === id)!;
 function open(id: string): Engine<NodeState> {
   const e = new Engine(GAME, { mode: 'learner' }); e.autosave = false;
@@ -254,30 +257,30 @@ describe('R-7 pager: a boost converter whose switch gets no base drive', () => {
   it('the pass band holds at both ends of the transistor gain window: every E12 value that passes the bench passes at gain 100 and at gain 300, on both cells; 390 Ω and up fail', () => {
     const idx = LEVEL_DEFS.findIndex((d) => d.id === 'R-7'), d0 = LEVEL_DEFS[idx]!;
     const cond = (id: string, v: number, k: number) => ({ id, set: [{ target: 'batt', key: 'v', value: v }, { target: 'osc', key: 'v', value: v }, { target: '*tol', key: 'Bf', value: k }] });
-    const bin = d0.bin.find((b) => b.partId === 'res-cf')!.values!;
+    const bin = d0.bin.find((b) => b.partId === 'res-cf')!.values as number[];
     try {
       for (const k of [-1, 1]) {
-        LEVEL_DEFS[idx] = { ...d0, bench: { ...d0.bench!, conditions: [cond('fresh', 1.5, k), cond('tired', 1.1, k)] } };   // a new object: the bench memo is per level object
+        DEFS[idx] = { ...d0, bench: { ...d0.bench!, conditions: [cond('fresh', 1.5, k), cond('tired', 1.1, k)] } };   // a new object: the bench memo is per level object
         for (const r of bin.filter((v) => v <= 1000)) {
           const e = refBoard('R-7'); ok(e, 'setValue', 'p1', r); const b = bench(e);
           if (r <= 330) expect(b.pass, `Rb ${r} at gain ${k < 0 ? 100 : 300}`).toBe(true);
           if (k < 0 && r >= 390) expect(b.pass, `Rb ${r} at gain 100`).toBe(false);
         }
       }
-    } finally { LEVEL_DEFS[idx] = d0; }
+    } finally { DEFS[idx] = d0; }
     expect(bin[0]).toBe(100); expect(bin.every((v, i) => i === 0 || v > bin[i - 1]!)).toBe(true);   // ascending E12
   }, 300000);
   it('every capacitor in the bin has settled at the bench: OUT after the bench settle is the same (within 1 %) as after twice as long', () => {
     const idx = LEVEL_DEFS.findIndex((d) => d.id === 'R-7'), d0 = LEVEL_DEFS[idx]!;
-    const caps = d0.bin.find((b) => b.partId === 'cap-el')!.values!;
+    const caps = d0.bin.find((b) => b.partId === 'cap-el')!.values as number[];
     const outs = (settle: number): number[] => {
-      LEVEL_DEFS[idx] = { ...d0, bench: { ...d0.bench!, settle } };
+      DEFS[idx] = { ...d0, bench: { ...d0.bench!, settle } };
       return caps.map((c) => { const e = refBoard('R-7'); ok(e, 'setValue', 'p5', c); const b = bench(e); expect(b.pass, `${c}`).toBe(true); return b.measured.out as number; });
     };
     try {
       const at = outs(d0.bench!.settle as number), long = outs(2 * (d0.bench!.settle as number));
       at.forEach((v, i) => expect(Math.abs(v - long[i]!) / long[i]!, `${caps[i]} F: ${v} V against ${long[i]} V`).toBeLessThan(0.01));
-    } finally { LEVEL_DEFS[idx] = d0; }
+    } finally { DEFS[idx] = d0; }
   }, 600000);
   it('no degenerate win: with the resistor taken out the switch is undriven and the bench fails; a jumper across the resistor feeds no base current through it and fails the drive row', () => {
     const e = open('R-7'); ok(e, 'deletePart', 'x1'); const b = bench(e); expect(b.pass).toBe(false); expect(texts(b).join(' ')).toMatch(/Nothing drives the base|not on the board/);
