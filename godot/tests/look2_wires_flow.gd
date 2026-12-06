@@ -394,6 +394,36 @@ func _samples(l: PackedVector3Array) -> Array:
 		acc += L
 	return out
 
+## H4 (hand play, software renderer): wires drawn during the build did not show in the 3D view on 1-3 and 1-4 until Power. A wire made with the wire tool, power off,
+## must have a laid mesh with real geometry, visible in the tree, within the frames the player waits (no explicit sync).
+func _drawn_wire_is_seen(t: String, b: Board3D) -> void:
+	if wb.backend.powered: wb.toggle_power(); await _frames(2)
+	var before: int = wb.backend.wires.size()
+	var before_wires := before
+	var a := Vector2i(-1, -1)
+	for c in b.connectors: if a.x < 0: a = Vector2i(int(c.pad[0]), int(c.pad[1]))
+	var made := false
+	for off in [Vector2i(4, 0), Vector2i(0, 4), Vector2i(-4, 0), Vector2i(0, -4), Vector2i(3, 3)]:
+		var to: Vector2i = a + off
+		if to.x < 0 or to.y < 0 or to.x >= b.w or to.y >= b.h: continue
+		wb.set_tool("wire"); wb.wire_from = a; await _frames(1)
+		wb._commit_wire(a, to); wb.wire_from = Vector2i(-1, -1); wb.set_tool("select")
+		if wb.backend.wires.size() > before: made = true; break
+	ok(made, "%s: a wire was drawn with the wire tool, power off (%s)" % [t, wb.note.left(70)])
+	if not made: return
+	await _frames(3)
+	var last_id := str((wb.backend.wires[wb.backend.wires.size() - 1] as Dictionary).wid)
+	var n: Wire3D = wb.wires3d.get(last_id, null)
+	var geo := 0.0; var shown := false
+	if n != null and is_instance_valid(n):
+		shown = n.is_visible_in_tree()
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			if m.mesh != null and m.mesh.get_surface_count() > 0 and m.is_visible_in_tree(): geo = maxf(geo, m.get_aabb().size.length())
+	ok(n != null and shown and geo > 0.004, "%s: the wire drawn before Power has a visible mesh with geometry (%d wires3d of %d; extent %.1f mm)" % [t, wb.wires3d.size(), wb.backend.wires.size(), geo * 1000.0])
+	wb.backend.delete_wire(last_id); wb.sync_board(); await _frames(3)
+	ok(not wb.wires3d.has(last_id) and wb.backend.wires.size() == before_wires, "%s: removing the drawn wire takes its mesh away again (%d wires)" % [t, wb.backend.wires.size()])
+
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	wb = Workbench.new(); root.add_child(wb)
@@ -405,6 +435,11 @@ func _initialize() -> void:
 	var blinks := {}
 	var relaid := {}   # moves after which a moved lead was not born on the first frame: the lead the check is about
 	if OS.get_environment("WIRES_JOBS") != "": jobs = Array(OS.get_environment("WIRES_JOBS").split(","))   # a quick run while fixing (the suite runs all)
+	# H4: first, on their own boards, so the wire made here never touches the audits below
+	for t in ["1-3", "1-4", "2-1"]:
+		wb.backend.unlock_through(t); wb.start_job(t); await _frames(5)
+		wb.open_case(); await create_timer(1.2).timeout; await _frames(8)
+		await _drawn_wire_is_seen(t, wb.board)
 	for t in jobs:
 		wb.backend.unlock_through(t); wb.start_job(t); await _frames(5)
 		wb.open_case(); await create_timer(1.2).timeout; await _frames(8)   # the lid comes to rest on the mat (0.9 s)
