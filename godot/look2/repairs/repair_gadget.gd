@@ -94,6 +94,12 @@ func set_state(s: String, animate := true) -> void:
 			if opened: tw.tween_callback(func(): door.visible = false)
 		else: tw.tween_property(door, "transform", target, 0.8)
 
+## The service tray's box in world axes (the leads from the instruments cross its walls onto the board), or null before it is built.
+func tray_box() -> Variant:
+	if service == null: return null
+	var o := service.global_position
+	return AABB(Vector3(o.x - size.x * 0.5, o.y + Y_MAT, o.z - size.z * 0.5), size)
+
 ## The tray, the board's cable and the set's EHT lead are on the bench only while the case is open.
 func _show_service(on: bool) -> void:
 	if service: service.visible = on

@@ -145,7 +145,11 @@ func _process(dt: float) -> void:
 	layer.visible = true
 	if is_crt() and wb.scope and wb.scope.position.x < 0.02: wb.scope.position.x = 0.04   # the set stands left of the scope: the scope moves a little right
 	gadget.attach(wb.parts3d)
-	if wb.board: wb.board.visible = gadget.state == "open"   # the board comes out of the gadget with the tray: closed, only the gadget is on the bench
+	if wb.board:
+		wb.board.visible = gadget.state == "open"   # the board comes out of the gadget with the tray: closed, only the gadget is on the bench
+		# the supply's leads go to the board's posts: with no board out they are put away (they spanned the bench in the air to posts that are
+		# not there, R-1 and R-2 closed; art director 12-06)
+		if wb.cables_root: wb.cables_root.visible = wb.board.visible
 	gadget_q = wb.backend.frame.get("gadget", {}) if wb.backend.powered and wb.backend.frame.get("gadget", null) is Dictionary else {}
 	gadget.live(gadget_q, wb.backend.powered, dt)
 	_parts_live(dt)
