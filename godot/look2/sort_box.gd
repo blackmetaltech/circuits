@@ -15,7 +15,7 @@ const H := 0.022
 const FRONT_Z := 0.135    ## world z of the box's front edge (the parent is the bench origin)
 var front_z := FRONT_Z    ## this bench's front edge (R-3 stands the box further back, right of the tray)
 const TAG_H := 0.0125     ## the paper tag's height: a small tag, 18 to 20 px type at the work view (audit A5)
-const TAG_PX := 0.000078  ## metres per font pixel of the tag's text (the board-first camera is 1.3x closer: 0.000100 gave 25 to 27 px)
+const TAG_PX := 0.000067  ## metres per font pixel of the tag's text (12-06: the work view is 15 % closer again, 0.000078 gave 23 to 24 px; the board-first camera is 1.3x closer: 0.000100 gave 25 to 27 px)
 const SAMPLE_SCALE := 1.0  ## 0.7 (audit A5): a sample is the same size as the part on the board (it was 1.7x: the LED read twice its board size)
 
 var slots: Array = []      ## [{fam, item, cell: Node3D}] for the visible page
@@ -92,7 +92,7 @@ func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 		# beside the box. The value is large (7 mm: about 16 px cap at 1280x800 in view 1); the name and the price are on the hover tip
 		# (0.5: a price line small enough to fit the tab was 8 px on screen, under the 16 px floor).
 		var tab := Node3D.new(); tab.position = Vector3(0, H + 0.001, CD * 0.5 - WALL * 0.2); tab.rotation_degrees.x = -45.0; cell.add_child(tab); _tabs.append(tab)
-		MeshKit.add(tab, MeshKit.rounded_box(Vector3(CW - WALL * 1.6, TAG_H, 0.0006), 0.0008, 1), MeshKit.mat(Color(0.93, 0.90, 0.80), 0.85, 0.0, {"normal": 0.0}), Vector3(0, 0.0, 0))
+		MeshKit.add(tab, MeshKit.rounded_box(Vector3(CW - WALL * 1.6, TAG_H, 0.0006), 0.0008, 1), MeshKit.mat(Color(0.80, 0.77, 0.68), 0.85, 0.0, {"normal": 0.0}), Vector3(0, 0.0, 0))
 		var big := Label3D.new(); big.text = _tab_value(fam, it); big.font = load(Instruments3D.FONT_UI)
 		big.font_size = 64; big.pixel_size = TAG_PX; big.modulate = Color(0.08, 0.08, 0.09); big.outline_size = 0
 		big.position = Vector3(0, 0.0022, 0.0005); big.double_sided = false; tab.add_child(big); _labels.append(big)

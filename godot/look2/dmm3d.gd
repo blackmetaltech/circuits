@@ -23,7 +23,7 @@ func jack_dir() -> Vector3: return _tilt.global_transform.basis.z.normalized()
 
 func _init() -> void:
 	_tilt = Node3D.new(); _tilt.position = Vector3(0, 0.066, 0); _tilt.rotation_degrees.x = TILT; add_child(_tilt)
-	var yellow := MeshKit.mat(Color(0.64, 0.5, 0.11), 0.78, 0.0, {"normal": 0.35})
+	var yellow := MeshKit.mat(Color(0.52, 0.42, 0.13), 0.78, 0.0, {"normal": 0.35})
 	var grey := MeshKit.mat(Color(0.17, 0.175, 0.185), 0.5, 0.0, {"normal": 0.12})
 	# holster: rubber back and corner lips wrapping round the body
 	MeshKit.add(_tilt, MeshKit.rounded_box(Vector3(0.096, 0.188, 0.034), 0.009, 3), yellow, Vector3(0, 0, -0.005))
