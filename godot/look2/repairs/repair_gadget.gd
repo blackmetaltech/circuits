@@ -216,6 +216,7 @@ func _tape() -> void:
 	m.position = Vector3(0.0155, Y_MAT + 0.0166, 0.009)
 	_tone(m, 0.78)   # the bench lamp is close: the pale plastic read white
 	door = m.get_node_or_null("portable_cassette_player_lid")
+	if door: _tint(door, Color(0.30, 0.31, 0.35))   # art read 12-06 (grey on grey): the door a smoked charcoal frame, the body stays pale
 	var cas: Node3D = m.get_node_or_null("portable_cassette_player_casette")
 	if cas:   # the loose cassette goes into the well behind the door
 		cas.position = Vector3(-0.001, 0.019, 0.0095)
@@ -270,6 +271,20 @@ func _tone(n: Node, k: float) -> void:
 			var d := src.duplicate() as StandardMaterial3D
 			var a := src.albedo_color.a * (0.45 if src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 1.0)   # the window: see the cassette through it
 			d.albedo_color = Color(src.albedo_color.r * k, src.albedo_color.g * k, src.albedo_color.b * k, a)
+			mi.set_surface_override_material(i, d)
+
+## multiply a model's (already toned) materials by a colour: one material is shared by body and door, so the door gets its own copies
+func _tint(n: Node, c: Color) -> void:
+	for ch in n.get_children(): _tint(ch, c)
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_surface_override_material(i) as StandardMaterial3D
+			if src == null: src = mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if src == null: continue
+			var d := src.duplicate() as StandardMaterial3D
+			d.albedo_color = Color(src.albedo_color.r * c.r, src.albedo_color.g * c.g, src.albedo_color.b * c.b, src.albedo_color.a)
+			d.roughness = minf(1.0, src.roughness * 1.2)
 			mi.set_surface_override_material(i, d)
 
 ## headphones plugged in: a plug in the jack on the player's top edge, the lead across the mat, the band and two foam pads beside it
@@ -406,7 +421,7 @@ func _cd_lid_inside(lid_m: Node3D, R: float, lh: float, bev: float, cz: float, w
 	MeshKit.add(lid_m, _annulus(R - 0.0045, R - 0.0010, 72), MeshKit.mat(Color(0.20, 0.205, 0.215), 0.45, 0.2, {"normal": 0.5}), Vector3(0, 0.0006, cz), Vector3(PI, 0, 0))   # the rubbed seat ring
 	MeshKit.add(lid_m, MeshKit.rounded_box(Vector3(0.006, 0.0035, 0.0030), 0.0008), rib, Vector3(0, 0.0008, 2.0 * R - 0.0045))   # the latch hook
 	var st := Node3D.new(); lid_m.add_child(st); st.position = Vector3(0.0, lh - 0.0011, cz - R * 0.62); st.rotation = Vector3(PI, 0, 0)
-	MeshKit.add(st, MeshKit.rounded_box(Vector3(0.030, 0.0003, 0.011), 0.0006), MeshKit.mat(Color(0.86, 0.74, 0.22), 0.6, 0.0, {"normal": 0.1}))   # caution sticker
+	MeshKit.add(st, MeshKit.rounded_box(Vector3(0.030, 0.0003, 0.011), 0.0006), MeshKit.mat(Color(0.46, 0.38, 0.10), 0.75, 0.0, {"normal": 0.1}))   # caution sticker (dull: the lamp lit it like a lamp)
 	MeshKit.add(st, MeshKit.rounded_box(Vector3(0.030, 0.00035, 0.0025), 0.0004), MeshKit.mat(Color(0.08, 0.08, 0.08), 0.6), Vector3(0, 0.0, -0.0042))
 	MeshKit.label(st, "CLASS 1 LASER PRODUCT", 0.000026, Vector3(0, 0.0003, 0.0015), Color(0.08, 0.08, 0.08), false)
 	var scuff := MeshKit.mat(Color(0.60, 0.62, 0.66), 0.55, 0.6, {"alpha": 0.45, "normal": 0.0, "rough_tex": false})

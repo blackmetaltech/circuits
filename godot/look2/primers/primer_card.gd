@@ -96,10 +96,11 @@ func _ready() -> void:
 	demo_box = VBoxContainer.new(); demo_box.name = "Demo"; demo_box.add_theme_constant_override("separation", 6); v.add_child(demo_box)
 	formula_l = ui._lab(v, "", 22, BLUE, ui.f_mono, true); formula_l.name = "Formula"
 	var keys := HBoxContainer.new(); keys.add_theme_constant_override("separation", 10); keys.alignment = BoxContainer.ALIGNMENT_END; v.add_child(keys)
-	skip_b = ui._key(keys, "Skip", skip); skip_b.name = "Skip"
+	skip_b = ui._key(keys, "Skip", skip, "Esc"); skip_b.name = "Skip"
 	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; keys.add_child(sp)
-	back_b = ui._key(keys, "Back", func(): go(at - 1)); back_b.name = "Back"
-	next_b = ui._key(keys, "Next", next, "", true); next_b.name = "Next"
+	back_b = ui._key(keys, "Back", func(): go(at - 1), "\u2190"); back_b.name = "Back"
+	next_b = ui._key(keys, "Next", next, "\u2192", true); next_b.name = "Next"
+	for b in [skip_b, back_b]: _paper_key(b)
 	_layout(vs)
 	go(at)
 	get_viewport().size_changed.connect(func(): _layout(get_viewport().get_visible_rect().size); _reserve())
@@ -385,3 +386,23 @@ func pad_button(idx: int) -> void:
 		JOY_BUTTON_B, JOY_BUTTON_START: skip()
 		JOY_BUTTON_DPAD_UP: nudge(1)
 		JOY_BUTTON_DPAD_DOWN: nudge(-1)
+
+## Art read 12-06 ("buttons are still web pills"): on the paper the secondary keys are drawn keys, a cream keycap with an ink
+## outline and a deep skirt, the shortcut in a small cap inside (Esc, the arrows); Next stays the amber key.
+func _paper_key(b: Button) -> void:
+	var face := Color(0.93, 0.90, 0.82)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := (b.get_theme_stylebox(st) as StyleBoxFlat).duplicate() as StyleBoxFlat
+		sb.bg_color = face.darkened(0.06) if st == "hover" else (face.darkened(0.12) if st == "disabled" else face)
+		sb.border_color = Color(0.30, 0.26, 0.20) if st != "disabled" else Color(0.55, 0.50, 0.42)
+		sb.border_width_top = 2; sb.border_width_left = 2; sb.border_width_right = 2
+		b.add_theme_stylebox_override(st, sb)
+	var ink := Color(0.16, 0.13, 0.10)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(k, ink)
+	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.41, 0.35))
+	for c in b.get_children():
+		if c is PanelContainer:
+			var csb := ((c as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
+			csb.bg_color = Color(0, 0, 0, 0.06); csb.border_color = Color(0.30, 0.26, 0.20, 0.6)
+			(c as PanelContainer).add_theme_stylebox_override("panel", csb)
+			for l in c.get_children(): if l is Label: (l as Label).add_theme_color_override("font_color", Color(0.25, 0.21, 0.16))
