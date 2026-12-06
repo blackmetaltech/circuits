@@ -148,6 +148,10 @@ func _run() -> void:
 					var lb: AABB = lm.global_transform * lm.get_aabb()
 					var lp := wb.cam.unproject_position(lb.get_center() + Vector3(0, lb.size.y * 0.5, 0))
 					ok(not wb.last_failure.is_empty(), "1-1: the burn is explained before the swap")
+					# H11: "fresh" fits the same rating; the ticket says so and where a different one comes from
+					var burnt_tip := ""
+					for tl in wb.ui.find_children("*", "Label", true, false): if (tl as Label).text.contains("Right-click a burnt part"): burnt_tip = (tl as Label).text
+					ok(burnt_tip.contains("same rating") and burnt_tip.contains("parts bin"), "1-1: the burnt-part tip says the fresh part has the same rating and a different one comes from the bin (%s)" % burnt_tip)
 					wb._set_pick_hl(wb._pick_item(lp)); wb._right_click(lp); await _frames(3)
 					ok(wb.backend.arrived_burnt.is_empty() and wb.last_failure.is_empty(), "1-1: a fresh LED in the same holes, and the old burn text is gone (%s / %s)" % [wb.note, str(wb.last_failure.get("title", ""))])
 					wb.undo(); await _frames(2)
