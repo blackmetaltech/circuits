@@ -116,6 +116,7 @@ static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gr
 		var fr := fair(best.line, r, grid, own, priors, str(best.why).begins_with("shape: floats"))
 		if not fr.is_empty(): best = {"line": fr, "why": ""}; best_rank = 0
 	_count(best_rank > 0)
+	if _dbg == "all": print("BUILD %s %s -> %s rank %d why '%s' n %d" % [name, str(a), str(b), best_rank, str(best.why), best.line.size()])
 	if best_rank > 0:
 		if _log: print("LeadCurve: no clean curve for %s %s (%s) -> %s (%s): %s" % [name, str(a), str(da), str(b), str(db), str(best.why)])
 	return {"line": best.line, "ok": best_rank == 0, "why": best.why}
@@ -973,7 +974,8 @@ static func shape(l: PackedVector3Array, r: float, grid: Dictionary) -> String:
 		if q4.y <= FLOOR + r + 0.002: touch = true
 		elif not touch:
 			for sl in CableRoute.cands(grid, AABB(q4, Vector3.ZERO).grow(r + 0.004)):
-				if CableRoute.inside(sl, q4, r + 0.003): touch = true; break
+				# (a lead lying on a laid jumper is not resting: the wire check does not count jumpers as what holds a lead up)
+				if not str(sl[1]).begins_with("wire ") and CableRoute.inside(sl, q4, r + 0.003): touch = true; break
 	var chord := a0.distance_to(b0)
 	if chord > 0.06 and total > chord * 1.03 and not touch: return "shape: floats"
 	return ""
@@ -996,7 +998,8 @@ const FAIR_GRAVITY := 0.0003  ## a curve that floats is let down this much a rou
 ## hundred points). Returns the faired line, or [] when none is clean.
 const FAIR_R := 0.0095       ## a point where the line bends tighter than this is smoothed
 const FAIR_TURN := 52.0      ## ... or where it turns more than this (degrees) within 10 mm
-static func fair(line: PackedVector3Array, r: float, grid: Dictionary, own: Array, priors: Array, sag := false) -> PackedVector3Array:
+static func fair(line: PackedVector3Array, r: float, grid: Dictionary, own: Array, priors: Array, sag_first := false) -> PackedVector3Array:
+	var sag := sag_first
 	var sm := _samples(line, FAIR_STEP)
 	var n := sm.size()
 	if n < 12: return PackedVector3Array()
@@ -1033,7 +1036,8 @@ static func fair(line: PackedVector3Array, r: float, grid: Dictionary, own: Arra
 				print("  fair after %d rounds: %s" % [round_, why])
 				if round_ == 23 and _dbg == "fair": for i in range(n): print("    P %d s=%.1f %s flag %d" % [i, float(sm[i][1]) * 1000.0, str((P[i] * 1000.0).snapped(Vector3.ONE * 0.1)), flag[i]])
 			if not why.begins_with("shape"): return PackedVector3Array()
-			if not sag:
+			if why == "shape: floats" and not sag: sag = true; tail = 0   # smoothing lifted it off what held it: let it down
+			elif not sag:
 				if tail >= 20: return PackedVector3Array()
 				tail += 1
 		var Q := P.duplicate()
@@ -1063,6 +1067,10 @@ static func fair(line: PackedVector3Array, r: float, grid: Dictionary, own: Arra
 					if not CableRoute.inside(sl, q, gr): continue
 					var xf: Transform3D = sl[2]
 					var g: AABB = (sl[3] as AABB).grow(gr)
+					if str(sl[1]).begins_with("wire "):   # a laid jumper: the lead goes over it, never under or beside
+						var top := _vspan_top(xf, g, q.x, q.z)
+						if top > q.y: q.y = top + 0.0001; moved = true
+						continue
 					var ql: Vector3 = xf * q
 					# the box is pushed out of as a box with rounded edges (FAIR_ROUND, less on a thin box): a lead draped over a corner
 					# keeps a bend of at least that radius instead of a point
