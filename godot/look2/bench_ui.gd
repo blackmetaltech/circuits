@@ -372,10 +372,12 @@ func _title() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var v := _plate(Vector2.ZERO, "")
 	var strip: PanelContainer = v.get_parent()
-	strip.custom_minimum_size = Vector2(maxf(vs.x * 0.30, 460.0), vs.y); strip.size = strip.custom_minimum_size
+	# 12-06 (Sigrid: a flat strip down the whole left edge, the bench a crop behind it): a plate the size of its keys, set in from the
+	# corner, so the bench shows on every side of it
+	var sw := clampf(vs.x * 0.25, 420.0, 560.0)
+	strip.custom_minimum_size = Vector2(sw, 0); strip.position = Vector2(maxf(vs.x * 0.045, 24.0), maxf(vs.y * 0.08, 24.0))
 	v.add_theme_constant_override("separation", 10)
-	var top := Control.new(); top.custom_minimum_size = Vector2(0, vs.y * 0.06); v.add_child(top)
-	_lab(v, "CIRCUITS", 44, TXT, f_engr)
+	_lab(v, "CIRCUITS", 56, TXT, f_engr)
 	_lab(v, "A repair bench for electronics.", 19, Color(0.80, 0.82, 0.84), f_sans, true)
 	var gap := Control.new(); gap.custom_minimum_size = Vector2(0, 14); v.add_child(gap)
 	var dim := Color(0.70, 0.73, 0.76)
@@ -387,7 +389,7 @@ func _title() -> void:
 		_lab(v, "Six devices to probe, break and step through.", 17, dim, f_sans, true)
 		_key(v, "Free bench", func(): bench.start_free())
 		_lab(v, "Any part, the supply, the scope and the meter.", 17, dim, f_sans, true)
-		var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(fill)
+		var fill := Control.new(); fill.custom_minimum_size = Vector2(0, 18); v.add_child(fill)
 		_key(v, "Settings", func(): title_settings = true; _rebuild())
 		_key(v, "Quit", func(): bench.get_tree().quit())
 	else:
@@ -402,7 +404,7 @@ func _title() -> void:
 		var row2 := HFlowContainer.new(); row2.add_theme_constant_override("h_separation", 8); row2.add_theme_constant_override("v_separation", 6); v.add_child(row2)
 		_key(row2, "Cute on" if bench.cute else "Cute off", func(): bench.set_cute(not bench.cute), "", false, bench.cute)
 		_key(row2, "Sound on" if bench.sfx.enabled else "Sound off", func(): bench.set_sound(not bench.sfx.enabled), "", false, bench.sfx.enabled)
-		var fill2 := Control.new(); fill2.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(fill2)
+		var fill2 := Control.new(); fill2.custom_minimum_size = Vector2(0, 18); v.add_child(fill2)
 		_key(v, "Back", func(): title_settings = false; _rebuild())
 	first.call_deferred("grab_focus")
 	_lab(v, "v%s" % str(ProjectSettings.get_setting("application/config/version", "")), 15, Color(0.56, 0.60, 0.65), f_mono)

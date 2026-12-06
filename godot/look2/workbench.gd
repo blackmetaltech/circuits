@@ -176,6 +176,7 @@ func _low_tier() -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale = 0.75
 	for n in find_children("*", "DirectionalLight3D", true, false): (n as DirectionalLight3D).shadow_enabled = false
 	if lamp: lamp.light_size = 0.0; lamp.shadow_blur = 1.0
+	if lamp_core: lamp_core.shadow_enabled = false; lamp_core.light_size = 0.0
 	env.glow_intensity = 0.4; env.adjustment_enabled = false
 
 ## ------------------------------------------------------------------------------------------------ environment and light
@@ -186,7 +187,7 @@ func _env() -> void:
 	pm.panorama = load("res://look2/assets/hdri/artist_workshop_1k.hdr"); pm.energy_multiplier = 0.35
 	sky.sky_material = pm; env.sky = sky
 	env.background_mode = Environment.BG_SKY
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.35
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.22
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.0
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.04; env.glow_hdr_threshold = 1.1; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
@@ -284,6 +285,7 @@ func _esd_mat() -> void:
 		pts.append(Vector3(0.31 + t * 0.25, 0.006 + 0.004 * sin(t * 50.0), -0.14 - t * 0.2 + 0.004 * cos(t * 50.0)))
 	MeshKit.add(self, MeshKit.tube(pts, 0.0018, 6), MeshKit.mat(Color(0.05, 0.08, 0.12), 0.5))
 
+var lamp_core: SpotLight3D
 func _lamp() -> void:
 	var base_p := Vector3(-0.62, 0, -0.28)
 	var dark := MeshKit.m("anodised")
@@ -304,11 +306,16 @@ func _lamp() -> void:
 	MeshKit.add(shade_node, shade, sm, Vector3(0, 0, -0.04), Vector3(-PI / 2, 0, 0))
 	var bulb := SphereMesh.new(); bulb.radius = 0.022; bulb.height = 0.044
 	MeshKit.add(shade_node, bulb, MeshKit.mat(Color(1, 0.9, 0.75), 0.3, 0.0, {"emission": Color(1.0, 0.82, 0.6), "emission_energy": 8.0}), Vector3(0, 0, -0.06))
-	lamp = SpotLight3D.new(); lamp.light_color = Color(1.0, 0.76, 0.50); lamp.light_energy = 4.2; lamp.spot_range = 1.6; lamp.spot_angle = 52.0; lamp.spot_angle_attenuation = 1.2
+	lamp = SpotLight3D.new(); lamp.light_color = Color(1.0, 0.76, 0.50); lamp.light_energy = 1.0; lamp.spot_range = 1.6; lamp.spot_angle = 30.0; lamp.spot_angle_attenuation = 1.2
 	lamp.shadow_enabled = true; lamp.light_size = 0.04 if quality == "high" else 0.0; lamp.shadow_blur = 1.5; lamp.light_volumetric_fog_energy = 0.6
 	shade_node.add_child(lamp); lamp.position = Vector3(0, 0, -0.07)
+	# 12-06 round 2 (Sigrid): the lamp's hot core lands on the case, so the work is the brightest thing in the frame and the bin,
+	# the mat and the instruments fall off around it (squint test: case first, instruments second)
+	lamp_core = SpotLight3D.new(); lamp_core.light_color = Color(1.0, 0.86, 0.68); lamp_core.light_energy = 4.5; lamp_core.spot_range = 1.6
+	lamp_core.spot_angle = 15.0; lamp_core.spot_angle_attenuation = 1.6; lamp_core.shadow_enabled = quality != "low"; lamp_core.light_size = lamp.light_size
+	lamp_core.light_specular = 0.4; shade_node.add_child(lamp_core); lamp_core.position = Vector3(0, 0, -0.07)
 	# a soft overall fill from the lamp bouncing off the wall
-	var fill := OmniLight3D.new(); fill.light_color = Color(1.0, 0.85, 0.7); fill.light_energy = 0.3; fill.omni_range = 2.0; fill.position = Vector3(-0.3, 0.9, -0.3); add_child(fill)
+	var fill := OmniLight3D.new(); fill.light_color = Color(1.0, 0.85, 0.7); fill.light_energy = 0.15; fill.omni_range = 2.0; fill.position = Vector3(-0.3, 0.9, -0.3); add_child(fill)
 	# bounce: the lamp pool on the oak and mat throws warm light back up under the instruments
 	var bounce := OmniLight3D.new(); bounce.light_color = Color(1.0, 0.70, 0.45); bounce.light_energy = 0.55; bounce.omni_range = 0.55; bounce.omni_attenuation = 1.6
 	bounce.position = Vector3(-0.08, 0.035, 0.0); bounce.shadow_enabled = false; bounce.light_specular = 0.0; add_child(bounce)
@@ -418,10 +425,12 @@ func _new_class(cname: String) -> Node3D:
 
 ## 0.7 (audit A5): the meter stands right of the case, under the supply's terminals and clear of the case lid at 0.65 of its size: at full size it covered the
 ## red post and the OUTPUT and TEST keys, or the lid, wherever the board-first camera left room (look2_bench_frame_flow scans it).
-const DMM_SCALE := 0.65
+const DMM_SCALE := 0.55
+const DMM_AT := Vector3(0.13, 0, 0.087)   ## 12-06 round 2: in by the case, wholly in frame; a repair's set view moves it 2 cm in (_layout_for_ticket)
 func _instruments() -> void:
 	scope = _new_class("Scope3D"); psu = _new_class("Psu3D"); dmm = _new_class("Dmm3D"); mcu = _new_class("Mcu3D"); fan = _new_class("Fan3D")
-	var spots := [[scope, Vector3(-0.31, 0, -0.25), 14.0], [psu, Vector3(0.25, 0, -0.25), -22.0], [dmm, Vector3(0.24, 0, 0.02), -28.0], [mcu, Vector3(-0.19, 0.003, 0.13), 90.0], [fan, Vector3(0.11, 0.003, -0.11), -18.0]]
+	# 12-06 round 2: the supply further right and back (its posts above the meter), the meter in by the case, wholly in frame at 16:9 and 16:10
+	var spots := [[scope, Vector3(-0.31, 0, -0.25), 14.0], [psu, Vector3(0.297, 0, -0.312), -32.0], [dmm, DMM_AT, -24.0], [mcu, Vector3(-0.19, 0.003, 0.13), 90.0], [fan, Vector3(0.11, 0.003, -0.11), -18.0]]
 	for s in spots:
 		if s[0] == null: continue
 		var n: Node3D = s[0]; add_child(n); n.position = s[1]; n.rotation_degrees.y = s[2]
@@ -490,12 +499,16 @@ func set_view(v: int, snap := false) -> void:
 ## solved so the case sits at CASE_X of the width with its front edge and the bin's tags above CASE_FLOOR of the height, then leans up to 12 mm
 ## toward the job's connectors and parts. The instruments fit around that: the scope's top edge and the meter's display may be cut (the
 ## meter chip then carries the reading); look2_bench_frame_flow holds what stays.
-const CASE_SHARE := 0.40
+const CASE_SHARE := 0.46   # 12-06 round 2 (Sigrid): 0.40 left the board small in a wide mat; the set moved in to keep the meter whole in frame
 const CASE_X := 0.485
 const CASE_FLOOR := 0.895
+const WORK_YAW := 2.0
+const WORK_PITCH := -24.0
 func work_pose(aspect: float) -> Array:
 	var a := clampf(aspect, 1.3, 2.4)
-	var yaw := deg_to_rad(8.0); var pitch := deg_to_rad(-27.0)
+	# 12-06 (Sigrid, audit-1206): from 8 deg and -27 deg the scope's top, the supply's displays and the meter's display all fell off the
+	# frame; square on and 3 deg flatter, with the case a little left, the whole set (scope, supply, meter) stands in the picture
+	var yaw := deg_to_rad(WORK_YAW); var pitch := deg_to_rad(WORK_PITCH)
 	var d := 0.65 * sqrt(1.78 / a)
 	var tg := (board_centre() if board != null else Vector3(0, 0.02, 0.07)) + Vector3(0.02, 0.02, -0.14)
 	if board == null or case_node == null: return [tg, yaw, pitch, d]
@@ -824,7 +837,8 @@ func _layout_for_ticket() -> void:
 	var fan_job := (mode == "free" and testbed_device in ["", "fan"]) or (mode != "free" and ticket_id == TICKET)
 	if fan: fan.visible = fan_job
 	if mcu: mcu.visible = fan_job
-	if scope: scope.position = Vector3(-0.05, 0, -0.30) if fan_job else Vector3(0.0, 0, -0.29); scope.rotation_degrees.y = 6.0 if fan_job else 0.0
+	if scope: scope.position = Vector3(-0.05, 0, -0.25) if fan_job else Vector3(0.006, 0, -0.265); scope.rotation_degrees.y = 6.0 if fan_job else 0.0
+	if dmm: dmm.position = DMM_AT + (Vector3(-0.005, 0, -0.03) if repair_desk != null and repair_desk.is_crt() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO))
 	if fan: fan.position = Vector3(0.085, 0.003, -0.15)   # 0.7: on the mat (3 mm). D-bench-ch45: at 0.17 it stood in front of the bench supply's display
 	if iso_box == null and not backend.mains.is_empty(): iso_box = IsoBox.new(); add_child(iso_box); iso_box.set_meta(CableRoute.META_GROUP, true)
 	if iso_box:
@@ -836,7 +850,7 @@ func _layout_for_ticket() -> void:
 		# 12-01 (R-3 still: in front of the meter it stood large in the foreground, vent side to the camera, over the meter's jacks): on a
 		# repair it stands left of the tray, its plate and outlet turned to the camera and towards the L and N pads on the board's left edge
 		if repair_desk != null: iso_box.position = REPAIR_ISO_AT; iso_box.rotation_degrees.y = REPAIR_ISO_YAW
-		else: iso_box.position = Vector3(0.124, 0.0, 0.03); iso_box.rotation_degrees.y = 0.0
+		else: iso_box.position = Vector3(0.18, 0.0, -0.095); iso_box.rotation_degrees.y = -35.0
 	# the parts bin: front left of the case; on the television (its card docks on the left, under the ticket) front right, where the card
 	# cannot reach it
 	if sort_box:
@@ -2535,7 +2549,7 @@ func _end_name(pad: Vector2i) -> String:
 
 ## ------------------------------------------------------------------------------------------------ the sorting box (the parts tray)
 
-const SORT_BOX_AT := Vector3(-0.17, 0.0, 0.127)   ## front left of the case, below the ticket at 1280x800
+const SORT_BOX_AT := Vector3(-0.154, 0.0, 0.127)   ## front left of the case, below the ticket at 1280x800
 const REPAIR_BIN_AT := Vector3(0.115, 0.0, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
 const REPAIR_BIN_YAW := -6.0
 const REPAIR_ISO_AT := Vector3(-0.14, 0.0, -0.01)## R-3: the isolation transformer left of the tray

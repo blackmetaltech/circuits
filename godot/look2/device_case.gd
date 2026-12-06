@@ -118,7 +118,7 @@ func build(inner: Vector2, ticket_id: String, title: String, customer: String) -
 	MeshKit.label(lid, "SERVICE: REMOVE 4 SCREWS", 0.000042, Vector3(size.x * 0.22, 0.0032, 0.026), Color(0.25, 0.25, 0.27), true)
 	_lid_props(ticket_id, accent, shell)
 	_lid_closed = Transform3D(Basis(), Vector3(0, size.y - 0.0165 + 0.0025, 0))
-	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(14.0)).rotated(Vector3.FORWARD, deg_to_rad(0.0)), Vector3(size.x + 0.055, -0.014, size.z * 0.75))
+	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(4.0)), Vector3(size.x * 0.1, -0.014, size.z * 1.3))   # 12-06 round 2: in front of the case, under the rail: front right it crossed the meter's display while it swung
 	lid.transform = _lid_closed
 	# paper work-order tag on the mat at the case's front-left corner, tied to it with string; matte, not white, so the lamp does not blow it out
 	tag = Node3D.new(); add_child(tag)
