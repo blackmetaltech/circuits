@@ -12,14 +12,14 @@ import { newTicketProgress, type NodeState } from './state';
 import { repairsEn } from '../locales/repairs.en';
 import { volts } from './charge';
 
-const IDS = ['R-1', 'R-2', 'R-3'] as const;
+const IDS = ['R-1', 'R-2', 'R-3', 'R-4', 'R-5', 'R-6', 'R-7'] as const;
 const def = (id: string) => LEVEL_DEFS.find((d) => d.id === id)!;
 /** Abbreviations an electronics learner reads on any bench. */
-const ABBREV = new Set(['HV', 'DC', 'AC', 'LED', 'CD', 'CRT', 'ESR', 'RPM', 'OK', 'TEST', 'OFF', 'ON', 'RMS', 'PCB', 'IC', 'NPN', 'PNP']);
+const ABBREV = new Set(['HV', 'DC', 'AC', 'LED', 'CD', 'CRT', 'ESR', 'RPM', 'OK', 'TEST', 'OFF', 'ON', 'RMS', 'PCB', 'IC', 'NPN', 'PNP', 'LM7805']);
 /** English words set in capitals for weight: a warning sticker ("HIGH VOLTAGE") and the board rule's emphasis ("ARE joined", "the MINUS leg"). */
 const EMPHASIS = new Set(['HIGH', 'VOLTAGE', 'ARE', 'MINUS', 'NOT', 'ONLY']);
 /** The silk labels the repair boards may print on their connector posts (reviewed 11-30). "BPLUS" is not one: it was an id, not a label. */
-const SILK = new Set(['GND', 'BATT', 'MOT', 'V5', 'RAIL', 'L', 'N']);
+const SILK = new Set(['GND', 'BATT', 'MOT', 'V5', 'RAIL', 'L', 'N', 'VCC', 'INL', 'INR', 'AMPL', 'AMPR', 'SPKL', 'SPKR', 'CELLS', 'VDD', 'SND', 'RAW', 'OSC', 'SW', 'BASE', 'OUT']);
 const RAW_FLOAT = /\d\.\d{5,}|\b0\.0{3,}\d|\d[eE][-+]?\d/;
 const SOLVER = /\b[vip]\([a-z0-9#@,\- ]+\)|\b[xf]\d+\b/;
 

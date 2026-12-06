@@ -2,7 +2,7 @@
 
 Everything in `docs/API-CH1.md` .. `API-CH5.md` still holds. Level data: `src/data/levels/R-1.ts`, `R-2.ts`, `R-3.ts` (each header carries its hand calculation and the
 solver's numbers); oracles: `src/engine/repairs.test.ts`; the three tickets are also in the arrived-faulty list of `src/engine/repair.test.ts`. Strings:
-`src/locales/repairs.en.ts`. Parts: `src/data/parts/repairs.ts`. Engine status: engine and tests only. No Godot front end, no wiki page and no workbench stills yet.
+`src/locales/repairs.en.ts`. Parts: `src/data/parts/repairs.ts`. Engine status: R-1 .. R-3 have a Godot front end (workbench and repair desk) and no wiki page or stills yet. R-4 .. R-7 (below) are engine and tests only and are gated.
 
 ## Ids, chapter and unlocking
 
@@ -189,4 +189,109 @@ of the marking.
 - The bench is a pure transient from zero and does not see the stored charge. Stored charge is a live-bench and edit-guard matter only.
 - The supply's own drain after unplugging (the regulator and line stage running the rail down for a few hundred ms) is not modelled. The capacitor keeps the voltage it had at the instant of
   unplugging.
-- No front end yet. `godot/stall/engine_bench.gd` REFS entries for the three tickets are in the lead's report (not edited here).
+- R-4 .. R-7 have no front end yet (see "Gating"). `godot/stall/engine_bench.gd` REFS entries for them are not written.
+
+---
+
+# R-4 .. R-7: boombox, handheld game, video recorder, pager (engine only, gated)
+
+Level data: `src/data/levels/R-4.ts` .. `R-7.ts` (each header: the hand calculation and the solver's numbers). Oracles: `src/engine/repairs-gadgets.test.ts` (33 tests). Strings: `src/locales/repairs.en.ts`.
+Concept cards: `src/engine/primer.ts` (`cardR4` .. `cardR7`, demo values in `PRIMER_DEMO`). Customers (region packs, id -> global / in): `boombox` Max / Kabir, `handheld` Pia / Meera,
+`videorecorder` Mr. Okoye / Mr. Iyer, `pager` Dr. Vale / Dr. Nair (na copies global). No brand names anywhere. All four are chapter 9, scope: R-4 `must`, R-5 .. R-7 `stretch`.
+
+Chain (`after`): R-4 after R-3, R-5 after R-4, R-6 after R-5, R-7 after R-6.
+
+## Gating
+
+The four levels carry `gated: true` (`LevelDef.gated`, `src/data/levels/types.ts`). A gated level is a level whose engine is finished and whose gadget the front end does not draw yet. What the flag does:
+
+- `tickets` (the campaign list) leaves gated levels out. `tickets(true)` (argument `true`) lists them all, for tests.
+- `chapterMap(9)` leaves them out, so the chapter's star total and its "complete" flag still count R-1 .. R-3 only, and the workbench's job list (`workbench.gd` lists "R-1", "R-2", "R-3" by id) is unchanged.
+- `openTicket('R-4')` and the rest of the engine still work by id, with the full feature set: the engine tests, `refActions` and the generic suites (valid-build, spec-unit, number-text, repairs-text, primers, locales, regions) all cover the four levels.
+- The wiki skips chapter 9 already (`WIKI_PENDING`).
+
+**To un-gate** a level: delete `gated: true` from its file, add its id to the workbench's job list in the front end, and teach the front end the gadget kind (`boombox`, `handheld`, `vcr`, `pager`: the tag and the picture below).
+No test changes are needed. When all four are un-gated the `gated` flag and its two filters can go.
+
+## Engine additions
+
+- `LevelDef.gated`; `GadgetDef.kind` is `'tape' | 'cd' | 'crt' | 'boombox' | 'handheld' | 'vcr' | 'pager'`; `GadgetDef.ref` (R-4: the good channel's probe, `v(spkl)`), summarised by `live.watch2` alongside `live.watch` (`LiveCfg.watch2`, same four numbers).
+- The `gadget` query for the new kinds (`gadgetOfLater`, `src/engine/gadget.ts`): `value`, `unit`, `lo`, `hi`, `amount`, `ratio`, `note` as above, plus `extra` and (handheld) `resets`.
+  With a burnt part on the board the gadget cannot work (as for R-1 .. R-3), but R-6 still reports the dead set instead of "starting up".
+- Explainers: `explain.rep.boombox.*`, `handheld.*`, `pager.*`, `vcr.*` in `src/sim/explain.ts` (`RepCtx`, built in `src/engine/queries.ts`). Every one names the part the player can point at and gives the measured number.
+- Catalogue: `bat-spring` (steel, gold; 0.05 Ω, game-defined fixture, unverified) and `cells-aa` (2xAA: 3.0 V behind 2 x 0.146 Ω from `bat-aa`; fixture). Prices in `src/regions/global/prices.ts`. R-6 uses the existing `fuse` (0.4 A, 1 A) and `1n4007`, `lm7805`, `xfmr-12`, `load-cc`; R-7 the existing `ind-pwr`, `1n5819`, `2n2222a`; R-4 `2n3904`, `2n3906`, `1n4148`, `speaker-8`.
+- Four rules that every level here follows, for anyone adding a fifth: (1) the bench must measure the part on trial, so a jumper across it cannot win (R-5 `contact`, R-6 `fusecarry`, R-7 `drive`: a probe of the part's own current or drop, with a floor above zero; with the part missing the bench says "not on the board yet"). (2) A fixed wire must not end on a pad of a removable part: `deletePart` takes it with the part. (3) Each wire may cross at most one other wire and share no edge with one (the engine prints a sentence for each, and the text suite forbids a sentence said twice). (4) `advance` takes 1 to 8 frames at a time; the live gadget of these levels needs about 15 to 40 frames to settle (the constant-current loads switch on after 30 ms).
+
+## R-4 Boombox (`gadget.kind: 'boombox'`)
+
+- **New concept (one line):** tracing a signal with the scope and comparing a bad channel with a good one: the fault is invisible to DC volts, which every earlier job used.
+- **Customer:** "the left plays, the right is silent". Spec: right speaker 0.9 to 1.5 V peak to peak at 1 kHz and at 100 Hz (`level` on `v(spkr)`, metric `vpp`), plus the ratings row.
+- **Board (24 x 16):** connectors `VCC` (11,0) rail, `GND` (11,15), `INL` (7,9) and `INR` (19,9) sources, `AMPL` (8,6), `AMPR` (20,6), `SPKL` (11,7), `SPKR` (23,7) probes. Supplies: `psu9` bench 12 V (the id is old), `srcl` and `srcr` pin sine, 0.9 V peak, 50 Ω, 1 kHz.
+  Per channel (left fixed `f1`..`f11`, right removable `x1`..`x9`, 12 columns further right): R1 and R2 680 Ω `res-cf` (1,1) and (1,9) rot 1; D1, D2 `1n4148` (4,2), (4,7) rot 1; Q1 `2n3904` (6,1), Q2 `2n3906` (6,12);
+  Re1, Re2 1 Ω (9,2), (9,7) rot 1; Cout `cap-el` 1000 µF 16 V (10,5) rot 1; input capacitor 47 µF (6,7) and speaker `speaker-8` (10,8) rot 1, both fixed in both channels. Nets: VCC bus, base ladder (BU, MID, BL), emitters, the amp node (AMP post, Cout +), SPK (Cout -, speaker, SPK post), GND bus.
+- **Fault:** right Cout has drift 0.001 (1 µF instead of 1000 µF): open for signal. **Fix actions:** `setValue x9 <C>` (220 µF, 470 µF, 1000 µF pass; 100 µF and 47 µF fail the 100 Hz row at 0.65 V and 0.35 V; 10 µF fails both) or `deletePart x9`, `placePart cap-el`, `addWire`. `refActions` fits a fresh 1000 µF.
+- **Test points (good / faulty):** DC volts to GND on AMPL and AMPR: 6.02 V and 6.00 V (equal in both states: DC cannot tell); on SPKL and SPKR: 0.01 V and 0.04 V (the meter catches a little swing). Scope at 1 kHz, peak to peak: AMPL 1.2 V, AMPR 1.2 V, SPKL 1.2 V, SPKR 1.21 V fixed / 0.078 V arrived.
+  Ohms across Cout (power off): not a test, the bench has no capacitance range; trace with the scope.
+- **`works` signal:** peak to peak of `v(spkr)` over the last frame inside 0.9 to 1.5 V (`g.lo`, `g.hi`), and nothing burnt. `value` = that swing; `extra` = the left channel's swing; `ratio` = right / left; `note` says silent (under 10 % of the left), faint, loud, or both play.
+- **Fixed, visible:** both speaker cones move with equal amplitude (`ratio` near 1); the right cone is still, or barely moves, on arrival.
+- **Physical form:** a stereo radio-cassette about 45 x 20 x 18 cm. A plastic back panel (5 screws) lifts off and the main board lies flat under the tape deck, in sight with the deck lifted. The two speakers sit in the front corners; the right speaker's lead comes
+  to a two-pin socket on the board. The amplifier is a small heatsink-less stage at the right edge of the board, with a tall electrolytic beside it: the one to test.
+- **Wrong fixes tested:** a fresh resistor in the stage (the dried capacitor stays, named); 47 µF and 100 µF (only the 100 Hz row fails, "a bigger capacitor passes more of the low pitch"); a wire across Cout (refused by the straight-wire rule: AMPR joined to SPKR).
+
+## R-5 Handheld game (`gadget.kind: 'handheld'`)
+
+- **New concept (one line):** voltage drop and series resistance under load: a loss that exists only when the load is on, found by measuring loaded and unloaded and across each part of the supply path.
+- **Customer:** "plays until the sound comes on, then dims and restarts". Specs (conditions `sound on`, `sound on, tired cells` where the cells' resistance is 0.8 Ω): `reset` lowest VDD at least 2.4 V; `screen` average VDD at least 2.6 V; `contact` the spring's own drop from 0.5 mV to 0.1 V (the spring is in the path and good).
+- **Board:** connectors `CELLS` (2,2) rail, `VDD` (22,2) probe, `SND` (2,9) source, `GND` (2,14). Fixed: `f1` `cells-aa` (3,2), `f2` `load-cc` 12 mA (20,4) rot 1, `f3` `cap-el` 150 µF 10 V (22,4) rot 1, `f4` `speaker-8` (18,4) rot 1, `f5` 15 Ω (12,11), `f6` `2n2222a` (8,13), `f7` 680 Ω (9,8) rot 1.
+  Removable: `x1` `bat-spring` at (11,2) (pins (11,2) and (17,2)), wires `xw1` [(9,2),(11,2)] and `xw2` [(17,2),(19,2)]. Supplies: `batt` 3.0 V battery on CELLS, `snd` pin 3 V, 100 Ω, 2 kHz, 50 %. Selector `sound` (off / on; initial off).
+- **Fault:** `x1` drift 200: 10 Ω instead of 0.05 Ω. **Fix actions:** `swapVariant x1 gold` or `steel`, or `deletePart x1` then `placePart bat-spring` and its two wires. A larger capacitor in parallel with `f3` fails (average stays 2.34 V); a jumper across the spring fails `contact`.
+- **Test points:** DC volts across the spring (red CELLS (2,2), black VDD (22,2)): sound off 0.124 V arrived / 0.004 V fixed; sound on 0.59 V / 0.004 V. VDD to GND with the sound on: 2.41 V arrived (average) / 3.00 V fixed. Bench: lowest VDD 2.30 V (arrived) and 2.90 V (fixed); average 2.34 V and 2.94 V.
+- **`works` signal:** last frame's lowest VDD at least 2.4 V (`resets` false) and its average at least 2.6 V. `value` = average VDD, `extra` = lowest VDD, `amount` = average / 3 V. With the sound off the arrived set works (it plays): switch the `sound` selector to see the fault.
+- **Fixed, visible:** the picture holds at full contrast and the game keeps playing when the beeper sounds; arrived with sound on: the picture dims (below 2.6 V) and the game restarts (below 2.4 V), the restart repeating each time the beep starts.
+- **Physical form:** a handheld about 14 x 8 x 3 cm. The back has a battery door (one screw) over two cells in series; the spring contact is the metal tab at the positive end of the compartment, with a white crust of leaked cell on it. The board sits behind the screen and is reached by 4 more screws; the sound pin and the beeper are on its lower edge.
+
+## R-6 Video recorder (`gadget.kind: 'vcr'`, mains)
+
+- **New concept (one line):** root-cause repair: the dead set's symptom (an opened fuse) is not its cause (a shorted bridge diode); test with ohms, power off, before replacing anything.
+- **Safety (reused, no new system):** `mains: true` with the 4-1 / R-3 pattern. The mains side is NOT opened: `xfmr-12` is fixed at (8,2), L (2,2) and N (2,6) are wired to its primary under the keep-out `{x:0, y:0, w:10, h:8}`; nothing can be placed or wired there. The job is on the secondary, 12 V rms behind the isolation transformer.
+  The mains safety card (`readSafety`) must be read before `power` (`refActions` does). The ticket stores no charge (no `charge` block): the 1000 µF reservoir is at 14 V, which the card's wording covers.
+- **Customer:** "completely dead, no display and no motor; the fuse has opened". Specs (mains 207, 230, 253 V): `logic` mean of `v(v5)` 4.85 to 5.15 V; `headroom` lowest `v(raw)` at least 10 V; `ripple` `v(raw)` peak to peak at most 2.5 V; `fusecarry` rms of the fuse's current at least 0.05 A; `protect` safety, a fuse rated 0.3 to 1.5 A on the board; ratings.
+- **Board:** connectors `L` (2,2), `N` (2,6) role mains, `RAW` (20,2), `V5` (20,10) probes, `GND` (2,14). Fixed: `f1` `xfmr-12` (8,2) (S1 (12,2), S2 (12,6)), `f2` `load-cc` 60 mA on V5 (23,8) rot 1, `f3` `load-cc` 140 mA on RAW (22,8) rot 1.
+  Removable: `x1` F1 `fuse` 1 A (13,2) rot 1 (pins (13,2), (13,8)); `x2` D1 `1n4007` (15,8) rot 3 (A (15,8), K (15,4)); `x3` D2 (19,8) rot 3; `x4` D3 (15,14) rot 3 (A (15,14), K (15,10)); `x5` D4 (19,14) rot 3; `x6` C1 `cap-el` 1000 µF 25 V (21,4) rot 1;
+  `x7` U1 `lm7805` TO220 (23,1) rot 1 (IN (23,1), GND (23,3), OUT (23,5)). 18 removable wires `xw1`..`xw18` (see the level file). Nets: S1 - F1 - AC1 (D1 anode, D3 cathode); S2 - AC2 (D2 anode, D4 cathode); RAW (D1, D2 cathodes, C1 +, U1 IN, the 140 mA load, the RAW post); GND; V5 (U1 OUT, the 60 mA load, the V5 post).
+- **Fault:** arrives with `smoked: [0, 3]`: F1 open and D3 shorted (0.5 Ω), both free to replace (the bench refuses them while they stay: `smoke.refused`). **Fix actions:** replace both: `deletePart x1`, `deletePart x4`, then `placePart` a `fuse` 1 A and a `1n4007` at the same places (dangling wires: only the one at D3's cathode goes, `addWire [(15,10),(15,8)]`
+  restores it). `refActions` does this with `p1` .. `p7`. Replacing only one is refused by name. A 0.4 A fuse opens on the switch-on pulses (rail dead, "is rated 0.4 A and opens on the charging pulses"); a wire in place of the fuse, or across it, fails the fuse rows; leaving D3 out gives a half-wave supply that holds 5 V and fails `headroom` (9.6 V at 207 V) and `ripple` (2.7 V); a wire in place of D3 shorts the winding and the fuse opens.
+- **Test points (good / faulty):** RAW 13.4 V / about 0 V; V5 5.00 V / about 0 V (the constant-current loads pull an unpowered rail a few hundred mV negative; the explainers say "dead"); across the winding (12,2) to (12,6): 12 V rms on the scope in both states. In-circuit ohms, set unplugged: the fuse 0.15 Ω fixed / 523 Ω or 2.18 kΩ arrived (the bridge and winding in parallel with an open fuse);
+  D3 about 489 Ω one way and 2.14 kΩ the other fixed / 0.50 Ω both ways arrived; D1 521 Ω / 1.65 kΩ and D4 521 Ω / 2.17 kΩ in both states (a short stands out; a good diode does not read open on a board).
+- **`works` signal:** the 5 V rail's lowest and highest inside `lo` 4.85 .. `hi` 5.15 V over the last frame and nothing burnt. `value` = mean V5, `extra` = its ripple. `note`: dead (under 0.5 V), low, high, or lights and runs.
+- **Fixed, visible:** the front-panel display lights and the tape motor turns; on arrival the display is dark and nothing moves.
+- **Physical form:** a video recorder about 36 x 8 x 28 cm. The lid has 6 screws; inside, the transformer and mains inlet sit behind a fixed shield at the back left (the red keep-out: it is not opened), the low-voltage supply board in the back right corner with a clear fuse holder, the bridge of four diodes and the big electrolytic. The tape-deck motor and the front board are on the other side; the
+  supply board is the one on the bench.
+- **Mains statement:** the mains side is not opened and there is nothing in the ticket to open it. Nothing else in the safety design is new.
+
+## R-7 Pager (`gadget.kind: 'pager'`)
+
+- **New concept (one line):** a boost converter: energy stored in an inductor and released through a diode makes a voltage above the supply, a switch needs base drive, and the SW node on the scope shows it (no earlier job has an inductor, a switching waveform or a voltage above the supply).
+- **Customer:** "does not beep on a message". Specs (conditions `cell 1.5 V`, `tired cell 1.1 V`, both set `batt` and the drive level): `out` mean of `v(out)` 2.0 to 3.6 V; `ripple` `v(out)` peak to peak at most 0.4 V; `drive` the base resistor's mean current 0.05 mA to 10 mA; ratings.
+- **Board:** connectors `BATT` (2,2) rail, `OSC` (2,9) source, `GND` (2,14), `SW` (8,4), `BASE` (7,9), `OUT` (22,2) probes. Removable: `x1` Rb `res-cf` 220 Ω (9,5) rot 1 (pins (9,5), (9,9)); `x2` Q1 `2n2222a` (8,10) (E (8,10), B (9,10), C (10,10)); `x3` L1 `ind-pwr` 47 µH 0.5 A (4,2) (pins (4,2), (8,2));
+  `x4` D1 `1n5819` (10,2) (A (10,2), K (14,2)); `x5` C1 `cap-el` 4.7 µF 10 V (17,4) rot 1. Fixed: `f1` load `res-cf` 560 Ω 0.5 W (20,4) rot 1. Supplies: `batt` 1.5 V battery, `osc` pin square 1.5 V, 100 Ω, 50 kHz, 25 % (selector `cell`: 1.5 V / 1.1 V).
+- **Fault:** Rb drift 1e5: 22 MΩ. **Fix actions:** `setValue x1 <R>` (100 Ω .. 680 Ω pass; 1 kΩ fails the tired cell only; 4.7 kΩ and 47 kΩ fail both) or `deletePart x1` and `placePart res-cf`. A jumper across Rb fails `drive`.
+- **Test points (good / faulty):** OUT 3.30 V / 1.23 V (0.84 V on the 1.1 V cell); SW on the scope 3.66 V peak to peak of pulses / flat at the cell voltage (0.2 mV); the base resistor 220 Ω / 22 MΩ; the base current 36 nA arrived.
+- **`works` signal:** mean of `v(out)` inside `lo` 2.0 .. `hi` 3.6 V and its ripple at most 0.4 V, nothing burnt. `value` = mean OUT, `extra` = ripple, `amount` = mean / 3 V (`level` 3). `note`: dead (under 1.7 V), weak, high, noisy, or beeps.
+- **Fixed, visible:** the beeper sounds when a message arrives (the front end can play a short tone when `works` turns true and `value` is near 3 V); on arrival the pager is silent and its LCD does not wake.
+- **Physical form:** a pager about 6 x 4 x 1.5 cm with one AAA cell. The back clips off (thumb catch), the cell door is a separate flap; the board has the small coil (the tallest part), the transistor, the diode and a tiny electrolytic beside the beeper disc. The board lies under the LCD, in sight once the back is off.
+
+## Generic suites that include the four levels
+
+`src/regions.test.ts` (every level's wiki/region strings), `src/engine/repair.test.ts` (arrived-faulty), `valid-build`, `spec-unit`, `number-text` (iterate `LEVEL_DEFS`), `src/engine/repairs-text.test.ts` (player text for R-1 .. R-7, silk labels), `src/engine/primer.test.ts` (demo values never equal a job's value; no
+fault or fix named), the locale and price tests. No exam or givens (none of the four is an exam). No site or wiki page was regenerated: the wiki skips chapter 9 until stills exist (`WIKI_PENDING`), and no job still was made for R-4 .. R-7.
+
+## Open issues (R-4 .. R-7)
+
+- **Primer demo values are constrained by the older jobs.** The test forbids a demo value equal to any job's value in any unit reading, so R-4's Cout is 1000 µF (not 470 µF: R-3's card uses 470 µF), R-5's cap is 150 µF, R-7's coil is 47 µH, R-7's base resistor 220 Ω. This is a test of the demos, not of physics; it pushes job values, which is backwards.
+- **In-circuit ohms on R-6 are rough** (523 Ω for an open fuse): true to the circuit (the winding and the bridge conduct round it), and the explanation of "open fuse reads over range" in textbooks is a bare-part reading. The primer says so.
+- **A negative reading on a dead rail** (R-6: -0.26 V): the constant-current loads pull a floating rail through the solver's leakage. The text never prints it; the meter does. A fixture that cuts off under 1 V would remove it.
+- **Wire-length and crossings** are tightly limited by the repairs-text rule (one sentence per kind, once): R-6's layout uses single crossings only.
+- **Cell models:** `cells-aa` is two cells as one series resistance; no discharge curve. The tired-cell condition changes its resistance only.
+- **R-5 contact and R-7 base resistor** are on trial by their own probes (`@bat-spring#1`, `@res-cf#2`). That ties the spec to part order on the board (the load `f1` is res-cf #1 in R-7). If a level adds another `res-cf` ahead of the base resistor, the probe index must change.
+- Part data: `bat-spring` and `cells-aa` are game-defined fixtures with no datasheet; the fuse's I2t (50 ms window) is generic; the primers' demo numbers come from the same unverified models.
