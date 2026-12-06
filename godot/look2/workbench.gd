@@ -2700,7 +2700,7 @@ const OPEN_LINE := {
 	"2-2": "Case open. The cable reel is the loop X, the slide wire is the bridge. Wire them to the cell and the galvanometer, then slide the jockey until the needle sits on zero.",
 	"2-3": "Case open. The sealed box sits at the lower left. Meter it: volts open, then amps short. Then set the supply: key 4 shows its VOLTAGE knob.",
 	"2-4": "Exam rig open. Predict first, then build the potentiometer and slide the jockey to the balance.",
-	"3-1": "Case open. 10 k and 22 uF make the timer. Watch OUT on the scope before you change anything.",
+	"3-1": "Case open. 10 k and 22 µF make the timer. Watch OUT on the scope before you change anything.",
 	"3-2": "Case open. The button and the pull-up are soldered on, with no filter between SW and OUT. Look at OUT on the scope first.",
 	"3-3": "Case open. The relay coil is on the 24 V rail behind 560 ohm. Look at the coil current on the scope before you change anything.",
 	"3-4": "Exam rig open. Predict first, then build both cards and let the bench measure them.",
