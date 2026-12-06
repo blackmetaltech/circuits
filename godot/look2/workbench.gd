@@ -2786,7 +2786,7 @@ func lock_predictions(fields: Array) -> void:
 	for fl in fields:
 		var r: Dictionary = backend.predict(str(fl[0]), float(str(fl[1]).strip_edges().replace(",", ".")))
 		if not r.ok: note = str(r.msg); changed.emit(); return
-	note = "Predictions locked in. Now build it and measure."
+	note = "Answer saved. Change it any time before the test passes." if not (backend.ticket.get("answers", []) as Array).is_empty() else "Predictions locked in. Now build it and measure."
 	changed.emit()
 
 func paid_text() -> String: return _paid_text if _paid_text != "" else "nothing"

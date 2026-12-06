@@ -613,10 +613,14 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 	var open := false
 	for pr in preds: if pr.get("entered", null) == null: open = true
 	var sepp := ColorRect.new(); sepp.color = Color(0.3, 0.27, 0.22, 0.5); sepp.custom_minimum_size = Vector2(0, 2); v.add_child(sepp)
+	var answers: Array = t.get("answers", [])
 	if not open:
-		for pr in preds: _ink(v, "%s: %s %s" % [str(pr.name).trim_prefix("Your prediction: "), str(pr.entered), str(pr.get("unit", ""))], 16, Color(0.14, 0.20, 0.42), f_hand)
-		return
-	_ink(v, "Predict first: work it out, write it here, then build.", 18, RED_INK, f_semi)
+		for pr in t.get("predictions", []): _ink(v, "%s: %s %s" % [str(pr.name).trim_prefix("Your prediction: "), str(pr.entered), str(pr.get("unit", ""))], 16, Color(0.14, 0.20, 0.42), f_hand)
+		# H1: a worked-out answer (2-2, the distance) stays open to change, so a wrong one never means a rebuild. A prediction stays locked.
+		if answers.is_empty(): return
+		preds = answers
+		_ink(v, "Your answer: change it and lock it in again any time.", 16, INK, f_sans)
+	else: _ink(v, "Predict first: work it out, write it here, then build.", 18, RED_INK, f_semi)
 	var fields: Array = []
 	for pr in preds:
 		_ink(v, str(pr.name).trim_prefix("Your prediction: "), 16, INK, f_sans)
@@ -629,8 +633,8 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 		v.add_child(le); fields.append([str(pr.id), le])
 	var lock := func() -> void: bench.lock_predictions(fields.map(func(fl): return [fl[0], (fl[1] as LineEdit).text]))
 	for fl in fields: (fl[1] as LineEdit).text_submitted.connect(func(_tx): lock.call())
-	_key(v, "Lock in", lock, "", true)
-	if not fields.is_empty(): (fields[0][1] as LineEdit).call_deferred("grab_focus")
+	_key(v, "Lock in" if open else "Change answer", lock, "", true)
+	if open and not fields.is_empty(): (fields[0][1] as LineEdit).call_deferred("grab_focus")
 
 func _control_plate(pos: Vector2, above: Control) -> void:
 	var cv := _plate(pos, "Bench control")

@@ -244,6 +244,17 @@ func _run() -> void:
 	boxes = wb.find_children("*", "LineEdit", true, false)
 	(boxes[0] as LineEdit).text = "75"; (boxes[0] as LineEdit).text_submitted.emit("75"); await _frames(3)
 	ok(wb.backend.answers_done(), "the distance is locked in")
+	# H1: a wrong answer must not mean a rebuild. The box stays on the slip, a wrong number fails the test, the right one passes it.
+	boxes = wb.find_children("*", "LineEdit", true, false)
+	ok(boxes.size() == 1 and (boxes[0] as LineEdit).text.is_valid_float() and float((boxes[0] as LineEdit).text) == 75.0, "the distance box stays on the slip after locking, with the number in it (%d boxes)" % boxes.size())
+	if boxes.size() == 1:
+		(boxes[0] as LineEdit).text = "50"; (boxes[0] as LineEdit).text_submitted.emit("50"); await _frames(3)
+		await _bench()
+		ok(not wb.backend.passed and float(wb.backend.ticket.get("answers", [{}])[0].get("entered", 0)) == 50.0, "a wrong distance fails the test: %s" % wb.note.left(60))
+		boxes = wb.find_children("*", "LineEdit", true, false)
+		ok(boxes.size() == 1, "after the failed test the box is still there to change (%d)" % boxes.size())
+		if boxes.size() == 1: (boxes[0] as LineEdit).text = "75"; (boxes[0] as LineEdit).text_submitted.emit("75"); await _frames(3)
+		ok(wb.backend.answers_done() and float(wb.backend.ticket.get("answers", [{}])[0].get("entered", 0)) == 75.0, "the distance is changed to 75 without rebuilding")
 	await _pass_and_hand_back("2-2")
 	wb.next_job(); await _frames(10)
 	ok(wb.ticket_id == "2-3", "'Next job' after 2-2 opens 2-3 (the ch1 flow plays it): %s" % wb.ticket_id)
