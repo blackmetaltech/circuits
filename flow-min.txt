@@ -10,6 +10,7 @@ drag_flow 6
 layout_flow 8710
 look2_async_flow 7
 look2_bench_frame_flow 562
+look2_still_flow 25
 look2_ch1_flow 151
 look2_ch23_flow 129
 look2_ch45_flow 258
