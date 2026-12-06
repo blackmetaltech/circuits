@@ -2265,6 +2265,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if mode == "title": return
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT: get_viewport().gui_release_focus()   # H22: a click on the bench gives a text field's focus back
 		if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and ui != null and ui.panel_at(mb.position): return   # H8: the wheel over a panel never reaches the camera
 		var over_tray := {} if not (mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]) else _tray_slot_hit(ray_hit(mb.position))
 		var over_volt := mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and ray_hit(mb.position) == "psu_volt"
