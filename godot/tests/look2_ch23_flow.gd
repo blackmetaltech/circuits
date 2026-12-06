@@ -235,6 +235,9 @@ func _run() -> void:
 	var null_mm := await _find_null("2-2")
 	ok(absf(_uA()) < 10.0 and absf(g.anim.needle.rotation.y) < 0.18, "the null is found by hand at %.1f mm: %.1f uA, the needle on zero" % [null_mm, _uA()])
 	ok(absf(null_mm - 400.0) < 1.0, "the balance is at 40.0 cm for R = 5 ohm and the 7.5 ohm loop (%.1f mm)" % null_mm)
+	# H12: the live galvanometer row read "1.65 kuA" off the balance and "x uA" near it; the unit is µA, with no prefix of its own
+	var ig_txt := str(wb.live_specs().get("ig", ""))
+	ok(ig_txt.ends_with(" µA") and not ig_txt.contains("k"), "the live galvanometer row is in µA, no k prefix: '%s'" % ig_txt)
 	# the exam slip's distance box (2-2's answer): X = 7.5 ohm at 0.1 ohm per metre = 75 m
 	wb.changed.emit(); await _frames(3)
 	var boxes := wb.find_children("*", "LineEdit", true, false)

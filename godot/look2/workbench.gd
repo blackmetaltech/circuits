@@ -2882,7 +2882,8 @@ func live_specs() -> Dictionary:
 	if g is Dictionary and str(backend.scope_view.get("text", "")) != "":
 		out[str(g.spec)] = _sig3(backend.scope_view)
 		var gu := str(g.get("unit", ""))
-		if gu != "": out[str(g.spec)] = band_si(str(g.spec), BenchUI.si_value("%s %s" % [str(backend.scope_view.get("value", 0.0)), str(backend.scope_view.get("unit", gu))], gu), gu)
+		if gu == "uA": out[str(g.spec)] = "%s µA" % EngineBench._g(float(backend.scope_view.get("value", 0.0)), 3)   # H12: band_si put the k of 1650 in front of the engine's "uA": "1.65 kuA"
+		elif gu != "": out[str(g.spec)] = band_si(str(g.spec), BenchUI.si_value("%s %s" % [str(backend.scope_view.get("value", 0.0)), str(backend.scope_view.get("unit", gu))], gu), gu)
 	# 0.6 (Noor on 1-2): LED 1 showed the live gauge while LEDs 2 and 3 showed the last test (the tired battery), so a series
 	# chain read as three different currents. Every current spec on a part now reads the live frame, as the gauge does, and a
 	# current is shown as its size: the battery's "-19.6 mA" (current into its plus terminal) reads "19.6 mA" delivered.
