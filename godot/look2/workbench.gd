@@ -1087,6 +1087,19 @@ func _probe_draw(ch: int) -> void:
 	var yaw := 0.0
 	if _rim.is_empty() and case_node != null and mode == "job": solids()   # the case's rim (the probe's tail stays inside it)
 	var best_margin := -1.0
+	# W2 (12-07): a gadget's open case has no rim; its tray has two milder rules, so the probe still leans to the player wherever it did
+	# before unless that is what breaks its cable. (1) The tail stands out over the tray's low wall by at most TRAY_OUT (by at most half
+	# the probe on the side the scope stands: the cable leaves that way and climbs nothing). (2) A lean whose cable leaves its tail heading
+	# back on itself (more than 150 degrees from the way to the scope) with less than TRAY_ROOM of tray beside its tail for that turn is kept
+	# only when no clear lean is left (a probe leaning to the player always turns its cable back; it needs room to). R-6, U1 pin 1, the tray's
+	# back right corner, posts on its left: leaning to the player, the cable had to turn back in the 13 mm between the probe and the meter
+	# (a 74 degree kink); leaning right put the tail into the meter's clearance (no route). It now leans back, to the scope.
+	var tray = case_node.tray_box() if _rim.is_empty() and case_node != null and is_instance_valid(case_node) and mode == "job" and case_node.has_method("tray_box") else null
+	var bnc: Vector3 = _call(scope, "bnc_world", [ch]) if scope and scope.has_method("bnc_world") else Vector3(-0.2, 0.03, -0.17)
+	var scope_side := 0   # the tray's side (0 back, 1 front, 2 left, 3 right) the scope's socket lies beyond
+	var nrm := [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]
+	for k in 4: if (nrm[k] as Vector2).dot(Vector2(bnc.x - top.x, bnc.z - top.z)) > (nrm[scope_side] as Vector2).dot(Vector2(bnc.x - top.x, bnc.z - top.z)): scope_side = k
+	var back_yaw := NAN   # (2): the first clear lean that turns its cable back on itself
 	for cand in [0.0, -0.7, 0.7, -1.4, 1.4, PI]:
 		var tail := top + Vector3(0.012, 0, 0.045).rotated(Vector3.UP, cand)
 		var clear := true
@@ -1095,15 +1108,28 @@ func _probe_draw(ch: int) -> void:
 			var inn: AABB = _rim.inner
 			margin = minf(minf(tail.x - inn.position.x, inn.end.x - tail.x), minf(tail.z - inn.position.z, inn.end.z - tail.z))
 			if margin < 0.008: clear = false
+		elif tray is AABB:   # W2 (1)
+			var tb: AABB = tray
+			var ms := [tail.z - tb.position.z, tb.end.z - tail.z, tail.x - tb.position.x, tb.end.x - tail.x]
+			for k in 4: if float(ms[k]) < (-0.0225 if k == scope_side else -TRAY_OUT): clear = false
 		for c in board.connectors:
 			var pp := board.pad_world(int(c.pad[0]), int(c.pad[1]))
 			if pp.distance_to(top) < 0.002: continue
 			var t := clampf((pp - top).dot(tail - top) / (tail - top).length_squared(), 0.0, 1.0)
 			var q := top.lerp(tail, t)
 			if Vector2(pp.x - q.x, pp.z - q.z).length() < 0.013: clear = false; break   # the post and its clip, with room for the ground lead
+		if clear and tray is AABB:   # W2 (2)
+			var hd := Vector2(0.012, 0.045).rotated(-cand).normalized()
+			var ws := Vector2(bnc.x - tail.x, bnc.z - tail.z).normalized()
+			var tb2: AABB = tray   # the room beside the tail, across the way to the scope
+			var room := minf(tail.x - tb2.position.x, tb2.end.x - tail.x) if scope_side < 2 else minf(tail.z - tb2.position.z, tb2.end.z - tail.z)
+			if hd.dot(ws) < -0.866 and room < TRAY_ROOM:
+				if is_nan(back_yaw): back_yaw = cand
+				clear = false
 		if clear and margin > best_margin:   # the first way that leaves 3 cm to the rim, else the way that leaves the most
 			yaw = cand; best_margin = margin
 			if margin >= 0.03: break
+	if best_margin < 0.0 and not is_nan(back_yaw): yaw = back_yaw
 	node.rotation.y = yaw
 	var rot := func(v: Vector3) -> Vector3: return v.rotated(Vector3.UP, yaw)
 	_solids_at = -1   # the probe body was just made or moved this frame: the cached solids do not have it where it now is
@@ -1146,6 +1172,8 @@ func _probe_draw(ch: int) -> void:
 	if ch == 1: probe_cable = cable
 	else: probe2_cable = cable
 
+const TRAY_ROOM := 0.015  ## ... and a lean whose cable turns back on itself needs this much tray beside its tail for the turn (W2)
+const TRAY_OUT := 0.010   ## a probe's tail stands out over a gadget's tray wall by at most this (W2), but on the scope's side
 var _lead_sig := ""
 func _meter_leads() -> void:
 	var sig := "%s|%s|%s" % [str(backend.probes.get("red", null)), str(backend.probes.get("black", null)), _lead_route_sig]
