@@ -20,7 +20,7 @@ const TAPE_GLTF := "res://look2/assets/models/portable_cassette_player/portable_
 const TV_GLTF := "res://look2/assets/models/television_02/television_02_2k.gltf"
 ## where the gadget stands on the mat, from the board's centre (this node's frame): [x, z, yaw in degrees]
 const SPOT := {"tape": [-0.105, -0.135, 28.0], "cd": [-0.105, -0.140, 20.0], "crt": [-0.200, -0.215, 34.0],
-	"boombox": [-0.170, -0.120, 12.0], "handheld": [-0.250, -0.145, 18.0], "vcr": [-0.150, -0.215, 10.0], "pager": [-0.200, -0.150, 20.0]}
+	"boombox": [-0.170, -0.120, 12.0], "handheld": [-0.300, -0.140, 18.0], "vcr": [-0.150, -0.215, 10.0], "pager": [-0.200, -0.150, 20.0]}
 ## where the work-order tag lies, from the gadget (its own axes): the small ones keep the R-1 spot, the wide ones put it by the front corner
 const TAG_AT := {"boombox": Vector3(-0.10, 0.0, 0.11), "vcr": Vector3(-0.09, 0.0, 0.13)}
 const TV_SCALE := 0.62        ## the model is a 14-inch set (40 cm wide); at 0.62 it is a 10-inch portable
@@ -117,7 +117,7 @@ func set_state(s: String, animate := true) -> void:
 
 ## Open, the wide gadgets step into the clear band behind the tray, out from under the ticket and clear of the scope's screen: R-4 back and
 ## smaller (the aerial laid along the top), R-5 and R-7 right of their closed place so the back half they slide out sits in the frame too, R-6 back and smaller.
-const OPEN_POSE := {"boombox": {"pos": Vector3(-0.075, 0.0, -0.105), "scale": 0.42}, "handheld": {"pos": Vector3(-0.085, 0.0, -0.150), "scale": 1.0}, "vcr": {"pos": Vector3(-0.050, 0.0, -0.190), "scale": 0.60}, "pager": {"pos": Vector3(-0.035, 0.0, -0.170), "scale": 1.0}}
+const OPEN_POSE := {"boombox": {"pos": Vector3(-0.075, 0.0, -0.105), "scale": 0.42}, "handheld": {"pos": Vector3(-0.130, 0.0, -0.200), "scale": 1.0}, "vcr": {"pos": Vector3(-0.050, 0.0, -0.190), "scale": 0.60}, "pager": {"pos": Vector3(-0.035, 0.0, -0.170), "scale": 1.0}}
 func _open_pose(opened: bool, animate: bool) -> void:
 	if body == null: return
 	var sp: Array = SPOT[kind]; var op: Dictionary = OPEN_POSE[kind]

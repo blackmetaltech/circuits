@@ -115,7 +115,7 @@ static func handheld(g: RepairGadget) -> void:
 	MeshKit.add(g.door, MeshKit.rounded_box(Vector3(0.026, 0.0018, 0.044), 0.0006), back_m, Vector3(-0.050, bt + 0.0040, 0), Vector3(0, 0, deg_to_rad(50.0)))   # the battery door, folded up
 	g._screw(g.door, Vector3(-0.056, bt + 0.0010, 0.0))
 	g._door_closed = g.door.transform
-	g._door_open = Transform3D(g.door.transform.basis, g.door.transform.origin + Vector3(W + 0.012, 0, 0))   # out to the right: the gadget stands left of the tray's clear band
+	g._door_open = Transform3D(g.door.transform.basis, g.door.transform.origin + Vector3(0, 0, D + 0.014))   # out to the front: the scope lead runs to the right of the gadget, so the back half does not slide into it
 
 ## ------------------------------------------------------------------------------------------------ R-6 video recorder
 

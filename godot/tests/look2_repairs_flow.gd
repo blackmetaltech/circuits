@@ -595,7 +595,7 @@ func _r4() -> void:
 	await _arrive("R-4", "boombox")
 	var gd: RepairGadget = wb.case_node
 	await _concept("R-4", ["dc_blind", "coupling", "pushpull"])
-	await _size("R-4", Vector3(0.26, 0.15, 0.09), Vector3(0.34, 0.26, 0.14))
+	await _size("R-4", Vector3(0.26, 0.15, 0.09), Vector3(0.40, 0.26, 0.14))   # the aerial leans out along the top, so the box is wider than the body
 	await _views("R-4", false)
 	ok(gd.cones.size() == 2 and gd.lamps.size() == 2 and gd.door != null, "R-4: two speaker cones, a level lamp for each and the cassette flap are there")
 	await _card("R-4", "as it came")
