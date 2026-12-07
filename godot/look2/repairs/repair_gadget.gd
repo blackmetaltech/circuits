@@ -42,6 +42,7 @@ var lamps: Array = []          ## boombox: the level lamps
 var antenna: Node3D            ## boombox: the aerial (stands up closed, lies flat when the case is open)
 var note: Node3D               ## handheld: the small note sign in the screen's corner (the beeper plays)
 var glass_mat: StandardMaterial3D   ## handheld, vcr, pager: the lit glass of the window
+var led_halo: MeshInstance3D       ## pager: the glow round the red lamp while it is lit
 var led_mat: StandardMaterial3D     ## vcr: the tape flap lamp; pager: the red message lamp
 var sprite: Node3D             ## handheld: the picture on the LCD
 var pix: Array = []
@@ -117,7 +118,7 @@ func set_state(s: String, animate := true) -> void:
 
 ## Open, the wide gadgets step into the clear band behind the tray, out from under the ticket and clear of the scope's screen: R-4 back and
 ## smaller (the aerial laid along the top), R-5 and R-7 right of their closed place so the back half they slide out sits in the frame too, R-6 back and smaller.
-const OPEN_POSE := {"boombox": {"pos": Vector3(-0.075, 0.0, -0.105), "scale": 0.42}, "handheld": {"pos": Vector3(-0.130, 0.0, -0.200), "scale": 1.0}, "vcr": {"pos": Vector3(-0.050, 0.0, -0.190), "scale": 0.60}, "pager": {"pos": Vector3(-0.035, 0.0, -0.170), "scale": 1.0}}
+const OPEN_POSE := {"boombox": {"pos": Vector3(-0.075, 0.0, -0.105), "scale": 0.42}, "handheld": {"pos": Vector3(-0.150, 0.0, 0.035), "scale": 0.92}, "vcr": {"pos": Vector3(-0.050, 0.0, -0.190), "scale": 0.60}, "pager": {"pos": Vector3(-0.165, 0.0, -0.020), "scale": 1.0}}
 func _open_pose(opened: bool, animate: bool) -> void:
 	if body == null: return
 	var sp: Array = SPOT[kind]; var op: Dictionary = OPEN_POSE[kind]
@@ -714,27 +715,28 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 			var low := float(g.get("extra", 0.0)) if on else 0.0
 			var reset := on and bool(g.get("resets", false))
 			var bright := 0.0 if not on else (1.0 if works else 0.25)   # failing: the screen runs at a quarter light and shows no picture
-			var blank := reset and fmod(Time.get_ticks_msec() / 1000.0, 1.2) < 0.45   # the game restarts: a blank screen between the tries
+			var blank := reset and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.12   # the game restarts: a blank frame every 0.5 s between the tries
 			_wob += dt * (1.0 if on and not blank else 0.0)
 			if sprite: sprite.position.x = (int(_wob / 0.4) % 3 - 1) * 0.0030
-			var picture := on and works and not blank
+			var picture := on and not blank   # failing: the picture shows at a quarter light (art read 12-07), gone for the blank frame of each restart
 			for px in pix: (px as MeshInstance3D).visible = picture
-			if note: note.visible = picture
+			if note: note.visible = picture and works   # the note sign: the beeper plays only while the game holds
 			_glass(bright * (0.0 if blank else 1.0), Color(0.55, 0.64, 0.45))
 			shown["lcd"] = "off" if not on else ("reset" if reset else ("on" if works else "dim")); shown["lcd_bright"] = bright; shown["low"] = low
-			shown["sprite"] = picture; shown["note"] = picture; shown["blank"] = blank   # blank: this frame is the gap between two restarts (only when the engine says the game resets)
+			shown["sprite"] = picture; shown["note"] = picture and works; shown["blank"] = blank   # blank: this frame is the gap between two restarts (only when the engine says the game resets)
 		"vcr":
 			_wob += dt
-			_glass(0.4 if works else 0.0, Color(0.373, 1.0, 0.816), 2.5)   # the faint glow behind the digits
+			_glass(0.02 if works else 0.0, Color(0.373, 1.0, 0.816), 2.5)   # the faint glow behind the digits
 			if led_mat: led_mat.emission_energy_multiplier = 2.4 if works else 0.0
 			if lcd:
 				lcd.text = "12:00" if works else ""
-				lcd.modulate = Color(0.373, 1.0, 0.816) * 2.5 if works else Color(0.373, 1.0, 0.816)
+				lcd.modulate = Color(0.373, 1.0, 0.816) * 3.0 if works else Color(0.373, 1.0, 0.816)
 			shown["display"] = lcd.text if lcd else ""; shown["led"] = works; shown["display_lit"] = works
 		"pager":
 			_glass(1.0 if works else 0.0, Color(0.784, 0.878, 0.439), 1.5)   # backlit yellow-green once the message comes
 			if lcd: lcd.text = "MSG 1" if works else ""
-			if led_mat: _lamp(led_mat, works, 3.0)
+			if led_mat: _lamp(led_mat, works, 4.0)
+			if led_halo: led_halo.visible = works; led_halo.scale = Vector3.ONE * (1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.012))   # the beep pulse
 			_wob += dt
 			var sh := 0.0006 if works else 0.0
 			body.position = _base_pos + Vector3(sin(_wob * 83.0) * sh, 0.0, cos(_wob * 97.0) * sh)

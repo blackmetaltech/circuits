@@ -233,7 +233,25 @@ func _views(id: String, open: bool) -> void:
 		ok(marks.is_empty(), "%s: no chevron, logo or mark mesh %s" % [id, str(marks)])
 		ok(wb.g_tgt.distance_to(gd.body.global_position) < 0.16 and wb.g_dist < (0.9 if gd.kind in ["crt", "boombox", "vcr"] else 0.45) and mid.has_point(g), "%s closed: the gadget is the hero, in the middle of the frame (%s, camera %.2f m)" % [id, str(g.round()), wb.g_dist])
 	else:
-		ok(mid.has_point(g) and mid.grow(vs.x * 0.06).has_point(b), "%s open: the gadget %s and the board %s are both in the frame, clear of the ticket" % [id, str(g.round()), str(b.round())])
+		if gd.kind in ["handheld", "pager"]:
+			# R-5 and R-7 now stand forward, left of the tray, below the cards (12-07 art read: the screen and the text must be big). The headless canvas is
+			# square and its middle band no test of that, so this is judged in the real 16:9 frame: the board is in the middle, the screen (R-5) or the
+			# whole pager (R-7) lies inside the frame, and the card and the ticket cover under 3 % of it. The old centre-point test still holds for the rest.
+			var vs9 := Vector2(1920.0, 1080.0)
+			var pose9: Array = wb.repair_desk.view_pose(wb.work_pose(vs9.aspect()))
+			var gp: Array = []
+			if gd.kind == "handheld":
+				var c9: Vector3 = gd.sprite.global_position; var h9: Vector3 = gd.body.global_transform.basis.x.normalized() * 0.031 * gd.body.scale.x
+				var d9: Vector3 = gd.body.global_transform.basis.z.normalized() * 0.023 * gd.body.scale.x
+				for sx in [-1, 1]: for sz in [-1, 1]: gp.append(c9 + h9 * sx + d9 * sz)
+			else:
+				var gb := CableRoute.merged(gd.body, [], true)
+				for i in 8: gp.append(gd.body.global_transform * (gb.position + gb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
+			var gr9: Rect2 = wb._pose_rect(pose9[0], pose9[1], pose9[2], pose9[3], vs9.aspect(), gp)
+			var overlap := wb.repair_desk.card_rect(vs9).intersection(gr9).get_area() / maxf(gr9.get_area(), 1.0)
+			ok(mid.grow(vs.x * 0.06).has_point(b) and Rect2(Vector2.ZERO, vs9).encloses(gr9.grow(-2.0)) and overlap < 0.03, "%s open: the board %s is in the middle and the %s %s lies in the 1920x1080 frame, %.1f %% under the card (under 3 %%)" % [id, str(b.round()), "screen" if gd.kind == "handheld" else "pager", str(Rect2i(gr9)), overlap * 100.0])
+		else:
+			ok(mid.has_point(g) and mid.grow(vs.x * 0.06).has_point(b), "%s open: the gadget %s and the board %s are both in the frame, clear of the ticket" % [id, str(g.round()), str(b.round())])
 
 ## The idea cards: open on arrival before anything else, one picture per step, words before the formula, Next through, Skip, replay.
 func _concept(id: String, pics: Array) -> void:
@@ -570,6 +588,7 @@ func _r3() -> void:
 
 ## ------------------------------------------------------------------------------------------------ "it works" indicators (art read 12-07)
 
+func Workbench_pose(gd: RepairGadget) -> Dictionary: return RepairGadget.OPEN_POSE[gd.kind]
 func _e(m: StandardMaterial3D) -> float: return m.emission_energy_multiplier if m != null and m.emission_enabled else 0.0
 func _pix_on(gd: RepairGadget) -> int:
 	var n := 0
@@ -625,6 +644,13 @@ func _r4() -> void:
 	ok(absf(sr - 0.04) < 0.05, "R-4: the meter on SPKR reads %.3f V (oracle 0.04 V)" % sr)
 	_leads_off()
 	ok(absf(float(_g().value) - 0.078) < 0.01 and absf(float(_g().extra) - 1.2) < 0.1, "R-4: the bench's scope numbers: SPKR %.3f V peak to peak (oracle 0.078), SPKL %.2f V (oracle 1.2)" % [float(_g().value), float(_g().extra)])
+	# the scope's bottom strip keeps its unit: the longest readings fit their half of the strip (art read 12-07: "min -607 m", the V cut off)
+	var strip_ok := true; var longest := ""
+	for ln in ["max -607.0 mV", "min -607.0 mV", "max 38.9 mV", "min -260 mV", "max -12.34 V", "min -999.9 mV"]:
+		var fs: int = wb.scope._screen.strip_fs(ln)
+		var w: float = wb.scope._screen._ui.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if w > 380.0 or fs < 24: strip_ok = false; longest = "%s (%d px font, %.0f px wide)" % [ln, fs, w]
+	ok(strip_ok, "scope strip: even the longest negative mV reading fits its half of the strip with its unit at 24 px or more %s" % longest)
 	ok(wb.repair_desk.arcs_state() == [true, false], "R-4 open as it came: sound arcs over the left speaker only on the board %s" % str(wb.repair_desk.arcs_state()))
 	# wrong fix 1: a fresh resistor in the stage: the dried capacitor stays
 	await _power(false)
@@ -703,18 +729,22 @@ func _r5() -> void:
 	ok(str(gd.shown.get("lcd", "")) in ["reset", "dim"] and float(gd.shown.get("lcd_bright", 1.0)) < 0.8, "R-5 sound on: the picture dims or resets (%s, light %.2f)" % [str(gd.shown.get("lcd", "")), float(gd.shown.get("lcd_bright", 1.0))])
 	# exact per phase: the engine says whether the game restarts; only then may a frame be blank, and a blank frame is dark, any other is dim
 	var rs: bool = bool(_g().get("resets", false)); var blank_now: bool = bool(gd.shown.get("blank", false))
-	ok(_pix_on(gd) == 0 and not bool(gd.shown.get("note", true)), "R-5 sound on, failing: no picture, no note sign (%d pixels)" % _pix_on(gd))
 	ok(blank_now == false or rs, "R-5 sound on, failing: a blank frame only while the engine reports the restart phase (resets %s, blank %s)" % [str(rs), str(blank_now)])
+	ok((_pix_on(gd) == 0) == blank_now and (blank_now or _pix_on(gd) > 20) and not bool(gd.shown.get("note", true)), "R-5 sound on, failing: the picture shows dimmed except in the blank frame, and no note sign (%d pixels, blank %s)" % [_pix_on(gd), str(blank_now)])
 	ok(absf(_e(gd.glass_mat) - (0.0 if blank_now else 0.9 * 0.25)) < 0.05, "R-5 sound on, failing: the screen is %s (%.2f)" % ["blank" if blank_now else "dim", _e(gd.glass_mat)])
 	var seen_blank := false; var seen_dim := false
 	var t_end := Time.get_ticks_msec() + 2600
-	while Time.get_ticks_msec() < t_end:   # a restart cycle is 1.2 s of wall time: both phases must show when the engine reports restarts, and only dim when it does not
+	while Time.get_ticks_msec() < t_end:   # a restart cycle is 0.5 s of wall time: both phases must show when the engine reports restarts, and only dim when it does not
 		await process_frame
 		if bool(gd.shown.get("blank", false)): seen_blank = true
 		else: seen_dim = seen_dim or absf(_e(gd.glass_mat) - 0.9 * 0.25) < 0.05
 	ok(seen_dim and (seen_blank == rs), "R-5 sound on, failing: over a restart cycle the screen is dim%s (dim seen %s, blank seen %s, resets %s)" % [" and blank in turn" if rs else " throughout", str(seen_dim), str(seen_blank), str(rs)])
 	await _card("R-5", "sound on, failing")
 	await _open("R-5"); await _frames(40)
+	var pose5: Array = wb.repair_desk.view_pose(wb.work_pose(1920.0 / 1080.0))
+	var sc_c: Vector3 = gd.sprite.global_position; var sc_h: Vector3 = gd.body.global_transform.basis.x.normalized() * 0.031 * gd.body.scale.x
+	var sc_r: Rect2 = wb._pose_rect(pose5[0], pose5[1], pose5[2], pose5[3], 1920.0 / 1080.0, [sc_c - sc_h, sc_c + sc_h])
+	ok(sc_r.size.x >= 180.0, "R-5 open: the LCD is %.0f px wide at 1920x1080 (at least 180 px, whole screen in view)" % sc_r.size.x)
 	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.05, "R-5 open: the back half is out beside the game, the cells and the spring contact up")
 	await _views("R-5", true)
 	await _card_clear("R-5", "open")
@@ -778,6 +808,11 @@ func _r6() -> void:
 	ok(not _g().is_empty() and not bool(_g().works) and float(_g().value) < 0.5, "R-6 as it came: the 5 V rail reads %s V, dead (%s)" % [str(_g().get("value", "")), str(_g().get("note", ""))])
 	ok(str(gd.shown.get("display", "x")) == "" and not bool(gd.shown.get("led", true)), "R-6 as it came: the display is dark and the tape lamp is off")
 	ok(gd.lcd.text == "" and not bool(gd.shown.get("display_lit", true)), "R-6 as it came: no clock digits on the front display")
+	var fz := 0.0
+	for u in wb.parts3d:
+		var fn: Part3D = wb.parts3d[u]
+		if str(fn.part.get("partId", "")) == "fuse": fz = CableRoute.merged(fn, [], true).size.y
+	ok(fz >= 0.028, "R-6: the fuse stands %.0f mm tall (at least 28 mm: twice the first drawing, side-on to the bench camera)" % (fz * 1000.0))
 	ok(_fuse_state() == "open", "R-6 as it came: the fuse on the board shows its broken element (%s)" % _fuse_state())
 	var raw: float = await _meter([20, 2], [2, 14])
 	ok(absf(raw) < 0.6, "R-6: the meter on RAW reads %.2f V (oracle about 0 V)" % raw)
@@ -835,6 +870,7 @@ func _r7() -> void:
 	await _power(true); await _step(1.0)
 	ok(not _g().is_empty() and not bool(_g().works) and absf(float(_g().value) - 1.23) < 0.05, "R-7 as it came: OUT is %s V, the pager is silent (%s)" % [str(_g().get("value", "")), str(_g().get("note", ""))])
 	ok(str(gd.shown.get("lcd", "x")) == "" and not bool(gd.shown.get("wobble", true)), "R-7 as it came: the LCD is blank and the body does not move")
+	ok(gd.led_halo != null and not gd.led_halo.visible, "R-7 as it came: no glow round the red lamp")
 	ok(_e(gd.glass_mat) < 0.05 and _e(gd.led_mat) < 0.05, "R-7 as it came: the LCD has no backlight (%.2f) and the red lamp is off (%.1f)" % [_e(gd.glass_mat), _e(gd.led_mat)])
 	await _card("R-7", "silent")
 	await _open("R-7"); await _frames(40)
@@ -857,6 +893,10 @@ func _r7() -> void:
 	await _power(true); await _step(1.5)
 	ok(bool(_g().works) and absf(float(_g().value) - 3.30) < 0.1, "R-7 right fix: OUT is %s V, the engine says it beeps" % str(_g().get("value", "")))
 	ok(str(gd.shown.get("lcd", "")) == "MSG 1" and bool(gd.shown.get("wobble", false)), "R-7 right fix: the LCD shows the message (%s) and the body shakes" % str(gd.shown.get("lcd", "")))
+	ok(gd.led_halo.visible and _e(gd.led_mat) > 3.5, "R-7 right fix: the red lamp glows with a halo round it (lamp %.1f)" % _e(gd.led_mat))
+	var em_mm: float = gd.lcd.pixel_size * float(gd.lcd.font_size) * 1000.0
+	ok(em_mm >= 10.0 and gd.lcd.text == "MSG 1", "R-7 right fix: the 'MSG 1' text is %.1f mm tall (at least 10 mm: about 16 px at the open pose, the old 7.7 mm read 10 px)" % em_mm)
+	ok(float(Workbench_pose(gd).scale) >= 1.0, "R-7 open: the pager stands forward at full size (scale %.2f)" % float(Workbench_pose(gd).scale))
 	ok(absf(_e(gd.glass_mat) - 1.5) < 0.1 and _e(gd.led_mat) > 2.9, "R-7 right fix: the LCD is backlit (%.2f) and the red lamp is on (%.1f)" % [_e(gd.glass_mat), _e(gd.led_mat)])
 	if not wb.backend.passed: wb.run_test()
 	for _w in 900:   # the bench settles 30 ms per step on this job: a Test takes seconds, not frames

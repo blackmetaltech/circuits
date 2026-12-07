@@ -420,6 +420,7 @@ func set_heat(k: float) -> void:
 	_heat = k
 	for i in body_meshes.size():
 		var mi: MeshInstance3D = body_meshes[i]
+		if mi.has_meta("keep_look"): continue   # a fuse's glass never glows hot: it is how an opened one is seen
 		if k <= 0.0: mi.material_override = _body_mats[i]; continue
 		var m: StandardMaterial3D = (_body_mats[i] as StandardMaterial3D).duplicate()
 		m.emission_enabled = true; m.emission = Color(1.0, 0.32, 0.05); m.emission_energy_multiplier = k * k * 4.0
@@ -509,7 +510,7 @@ func set_smoked(on: bool) -> void:
 	_smoked = on
 	var char_m := MeshKit.mat(Color(0.025, 0.02, 0.018), 0.98, 0.0, {"normal": 0.9})   # cold char: no glow (it read as a hot brown body)
 	for i in body_meshes.size():
-		if (body_meshes[i] as MeshInstance3D).has_meta("keep_look"): continue
+		if (body_meshes[i] as MeshInstance3D).has_meta("keep_look"): (body_meshes[i] as MeshInstance3D).material_override = _body_mats[i]; continue   # not charred, and no heat glow left on it either
 		(body_meshes[i] as MeshInstance3D).material_override = char_m if on else _body_mats[i]
 	for c in get_children():   # colour bands, caps and bodies outside body_meshes char too (a burnt resistor kept its bands)
 		if c is MeshInstance3D and not body_meshes.has(c) and c != _crack:
@@ -518,7 +519,7 @@ func set_smoked(on: bool) -> void:
 				if _is_lead(mi) or mi.has_meta("keep_look"): continue   # a fuse's glass and wire keep their look: the glass is how an opened one is seen
 				mi.material_override = char_m if on else null
 	for l in _labels: (l as Label3D).visible = not on
-	if on and _scorch == null:
+	if on and _scorch == null and not has_meta("no_scorch"):   # an opened fuse is seen through its glass: no scorch decal over it
 		_scorch = Decal.new(); _scorch.size = Vector3(0.03, 0.02, 0.03)
 		_scorch.texture_albedo = _scorch_tex(); _scorch.albedo_mix = 0.85
 		_scorch.position = _centre() + Vector3(0, -0.002, 0)

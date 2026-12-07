@@ -28,7 +28,7 @@ static func _led(g: RepairGadget, parent: Node3D, pos: Vector3, col: Color, r :=
 static func boombox(g: RepairGadget) -> void:
 	var b := g.body
 	var W := 0.28; var H := 0.115; var D := 0.105; var top := Y + H
-	var plastic := _pl(Color(0.10, 0.10, 0.115)); var steel := MeshKit.m("steel"); var dark := MeshKit.mat(Color(0.02, 0.02, 0.022), 0.85)
+	var plastic := MeshKit.mat(Color(0.075, 0.075, 0.088), 0.85, 0.0, {"normal": 0.25}); var steel := MeshKit.m("steel"); var dark := MeshKit.mat(Color(0.02, 0.02, 0.022), 0.85)
 	MeshKit.add(b, MeshKit.rounded_box(Vector3(W, H, D), 0.008), plastic, Vector3(0, Y + H * 0.5, 0))
 	for s in [-1, 1]:   # two speaker grilles on the front: rings over a paper cone with a dust cap (the cone moves)
 		var c := Vector3(s * 0.088, Y + H * 0.5 - 0.004, D * 0.5)
@@ -51,7 +51,7 @@ static func boombox(g: RepairGadget) -> void:
 	MeshKit.add(b, MeshKit.rounded_box(Vector3(0.100, 0.004, 0.062), 0.001), MeshKit.mat(Color(0.25, 0.25, 0.27), 0.5), Vector3(0, top + 0.002, -0.006))
 	for s in [-1, 1]: PartsLab._cyl(b, 0.0075, 0.0016, MeshKit.m("silk"), Vector3(s * 0.020, top + 0.0045, -0.006), Vector3.ZERO, 20)
 	g.door = Node3D.new(); b.add_child(g.door); g.door.position = Vector3(0, top + 0.007, -0.039)
-	MeshKit.add(g.door, MeshKit.rounded_box(Vector3(0.112, 0.003, 0.066), 0.0012), MeshKit.mat(Color(0.20, 0.22, 0.25), 0.1, 0.0, {"alpha": 0.55, "normal": 0.0, "rough_tex": false}), Vector3(0, 0, 0.033))
+	MeshKit.add(g.door, MeshKit.rounded_box(Vector3(0.112, 0.003, 0.066), 0.0012), MeshKit.mat(Color(0.17, 0.18, 0.21), 0.3, 0.0, {"normal": 0.0, "rough_tex": false}), Vector3(0, 0, 0.033))   # opaque: the scope's label no longer shows through it
 	g._door_closed = g.door.transform
 	g._door_open = g.door.transform * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-75.0)), Vector3.ZERO)
 	# keys along the front of the top, a volume knob, the carry handle, the antenna
@@ -103,7 +103,7 @@ static func handheld(g: RepairGadget) -> void:
 	MeshKit.add(g.door, MeshKit.rounded_box(Vector3(W, Hb, D), 0.006), back_m)
 	var bt := Hb * 0.5
 	MeshKit.add(g.door, MeshKit.rounded_box(Vector3(0.108, 0.0016, 0.060), 0.0006), MeshKit.mat(Color(0.05, 0.05, 0.055), 0.7), Vector3(0.004, bt, 0))
-	var cm := MeshKit.mat(Color(0.18, 0.30, 0.52), 0.35, 0.3, {"clearcoat": 0.3})
+	var cm := MeshKit.mat(Color(0.11, 0.19, 0.34), 0.7, 0.2)   # a printed blue wrap on mid-grey metal, no clearcoat: under the lamp it no longer clips to white
 	for s in [-1, 1]: PartsLab._cyl(g.door, 0.0062, 0.050, cm, Vector3(0.004, bt + 0.0036, s * 0.0085), Vector3(0, 0, PI / 2), 22)
 	var sp := PackedVector3Array()
 	for i in 25: sp.append(Vector3(0.0330 + float(i) * 0.0003, bt + 0.0040 + 0.0030 * cos(float(i) * 1.1), 0.0085 + 0.0030 * sin(float(i) * 1.1)))
@@ -164,8 +164,12 @@ static func pager(g: RepairGadget) -> void:
 	var shell := _pl(Color(0.10, 0.13, 0.22)); var back_m := _pl(Color(0.08, 0.10, 0.17))
 	MeshKit.add(b, MeshKit.rounded_box(Vector3(W, Hf, D), 0.004), shell, Vector3(0, Y + Hb + Hf * 0.5, 0))
 	_screen(g, b, Vector3(0.046, 0.0014, 0.018), Vector3(0.006, top + 0.0003, -0.009))
-	g.lcd = MeshKit.label(b, "", 0.00012, Vector3(0.006, top + 0.0022, -0.0075), Color(0.05, 0.07, 0.02), true)
+	g.lcd = MeshKit.label(b, "", 0.00016, Vector3(0.006, top + 0.0022, -0.0075), Color(0.05, 0.07, 0.02), true)   # "MSG 1" 21 px tall at the open pose (the old 0.00012 gave 10 px)
 	g.led_mat = _led(g, b, Vector3(0.032, top + 0.0006, -0.0225), Color(1.0, 0.10, 0.08), 0.0022, Color(0.25, 0.04, 0.04))   # the red message lamp on the top edge
+	var hm := MeshKit.mat(Color(1.0, 0.12, 0.08, 0.35), 0.5, 0.0, {"alpha": 0.35, "normal": 0.0, "rough_tex": false, "emission": Color(1.0, 0.15, 0.08), "emission_energy": 2.5})
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	g.led_halo = PartsLab._cyl(b, 0.0075, 0.0004, hm, Vector3(0.032, top + 0.0018, -0.0225), Vector3.ZERO, 28)   # the glow round the lit lamp
+	g.led_halo.set_meta(CableRoute.META_NONE, true); g.led_halo.visible = false
 	for i in 3: PartsLab._box(b, Vector3(0.010, 0.0024, 0.0060), MeshKit.mat(Color(0.55, 0.56, 0.58), 0.45), Vector3(-0.012 + float(i) * 0.016, top + 0.0008, 0.014), 0.0010)
 	g._slots(b, Vector3(-0.028, top + 0.0004, -0.004), 3, 0.010, 0.0030, false)   # the beeper's slots
 	PartsLab._box(b, Vector3(0.022, 0.0016, 0.006), MeshKit.m("steel"), Vector3(0.0, top - 0.0004, -D * 0.5 + 0.0020), 0.0004)   # the belt clip's hook over the top edge
@@ -181,4 +185,4 @@ static func pager(g: RepairGadget) -> void:
 	PartsLab._cyl(g.door, 0.0026, 0.0060, MeshKit.mat(Color(0.10, 0.18, 0.45), 0.4), Vector3(0.017, bt + 0.0040, -0.012), Vector3.ZERO, 14)   # the small electrolytic
 	PartsLab._cyl(g.door, 0.0085, 0.0020, PartsLab._brass(), Vector3(0.028, bt + 0.0010, -0.010), Vector3.ZERO, 24)   # the beeper disc
 	g._door_closed = g.door.transform
-	g._door_open = Transform3D(g.door.transform.basis, g.door.transform.origin + Vector3(W + 0.012, 0, 0))
+	g._door_open = Transform3D(g.door.transform.basis, g.door.transform.origin + Vector3(0, 0, D + 0.014))   # out to the front, like R-5's: the pager stands close to the tray now, so the back half does not slide into it

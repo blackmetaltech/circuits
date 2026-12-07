@@ -86,6 +86,8 @@ func _shot_hooks() -> void:
 func _scope_hook() -> void:
 	var sc := OS.get_environment("CB_SCOPE").split(",")
 	if sc.size() == 2: wb.backend.set_probe("ch1", [int(sc[0]), int(sc[1])])
+	var mt := OS.get_environment("CB_METER").split(",")   # CB_METER=rx,ry,bx,by: the meter's leads on two pads, dial on V (a shot of what the job reads)
+	if mt.size() == 4: wb.backend.set_dial("V"); wb.backend.set_probe("red", [int(mt[0]), int(mt[1])]); wb.backend.set_probe("black", [int(mt[2]), int(mt[3])])
 
 ## Shot hook CB_REPAIR_FIX=1 (env only): the expert's repair with the engine's own calls, as tests/look2_repairs_flow does it. Measure the
 ## fault with the meter on the board as it came, make the fix, power it, run the bench test: the result state the sweep could not reach.
