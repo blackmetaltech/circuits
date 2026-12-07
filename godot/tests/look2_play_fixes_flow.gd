@@ -98,6 +98,37 @@ func _h52(w: int, h: int) -> void:
 	m = _msg_in_view("holds at most 5 parts")
 	ok(m == "", "R-7 %s: also when a refusal from Test is already on the ticket (%s)" % [tag, m])
 
+func _step(sec: float) -> void:
+	for i in int(sec / 0.05): wb.backend.step(0.05); await process_frame
+
+## H54 (hand play 12-08, R-6): the meter showed only "V" with no digits. The dash row of a meter with no reading ("----") was read as one minus sign and no digits; and the ohms
+## across the burnt fuse and across a whole one read with digits and the right unit.
+func _h54() -> void:
+	var Seg = load("res://look2/instruments3d.gd")
+	var p: Dictionary = Seg.parse_seg("----")
+	ok(p.ch.size() == 4 and p.ch.all(func(c): return c == "-") and not p.neg, "meter: no reading draws four dashes, not a bare minus (%s)" % str(p))
+	p = Seg.parse_seg("-0.50")
+	ok(p.neg and p.ch == ["0", "5", "0"], "meter: a negative reading still draws its minus sign and its digits (%s)" % str(p))
+	p = Seg.parse_seg("2.18")
+	ok(not p.neg and p.ch == ["2", "1", "8"], "meter: a plain reading is unchanged (%s)" % str(p))
+	await _open_job("R-6", 1280, 800)
+	var fz := {}
+	for q in wb.backend.parts: if str(q.partId) == "fuse": fz = q
+	var a: Array = fz.pins[0]; var b: Array = fz.pins[1]
+	wb.backend.set_dial("V"); wb.backend.set_probe("red", a); wb.backend.set_probe("black", b); await _step(0.4)
+	ok(wb.dmm._lcd.text == "----" and Seg.parse_seg(wb.dmm._lcd.text).ch.size() == 4, "R-6: volts across the fuse with the set off is a dash row the screen can draw (%s)" % wb.dmm._lcd.text)
+	wb.backend.set_dial("Ω"); await _step(0.4)
+	var d: Dictionary = wb.backend.dmm()
+	ok(str(d.unit) == "kΩ" and str(d.text) == "2.18" and wb.dmm._lcd.text == "2.18", "R-6: ohms across the blown fuse, case safe, read digits and a unit (%s %s)" % [d.text, d.unit])
+	wb.backend.set_probe("red", b); wb.backend.set_probe("black", a); await _step(0.4)
+	d = wb.backend.dmm()
+	ok(str(d.unit) == "Ω" and absf(float(d.value) - 523.0) < 25.0, "R-6: leads the other way round read about 523 Ω (%s %s)" % [d.text, d.unit])
+	wb.backend.build_ref("R-6"); wb.sync_board(); await _frames(5)
+	for q in wb.backend.parts: if str(q.partId) == "fuse": fz = q
+	wb.backend.set_probe("red", fz.pins[0]); wb.backend.set_probe("black", fz.pins[1]); await _step(0.4)
+	d = wb.backend.dmm()
+	ok(str(d.unit) == "mΩ" and str(d.text) == "150" and wb.dmm._lcd.text == "150", "R-6: ohms across a whole fuse read 150 mΩ (%s %s)" % [d.text, d.unit])
+
 func _main() -> void:
 	await _frames(10)
 	# campaign: a saved game with R-6 open
@@ -113,6 +144,7 @@ func _main() -> void:
 	wb.start_job("R-6"); await _frames(8)
 	await _h46("LEVEL run")
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]: await _h52(sz.x, sz.y)
+	await _h54()
 	OS.unset_environment("CB_L2_TICKET")
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)

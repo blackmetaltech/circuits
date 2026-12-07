@@ -135,6 +135,10 @@ static func draw_digit(ci: CanvasItem, ch: String, r: Rect2, col: Color, ghost: 
 ## Parse "12.00", "-0.5", " 1.2" into digit chars + dot flags (dot[i] = a dot after digit i) + sign.
 static func parse_seg(text: String) -> Dictionary:
 	var ch: Array = []; var dots: Array = []; var neg := false
+	var bare := text.strip_edges()
+	if bare.length() > 1 and bare.replace("-", "") == "":   # "----" (no reading): four dashes; the first was read as a minus sign and the rest followed it, so the screen showed no digits (H54)
+		for i in bare.length(): ch.append("-"); dots.append(false)
+		return {"ch": ch, "dots": dots, "neg": false}
 	for i in text.length():
 		var c := text[i]
 		if c == "." and ch.size() > 0: dots[ch.size() - 1] = true
