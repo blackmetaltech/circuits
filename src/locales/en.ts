@@ -24,6 +24,7 @@ export const en: Record<string, string> = {
   'log.start': '{mentor} left you {stall} on {lane}. The bench is yours: open a ticket to begin.',
   // ticket actions
   'ticket.opened': 'Ticket {id} is open: {title}.',
+  'ticket.resumed': 'Your unfinished board is back.',
   'ticket.closed': 'Ticket {id} is closed. Back at the counter.',
   'ticket.needId': 'openTicket needs a ticket id, for example 0-0.',
   'ticket.unknown': "There is no ticket '{id}'. Tickets you can open: {known}.",

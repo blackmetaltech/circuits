@@ -934,9 +934,11 @@ func tray_families() -> Array:
 func _fam_name(it: Dictionary) -> String:
 	if str(it.kind) == "R":
 		if str(it.partId) == "trimmer": return "Trimmer"
+		if str(it.get("note", "")) != "": return (str(it.label) + ((" " + str(it.tag)) if str(it.get("tag", "")) != "" else ""))   # H29: a fixed-resistance part keeps its own name
 		var t := str(it.get("tag", "")).replace("Resistor", "").strip_edges()
 		return "Resistor" + ((" " + t) if t != "" else "")
 	var l := str(it.label)
+	if str(it.kind) == "FUSE" and str(it.get("tag", "")) != "": return "%s %s" % [l, str(it.tag)]   # H41: 0.4 A and 1 A tiles are told apart by the rating
 	return l if it.get("value", null) == null else str(it.get("tag", l))
 
 ## ------------------------------------------------------------------------------------------------ board sync
@@ -1885,6 +1887,7 @@ func _process(dt: float) -> void:
 		g_yaw += dt * 0.05
 		return
 	if not paused: backend.step(dt)
+	if hover_tip != "" and ui != null and ui.panel_at(get_viewport().get_mouse_position()): hover_tip = ""; changed.emit()   # H45: the pointer is on a panel or key: no tip from the board is still true
 	wire_us = 0
 	var tp0 := _wnow()
 	_rope_collect()
@@ -2067,7 +2070,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"smoked" when bool(data.get("arrived", false)):
 			# the customer's burn, seen on the first powered frame: no smoke, no blame, and the way out
 			var nm: String = {"LED": "LED", "R": "resistor"}.get(str(data.get("kind", "")), "part")
-			last_failure = {"title": "This %s arrived burnt" % nm, "text": "It was already burnt when the %s came in. A burnt part passes no current, whatever you wire around it. Right-click it to take it out, then fit a new one from the sorting box." % str(DeviceCase.device_of(ticket_id)[1]).get_slice("  ", 0).to_lower(), "uid": str(data.uid)}
+			last_failure = {"title": "This %s arrived burnt" % nm, "text": "It was already burnt when the %s came in. A burnt part passes no current, whatever you wire around it. Right-click it to take it out, then fit a new one from the sorting box." % str(DeviceCase.device_of(ticket_id)[1]).get_slice("  ", 0).to_lower(), "arrived": true, "uid": str(data.uid)}
 			changed.emit()
 		"smoked":
 			var n: Part3D = parts3d.get(str(data.uid), null)
@@ -2094,7 +2097,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"bench_failed":
 			# 0.6 (Tess on 1-2): the first failure's numbers stayed on the ticket through later tests ("LED 1: 3.71 mA" at 12 mA).
 			# Each failed test replaces the text; a burn's own explanation (it carries the part) stays until it is dealt with.
-			if last_failure.is_empty() or not last_failure.has("uid"): last_failure = {"title": "Last test failed", "text": str(data.get("text", ""))}
+			if last_failure.is_empty() or not last_failure.has("uid") or bool(last_failure.get("arrived", false)): last_failure = {"title": "Last test failed", "text": str(data.get("text", ""))}
 			changed.emit()
 		"paid":
 			var st := int(data.get("stars", 0))
@@ -2425,7 +2428,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var hid := ray_hit(mm.position) if _drag == "" else ""
 		var tsl := _tray_slot_hit(hid)
 		if not tsl.is_empty():
-			var t2 := "%s %s, %s each: click picks it%s" % [str(tsl.fam.name), str(tsl.item.label).get_slice("  ", 0) if tsl.item.get("value", null) != null else "", str(tsl.item.get("price_text", "")), ", wheel here changes the value" if (tsl.fam.items as Array).size() > 1 else ""]
+			var t2 := "%s %s, %s each: click picks it%s" % [str(tsl.fam.name), str(tsl.item.label).get_slice("  ", 0) if tsl.item.get("value", null) != null else str(tsl.item.get("note", "")), str(tsl.item.get("price_text", "")), ", wheel here changes the value" if (tsl.fam.items as Array).size() > 1 else ""]
 			if t2 != hover_tip: hover_tip = t2; changed.emit()
 		elif hid == "slidewire":
 			var t5 := "JOCKEY %.1f mm: drag on the wire, wheel steps %s mm (Shift 0.1, Ctrl 10), J changes the step" % [backend.jockey_mm(), String.num(backend.jockey_step_mm())]
@@ -2439,6 +2442,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			if _esc_block != "" and str(pit.get("id", "")) == _esc_block: pit = {}
 			else: _esc_block = ""
 			_set_pick_hl(pit)
+			if pit.is_empty() and hover_tip != "" and _pick_hl.is_empty(): hover_tip = ""; changed.emit()   # H45: a tray or tool tip stayed when the pointer left it for the table
 		elif hover_tip != "" and _pick_hl.is_empty(): hover_tip = ""; changed.emit()
 	elif e is InputEventKey and e.pressed and not e.echo:
 		var k := e as InputEventKey
@@ -2519,7 +2523,7 @@ func _left(pressed: bool, mp: Vector2) -> void:
 		_tray_press = false
 		if tool == "place" and pad.x >= 0:   # 0.7 (Leo): a drag from the tray to the board places the part where it is let go
 			var rd := backend.place(place_item, pad.x, pad.y, place_rot)
-			note = str(rd.get("msg", "")); if rd.ok: set_tool("select")
+			note = str(rd.get("msg", "")); if rd.ok: set_tool("select"); _after_place(rd)
 			changed.emit()
 		return
 	if pressed:
@@ -2530,7 +2534,7 @@ func _left(pressed: bool, mp: Vector2) -> void:
 			"place":
 				if pad.x >= 0:
 					var r := backend.place(place_item, pad.x, pad.y, place_rot)
-					note = str(r.get("msg", "")); if r.ok: set_tool("select")
+					note = str(r.get("msg", "")); if r.ok: set_tool("select"); _after_place(r)
 			"wire":
 				if pad.x >= 0:
 					if _wire_click and wire_from.x >= 0 and pad != wire_from:   # click, then click: the second click ends the wire
@@ -2570,7 +2574,11 @@ func _right_click(mp: Vector2) -> void:
 		note = str(backend.last_note); _set_pick_hl({}); changed.emit(); return
 	if it.kind == "part":
 		var nm := str(it.label)
+		var gone_pins: Array = []
+		for gp in backend.parts: if str(gp.uid) == str(it.id): gone_pins = (gp.pins as Array).duplicate(true)
 		backend.delete_part(str(it.id))
+		_vacated = gone_pins
+		if board and not gone_pins.is_empty(): board.set_marks(gone_pins, Color(0.95, 0.7, 0.2))   # H42: the holes the old part stood on, until a new one goes in
 		# the engine's own sentence: it names the wires that went with the part (they hung only on its legs); never silent (Noor)
 		note = str(backend.last_note) if str(backend.last_note) != "" else "Removed the %s." % nm
 		if note.contains("along with"): note += " Ctrl+Z puts them back."
@@ -2587,6 +2595,7 @@ func _pick_item(mp: Vector2) -> Dictionary:
 	# a part's body stands above its pads: test the ray at several heights so a click on the body as drawn finds it
 	# (at board level alone the hit fell behind the part and the player had to click 10 to 14 px low)
 	var best := {}; var bd := 0.7
+	var body_t := {}; var tall := {}; var tall_t := -1.0   # the ray's distance to each part's drawn body, and the nearest tall one (H33)
 	var qs: Array = []
 	for h in [0.0, 0.002, 0.004, 0.006, 0.008, 0.010, 0.013, 0.018, 0.024]:   # 0.6: up to a panel knob's top
 		var hit = _plane_at(h).intersects_ray(o, dir)
@@ -2602,14 +2611,22 @@ func _pick_item(mp: Vector2) -> Dictionary:
 			for i in maxi(1, pins.size() - 1):
 				var a := Vector2(float(pins[i][0]), float(pins[i][1])); var b := Vector2(float(pins[mini(i + 1, pins.size() - 1)][0]), float(pins[mini(i + 1, pins.size() - 1)][1]))
 				var d := q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b))
-				if d < bd: bd = d; best = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
+				if d < bd: bd = d; best = {"kind": "part", "id": str(p.uid), "label": _part_label(p)}
 		# chapter 9 hand play (R-3): a right-click on the tall filter capacitor's can removed a wire beside it, because the can is wider
 		# than 0.7 pad round its legs and taller than the test heights. A ray through the part's drawn body takes the part.
+		# H33 (R-4): the same ray also passes a low part standing behind the can, and that part's legs won on distance: the body the ray hits first wins.
 		var pm = parts3d.get(str(p.uid), null)
-		if pm != null and is_instance_valid(pm) and bd > 0.3:
+		if pm != null and is_instance_valid(pm):
 			var bb := CableRoute.merged(pm as Node3D)
-			if bb.size != Vector3.ZERO and bb.size.y > 0.006 and bb.grow(0.001).intersects_ray(o, dir) != null:
-				bd = 0.3; best = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
+			if bb.size != Vector3.ZERO:
+				var hp = bb.grow(0.001).intersects_ray(o, dir)
+				if hp != null:
+					var tq := o.distance_to(hp)
+					body_t[str(p.uid)] = tq
+					if bb.size.y > 0.006 and (tall_t < 0.0 or tq < tall_t): tall_t = tq; tall = {"kind": "part", "id": str(p.uid), "label": _part_label(p)}
+	if not tall.is_empty() and str(best.get("id", "")) != str(tall.id):
+		if best.is_empty() or not body_t.has(str(best.get("id", ""))) or float(body_t[str(best.id)]) >= tall_t - 0.001:
+			best = tall; bd = minf(bd, 0.3)
 	# a wire beside a part wins when the cursor is nearer the wire (Noor: right-click on a wire next to a resistor removed the resistor)
 	var part_d := bd
 	bd = minf(0.45, part_d - 0.05) if not best.is_empty() else 0.45
@@ -2623,6 +2640,21 @@ func _pick_item(mp: Vector2) -> Dictionary:
 				var d2 := q.distance_to(Geometry2D.get_closest_point_to_segment(q, Vector2(float(path[i][0]), float(path[i][1])), Vector2(float(path[i + 1][0]), float(path[i + 1][1]))))
 				if d2 < bd: bd = d2; best = {"kind": "wire", "id": str(w.wid)}
 	return best
+
+## What a tip calls a part: its label, else its name, else its id (a transistor has no value, so its label is empty: the tip said ": right-click removes it", H35).
+func _part_label(p: Dictionary) -> String:
+	for k in ["label", "name"]: if str(p.get(k, "")) != "": return str(p.get(k))
+	return str(p.partId)
+
+var _vacated: Array = []   ## the holes of the part just taken off (H42)
+## H42: a part put down after one was taken off: the marks go, and a note says when its legs are not on the marked holes.
+func _after_place(r: Dictionary) -> void:
+	if _vacated.is_empty() or not bool(r.get("ok", false)): return
+	var np: Dictionary = backend.part_by(str(r.get("uid", "")))
+	var same := not np.is_empty() and (np.pins as Array).size() == _vacated.size()
+	if same: for i in _vacated.size(): if int(np.pins[i][0]) != int(_vacated[i][0]) or int(np.pins[i][1]) != int(_vacated[i][1]): same = false
+	if not same and not np.is_empty(): note += " Its legs are not on the marked holes where the old part stood."
+	_vacated = []; if board: board.set_marks([])
 
 var _pick_hl := {}
 var _pick_hl_ms := 0
@@ -2641,7 +2673,11 @@ func _set_pick_hl(it: Dictionary) -> void:
 	if not it.is_empty() and str(it.kind) == "part":
 		for p in backend.parts: if str(p.uid) == str(it.id) and p.get("value", null) != null and not bool(p.get("fixed", false)): has_vals = true
 	var what := str(it.get("label", "")) if str(it.get("kind", "")) == "part" else "Wire %s" % wire_name(str(it.get("id", "")))
+	var burnt_p := false
+	if not it.is_empty() and str(it.kind) == "part":
+		for p in backend.parts: if str(p.uid) == str(it.id) and bool(p.get("smoked", false)): burnt_p = true
 	hover_tip = ("%s: %sright-click removes it" % [what, "Shift+wheel changes the value (Ctrl+Shift: x10), " if has_vals else ""]) if not it.is_empty() else ""
+	if burnt_p: hover_tip = "%s, burnt: right-click fits a new one of the same kind (it is billed); right-click again takes it out" % what   # H40
 	changed.emit()
 var hover_tip := ""
 
@@ -2785,7 +2821,11 @@ func run_test() -> void:
 		note = ("Passed. Paid %s. " % _paid_text if _paid_text != "" else "Passed and paid. ") + "Close up and hand it back (H)."; changed.emit(); return
 	if bool(backend.ticket.get("eb", false)) and not backend.predictions_done():
 		note = "Predict first: write your numbers on the ticket and press Lock in."; changed.emit(); return
-	backend.run_bench(); changed.emit()
+	if ui: ui.forget_result()
+	var rr: Dictionary = backend.run_bench()
+	# H39: the engine refuses a Test before a reading ("Measure it first ..."); that refusal was only kept in the failure slot, which a burnt part's own text holds on R-6, so Test seemed to do nothing
+	if not bool(rr.get("ok", true)) and str(rr.get("message", "")) != "": note = str(rr.message)
+	changed.emit()
 
 func _shot_test() -> void:   # CB_TEST_AT hook: the bench's own power key, then its own TEST
 	if not backend.powered: toggle_power()

@@ -208,6 +208,8 @@ export interface NodeProgress {
   codexSeen: string[];
   /** Capped at FAILURE_LOG_CAP, oldest dropped. */
   failureLog: FailureRecord[];
+  /** H46: the half-built board of a job left in the middle (parts and wires), by ticket id; it comes back at the next open and is dropped then. */
+  parked?: Record<string, { parts: PlacedPart[]; wires: Wire[] }>;
 }
 
 export interface NodeState extends BaseState {

@@ -400,10 +400,22 @@ var _readout: Label
 var _meter: Label
 var _ctl_plate: Control
 
+## H38 (hand play 12-07): every hover changes the tip, the bench says "changed" and the whole UI is built again; the ticket lost its scroll each time.
+## The scroll stays when the same job is rebuilt (a new job, or a ticket closed and opened again, starts at the top).
+var _keep_scroll := 0
+var _result_forget := false   ## set by a new Test: its result is scrolled to again
+func forget_result() -> void: _result_forget = true
+var _keep_scroll_job := ""
 func _rebuild() -> void:
+	var old_sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
+	var job_now := "%s|%s" % [bench.mode, bench.ticket_id]
+	if old_sc != null and is_instance_valid(old_sc): _keep_scroll = old_sc.scroll_vertical; _keep_scroll_job = job_now
+	elif _keep_scroll_job != job_now: _keep_scroll = 0
+	_restore_scroll.call_deferred(_keep_scroll, job_now)
 	if _root: _root.queue_free()
 	_root = Control.new(); add_child(_root); _root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_spec_vals.clear(); _result_sig = ""; _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
+	_spec_vals.clear(); if _keep_scroll_job != job_now or _result_forget: _result_sig = ""   # the Test result is scrolled to once, not on every rebuild (H38)
+	_result_forget = false; _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
 	if bench.mode == "title": _title(); return
 	if schem:
 		var sv := SchematicView.new(); sv.bench = bench; sv.ui = self; _root.add_child(sv); sv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -512,7 +524,8 @@ func _job_card() -> void:
 	var v := _paper(Vector2(30, 26), 430)
 	_card_cap = 0.0
 	var head := HBoxContainer.new(); v.add_child(head)
-	var h1 := _ink(head, "Repair ticket %s" % str(t.get("id", "")), 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var kind_word := "Exam" if bool(t.get("eb", false)) else ("Repair" if bool(bench.backend.bench_q.get("fault", false)) else "Job")   # H49: every ticket was headed "Repair ticket"
+	var h1 := _ink(head, "%s ticket %s" % [kind_word, str(t.get("id", ""))], 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)
 	_ink(v, str(t.get("title", "")), 28, INK, f_semi, false)
 	if bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done:
@@ -991,6 +1004,12 @@ func _refresh_live() -> void:
 		_result_sig = rsig
 		if rsig != "": _reveal_results.call_deferred()
 
+func _restore_scroll(v: int, job: String) -> void:
+	if v <= 0: return
+	for i in 3: await get_tree().process_frame
+	var sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
+	if sc != null and "%s|%s" % [bench.mode, bench.ticket_id] == job: sc.scroll_vertical = v
+
 ## H23 (hand play 12-06, 4-4 and 5-4): after a Test the result rows sat below the fold of the ticket. Once the new values are laid out the ticket scrolls so
 ## that its last result row is in view, or its first one when the rows are taller than the box.
 func _reveal_results() -> void:
@@ -1028,8 +1047,39 @@ class SchematicView extends Control:
 	var ui
 	const LINE := Color(0.72, 0.78, 0.84)
 	const PART := Color(0.92, 0.94, 0.96)
+	var taken: Array = []        ## the rectangles the drawing has used: symbols first, then every label placed so far (H34, H35: labels sat on symbols and on each other, and ran off the right edge)
+	var label_rects: Array = []  ## the labels alone, for the flow test
 
 	func _process(_d: float) -> void: queue_redraw()
+
+	## A label at `pos` (left end of the baseline): kept inside the view, and moved down or up, a line at a time, until it covers no symbol and no earlier label.
+	func _label(font: Font, pos: Vector2, txt: String, fs: int, col: Color) -> void:
+		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var h := float(fs) + 4.0
+		var x := clampf(pos.x, 8.0, maxf(8.0, size.x - 8.0 - w))
+		var best := Rect2(x, pos.y - fs, w, h)
+		for k in [0, 1, -1, 2, -2, 3, -3]:
+			var r := Rect2(x, pos.y - fs + float(k) * (h + 2.0), w, h)
+			var hit := false
+			for t in taken: if (t as Rect2).intersects(r): hit = true
+			if not hit: best = r; break
+		taken.append(best); label_rects.append(best)
+		draw_string(font, Vector2(best.position.x, best.position.y + fs), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+	## The room a symbol takes, so no label is put on it.
+	func _symbol_rect(p: Dictionary, P: Callable, s: float) -> Rect2:
+		var pins: Array = p.pins
+		if pins.size() < 2: return Rect2()
+		var a: Vector2 = P.call(pins[0]); var c: Vector2 = P.call(pins[pins.size() - 1])
+		var kind := str(p.kind)
+		if kind in ["NPN", "PNP", "DARLINGTON"]:
+			var cen := Vector2.ZERO
+			for q in pins: cen += P.call(q)
+			cen /= pins.size(); cen += Vector2(0, -1.4 * s)
+			var r := 0.85 * s
+			return Rect2(cen - Vector2(r * 1.1, r * 1.0), Vector2(r * 2.2, r * 2.0))
+		var mid := (a + c) * 0.5; var dd := (c - a).normalized()
+		return Rect2(mid - Vector2(14, 24), Vector2(28, 48)) if absf(dd.y) > 0.7 else Rect2(mid - Vector2(24, 14), Vector2(48, 28))
 
 	func _draw() -> void:
 		var b = bench.backend
@@ -1050,14 +1100,20 @@ class SchematicView extends Control:
 		for k in deg:
 			if int(deg[k]) >= 2: var xy: PackedStringArray = str(k).split(","); draw_circle(o + Vector2(float(xy[0]), float(xy[1])) * s, 5.0, LINE)
 		var font: Font = ui.f_mono
+		taken.clear(); label_rects.clear()
+		for p in b.parts: var sr := _symbol_rect(p, P, s); if sr.size != Vector2.ZERO: taken.append(sr)
 		for c in b.ticket.board.connectors:
 			var p: Vector2 = P.call(c.pad)
 			draw_circle(p, 8.0, Color(0.91, 0.64, 0.24)); draw_circle(p, 5.0, Color(0.045, 0.05, 0.058))
 			var txt := str(c.id)
-			if b.powered: txt += "  %s V" % EngineBench._g(b.volt_at(c.pad), 3)
-			draw_string(font, p + Vector2(-20 if int(c.pad[0]) < W / 2 else 14, -14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.91, 0.64, 0.24))
+			if b.powered: txt += "  %s" % NodeApi.format_value(b.volt_at(c.pad), "BAT")   # H35: 0.000331 V is 331 µV
+			_label(font, p + Vector2(-20 if int(c.pad[0]) < W / 2 else 14, -14), txt, 20, Color(0.91, 0.64, 0.24))
 		for p in b.parts: _symbol(p, P, s, font)
 		draw_string(ui.f_semi, Vector2(560, 100), "Schematic: the board as a drawing, with node voltages when powered", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.56, 0.6, 0.65))
+
+	## A part's name goes where its symbol left room; the symbol's own rectangle is not an obstacle to it.
+	func _label_part(font: Font, lp: Vector2, lab: String) -> void:
+		_label(font, lp, lab, 18, Color(0.56, 0.6, 0.65))
 
 	func _symbol(p: Dictionary, P: Callable, s: float, font: Font) -> void:
 		var pins: Array = p.pins
@@ -1139,4 +1195,4 @@ class SchematicView extends Control:
 		var lp: Vector2
 		if absf(dir.y) > 0.7: lp = Vector2(mid.x + 26.0, mid.y + 6.0) if nrm.x > 0.0 else Vector2(mid.x - 26.0 - lw, mid.y + 6.0)
 		else: lp = Vector2(mid.x - lw * 0.5, mid.y + 32.0)
-		draw_string(font, lp, lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))
+		_label_part(font, lp, lab)

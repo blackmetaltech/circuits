@@ -27,7 +27,7 @@ import { refuse, refuseKey, say } from './text';
 import { danglingEnds, padWhat, shortAcross, wireContacts } from './touch';
 import { advanceUnplugged, captureStored, handsOff, meterCheck, padVolts, shortOut, volts } from './charge';
 import { capFirst, nameVars, partName } from './names';
-import { measureFirstRefusal, noteReading } from './measure';
+import { asArrived, measureFirstRefusal, noteReading } from './measure';
 
 type Defs = readonly LevelDef[];
 const SANDBOX_PARTS = 80, CAMPAIGN_PARTS = 40;
@@ -294,12 +294,18 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const missing = unmetAfter(def!, (a) => !!s.progress.tickets[a]?.passed);
       if (missing.length > 0 && !sandbox(s)) refuseKey('ticket.locked', { id: def!.id, needs: missing.map((m) => m.split('|').join(' or ')).join(', ') });
       openTicketIn(s, def!);
+      const kept = s.progress.parked?.[def!.id];
+      const tk = s.ticket as { board: { parts: unknown; wires: unknown } } | null;
+      if (kept && tk) { tk.board.parts = kept.parts; tk.board.wires = kept.wires; delete s.progress.parked![def!.id]; return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }) + ' ' + t('ticket.resumed')); }
       return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }));
     },
     /** Close the open ticket and go back to the counter (the board is dropped; progress stays). */
     closeTicket: (s) => {
       need(s.ticket, t('ticket.noneOpen'));
-      const id = s.ticket.id; s.ticket = null;
+      const id = s.ticket.id, tk = s.ticket, def = levelDefOf(defs, id);
+      // H46: a board left half built is kept for the next visit (an untouched one, a passed job and the sandbox keep nothing)
+      if (def && !sandbox(s) && !s.progress.tickets[id]?.passed && !asArrived(def, tk)) (s.progress.parked ??= {})[id] = { parts: structuredClone(tk.board.parts), wires: structuredClone(tk.board.wires) };
+      s.ticket = null;
       return ok(t('ticket.closed', { id }));
     },
 

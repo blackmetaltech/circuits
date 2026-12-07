@@ -316,7 +316,7 @@ function cardR7(): PrimerStep[] {
   const outs = b.duty.map((d) => run(d)), curve = sample((d) => [d * 100, run(d).mean], 0.2, 0.5, { n: 6, stops: b.duty });
   const vout = outs[2]!.mean, pOut = (vout * vout) / b.rLoad, pEst = 0.5 * b.l * iPk * iPk * b.f * (vout / (vout - b.vin));
   return [
-    step('inductor_energy', { vin: b.vin, l: sig(b.l * 1e6, 3), t: b.tOn[2]! * 1e6, i: sig(iPk * 1000, 3), e: sig(eJ * 1e6, 3) }, {
+    step('inductor_energy', { vin: b.vin, l: sig(b.l * 1e6, 3), t: b.tOn[2]! * 1e6, ideal: sig((b.vin * b.tOn[2]!) / b.l * 1000, 3), i: sig(iPk * 1000, 3), e: sig(eJ * 1e6, 3) }, {
       plot: { xLabel: say('primer.axis.us'), yLabel: say('primer.axis.coilMa'), ...ramps },
       values: Object.fromEntries([['supplyV', b.vin], ['coilUh', sig(b.l * 1e6, 3)], ...b.tOn.flatMap((t, i) => [[`us${i}`, t * 1e6], [`ma${i}`, sig(amps[i]! * 1000, 4)]]), ['energyUj', sig(eJ * 1e6, 3)]]),
     }),

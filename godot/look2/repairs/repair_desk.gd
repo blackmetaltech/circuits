@@ -155,9 +155,14 @@ func _swap_part(pid: String, item: Dictionary, x: int, y: int, rot: int) -> void
 
 ## View 2 for a repair (Workbench.set_view calls this with the bench's work pose): closed or handed back, the gadget is the hero in a
 ## close three-quarter view; open, the frame takes in the gadget and the board on its tray (shifted towards the gadget, pulled back).
+var _scope_x0 := 0.006
+func _exit_tree() -> void:   # the job is over: the scope goes back where the next job's bench expects it
+	if wb != null and is_instance_valid(wb) and wb.scope and is_equal_approx(wb.scope.position.x, POCKET_SCOPE_X): wb.scope.position.x = _scope_x0
+const POCKET_SCOPE_X := -0.10   ## the scope stands this far left for the pocket-size gadgets (handheld, pager): at the usual x its header was cut at the right edge of a 16:9 frame (H37)
 func view_pose(wp: Array) -> Array:
 	if not is_instance_valid(gadget) or gadget.body == null: return wp
-	if gadget.state != "open": return gadget.hero_pose()
+	if gadget.state != "open":
+		return gadget.hero_pose()
 	var c := gadget.body.global_position
 	var crt := is_crt()
 	var wide := gadget.kind in ["boombox", "vcr"]   # a wide set behind the tray: the frame leans towards it and stands back, as for the television
@@ -177,7 +182,10 @@ func _process(dt: float) -> void:
 		return
 	layer.visible = true
 	panel.visible = not card_on_ticket()
-	if is_crt() and wb.scope and wb.scope.position.x < 0.02: wb.scope.position.x = 0.04   # the set stands left of the scope: the scope moves a little right
+	if is_crt() and wb.scope and wb.scope.position.x < 0.02: wb.scope.position.x = 0.04
+	if gadget.kind in ["handheld", "pager"] and wb.scope:   # closed, the scope stands in; open, it goes back to its place by the board
+		if gadget.state != "open" and wb.scope.position.x > POCKET_SCOPE_X: _scope_x0 = wb.scope.position.x; wb.scope.position.x = POCKET_SCOPE_X
+		elif gadget.state == "open" and is_equal_approx(wb.scope.position.x, POCKET_SCOPE_X): wb.scope.position.x = _scope_x0
 	gadget.attach(wb.parts3d)
 	if wb.board:
 		wb.board.visible = gadget.state == "open"   # the board comes out of the gadget with the tray: closed, only the gadget is on the bench
@@ -409,6 +417,12 @@ func _refresh(force := false) -> void:
 	if st[1] != "": ui._lab(box, st[1], 16, ink, null, true)
 	if gadget.kind == "boombox": _levels(ui, ink)
 
+## The cell the live reading is taken on (the Cell switch of the pager job): "1.5 V", "1.1 V".
+func _cell_text() -> String:
+	for sd in wb.backend.selectors:
+		if str(sd.get("id", "")) == "cell": return str((sd.options as Array)[int(sd.index)])
+	return "1.5 V"
+
 ## [headline, detail, works]
 func _status() -> Array:
 	var g := gadget_q
@@ -423,10 +437,13 @@ func _status() -> Array:
 		"cd": nums = "Laser %.1f mA; it reads the disc from %d to %d mA." % [float(g.value), roundi(float(g.lo)), roundi(float(g.hi))]
 		# R10 (11-30): the ripple to three digits, as the engine's test rows give it ("5.83 V", was "6 V")
 		"crt": nums = "DC rail lowest %d V, ripple %s V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), EngineBench._g(float(g.get("extra", 0.0)), 3), roundi(float(g.hi))]
-		"boombox": nums = "Each side should give %s to %s V peak to peak." % [EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
+		# H32: the live panel plays 1 kHz; the Test also plays 100 Hz, which a small coupling capacitor fails while it passes the treble
+		"boombox": nums = "At 1 kHz each side should give %s to %s V peak to peak. The Test also plays 100 Hz bass, and a small capacitor can fail that." % [EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
 		"handheld": nums = "It needs at least 2.4 V at the lowest and 2.6 V on average."
-		"vcr": nums = "The 5 V rail reads %s V; the set needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
-		"pager": nums = "Output %s V, ripple %s V; the chip needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.get("extra", 0.0)), 3), EngineBench._g(float(g.lo), 1), EngineBench._g(float(g.hi), 1)]
+		# H44: the working note already gives the reading; the dead rail's -0.265 V is solver noise round 0
+		"vcr": nums = ("The set needs %s to %s V." if works else "The 5 V rail reads %s V; the set needs %s to %s V.") % ([EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)] if works else [("about 0" if float(g.value) < 0.5 else EngineBench._g(float(g.value), 3)), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)])
+		# H31: one band, the ticket's (2.0 to 3.6 V; 3.6 printed to one digit read "4"), and the cell the reading is for
+		"pager": nums = "Output %s V on the %s cell, ripple %s; the chip needs %s to %s V." % [EngineBench._g(float(g.value), 3), _cell_text(), NodeApi.format_value(float(g.get("extra", 0.0)), "BAT"), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
 	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"],
 		"boombox": ["Both speakers play", "One side is quiet"], "handheld": ["Plays steadily", "Dims and restarts"], "vcr": ["Display lights", "Dead"], "pager": ["Beeps on a message", "Silent"]}
 	var hk: Array = head.get(gadget.kind, ["Works", "Does not work"])
