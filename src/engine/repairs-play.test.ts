@@ -113,4 +113,14 @@ describe('H46: leaving a job in the middle keeps the half-built board for the ne
     ok(e, 'closeTicket'); expect((e.state as NodeState).progress.parked?.['R-5']).toBeDefined();
     ok(e, 'openTicket', 'R-5'); expect(e.act('undo', []).ok).toBe(false);   // the undo history is not kept, only the board
   });
+  it('a restart (closeTicket with true: the front end opens the same ticket again from scratch) keeps nothing, and drops what was kept before', () => {
+    const e = open('R-5');
+    ok(e, 'deletePart', 'x1'); ok(e, 'closeTicket'); expect((e.state as NodeState).progress.parked?.['R-5']).toBeDefined();
+    const r = ok(e, 'openTicket', 'R-5'); expect(r.message).toMatch(/unfinished board is back/i);
+    ok(e, 'closeTicket', true); expect((e.state as NodeState).progress.parked?.['R-5']).toBeUndefined();   // the kept board went with the restart
+    const r2 = ok(e, 'openTicket', 'R-5'); expect(r2.message).not.toMatch(/unfinished board is back/i);
+    expect(q(e, 'board').parts.some((p: any) => p.uid === 'x1')).toBe(true);   // a fresh board: the old spring is there
+    ok(e, 'deletePart', 'x1'); ok(e, 'closeTicket', true); ok(e, 'openTicket', 'R-5');
+    expect(q(e, 'board').parts.some((p: any) => p.uid === 'x1')).toBe(true);   // and a restart of an edited board parks nothing
+  });
 });

@@ -176,7 +176,7 @@ func _q(name: String, args: Array = []): return bridge.q(name, args)
 var resumed := false   ## the last open_ticket brought back a board left unfinished (H46): the bench says so
 func open_ticket(id: String) -> bool:
 	var prev := str(ticket.get("id", ""))
-	_act("closeTicket")   # whatever the engine still has open (it may be one this side lost track of: a load, a failed open)
+	_act("closeTicket", [prev == id])   # whatever the engine still has open (it may be one this side lost track of: a load, a failed open). The same ticket again is a restart: its half-built board is not kept (H46); another one is left, and keeps its board
 	var r := _act("openTicket", [id])
 	if not r.get("ok", false):   # e.g. locked: keep the ticket that was open
 		push_warning("openTicket %s: %s" % [id, r.get("message", "")])

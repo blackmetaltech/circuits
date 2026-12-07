@@ -299,12 +299,14 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (kept && tk) { tk.board.parts = kept.parts; tk.board.wires = kept.wires; delete s.progress.parked![def!.id]; return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }) + ' ' + t('ticket.resumed')); }
       return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }));
     },
-    /** Close the open ticket and go back to the counter (the board is dropped; progress stays). */
-    closeTicket: (s) => {
+    /** Close the open ticket and go back to the counter (the board is dropped; progress stays). `restart` (true): the same ticket is about to be opened again from scratch (the front end's
+     *  "start this ticket", flows): its half-built board is not kept, and none kept earlier either. */
+    closeTicket: (s, restart?: unknown) => {
       need(s.ticket, t('ticket.noneOpen'));
       const id = s.ticket.id, tk = s.ticket, def = levelDefOf(defs, id);
       // H46: a board left half built is kept for the next visit (an untouched one, a passed job and the sandbox keep nothing)
-      if (def && !sandbox(s) && !s.progress.tickets[id]?.passed && !asArrived(def, tk)) (s.progress.parked ??= {})[id] = { parts: structuredClone(tk.board.parts), wires: structuredClone(tk.board.wires) };
+      if (restart === true) { if (s.progress.parked) delete s.progress.parked[id]; }
+      else if (def && !sandbox(s) && !s.progress.tickets[id]?.passed && !asArrived(def, tk)) (s.progress.parked ??= {})[id] = { parts: structuredClone(tk.board.parts), wires: structuredClone(tk.board.wires) };
       s.ticket = null;
       return ok(t('ticket.closed', { id }));
     },
