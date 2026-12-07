@@ -289,21 +289,35 @@ func p_ohms_off(r: Rect2) -> void:
 		_txt(Vector2(o.x + w * 0.5, o.y + h * 0.72), "A good diode: %s ohm one way" % num(_vf("goodForwardOhm")), INK, 16)
 		_txt(Vector2(o.x + w * 0.5, o.y + h * 0.86), "and open the other way", INK, 16)
 
-## R-7 step 1: a coil's current ramps up while the switch is on, and the energy stored is what the coil gives back (the engine's ramp).
+## R-7 step 1: the boost circuit as a sketch (cell, coil, switch, diode, OUT); the card's graph beside it plots the coil's current, so this one
+## shows where the current runs: cell, coil, switch to ground while the switch is on. Then the energy the coil holds at the end of the ramp.
 func p_inductor_energy(r: Rect2) -> void:
 	var o := r.position; var w := r.size.x; var h := r.size.y
-	var x0 := o.x + w * 0.12; var y0 := o.y + h * 0.68
-	dl(Vector2(x0, y0), Vector2(o.x + w * 0.92, y0), LINE, 2.0, true); dl(Vector2(x0, y0), Vector2(x0, o.y + h * 0.14), LINE, 2.0, true)
-	var n := 0
-	while v.has("us%d" % n): n += 1
-	var ux := maxf(_vf("us%d" % (n - 1)), 0.001); var uy := maxf(_vf("ma%d" % (n - 1)), 0.001); var pts := PackedVector2Array()
-	for i in n: pts.append(Vector2(x0 + _vf("us%d" % i) / ux * w * 0.72, y0 - _vf("ma%d" % i) / uy * h * 0.46))
-	if n > 1:
-		dpl(pts, ACC, 3.0, true)
-		for p in pts: dcirc(p, 3.5, ACC)
-		_txt(pts[n - 1] + Vector2(-8, -22), "%s mA" % num(_vf("ma%d" % (n - 1))), INK, 16, 1)
-	_txt(Vector2(o.x + w * 0.52, y0 + h * 0.09), "time on", DIM, 16); _txt(Vector2(o.x + w * 0.36, o.y + h * 0.08), "coil current", DIM, 16)
-	_txt(Vector2(o.x + w * 0.5, o.y + h * 0.92), "Stored at the end: %s uJ" % num(_vf("energyUj")), INK, 16)
+	var yt := o.y + h * 0.34; var yb := o.y + h * 0.70
+	var xc := o.x + w * 0.14; var x1 := o.x + w * 0.26; var x2 := o.x + w * 0.46; var xs := o.x + w * 0.54; var xd := o.x + w * 0.70; var xo := o.x + w * 0.86
+	# the cell: two plates, the long one is +
+	dl(Vector2(xc, yt), Vector2(xc, yt + h * 0.10), LINE, 2.0, true); dl(Vector2(xc - 14, yt + h * 0.10), Vector2(xc + 14, yt + h * 0.10), LINE, 3.0, true)
+	dl(Vector2(xc - 8, yt + h * 0.15), Vector2(xc + 8, yt + h * 0.15), LINE, 3.0, true); dl(Vector2(xc, yt + h * 0.15), Vector2(xc, yb), LINE, 2.0, true)
+	# the top rail and the coil: four loops between x1 and x2, in the colour of the current that climbs in it
+	dl(Vector2(xc, yt), Vector2(x1, yt), LINE, 2.0, true)
+	var lw := (x2 - x1) / 4.0
+	for k in 4: darc(Vector2(x1 + lw * (float(k) + 0.5), yt), lw * 0.5, PI, TAU, 16, ACC, 3.0, true)
+	dl(Vector2(x2, yt), Vector2(xd - 16, yt), LINE, 2.0, true)
+	# the switch to ground under the node between the coil and the diode (open lever drawn closed: the current runs through it)
+	dl(Vector2(xs, yt), Vector2(xs, yt + h * 0.12), LINE, 2.0, true); dl(Vector2(xs, yt + h * 0.12), Vector2(xs + 11, yt + h * 0.22), LINE, 2.0, true)
+	dl(Vector2(xs, yt + h * 0.26), Vector2(xs, yb), LINE, 2.0, true)
+	dcirc(Vector2(xs, yt), 4.0, LINE)
+	# the diode towards OUT, the capacitor from OUT to ground
+	dl(Vector2(xs, yt), Vector2(xd - 16, yt), LINE, 2.0, true)
+	dpl(PackedVector2Array([Vector2(xd - 16, yt - 11), Vector2(xd + 10, yt), Vector2(xd - 16, yt + 11), Vector2(xd - 16, yt - 11)]), LINE, 2.0, true)
+	dl(Vector2(xd + 10, yt - 11), Vector2(xd + 10, yt + 11), LINE, 2.0, true); dl(Vector2(xd + 10, yt), Vector2(xo, yt), LINE, 2.0, true)
+	dl(Vector2(xo, yt), Vector2(xo, yt + h * 0.14), LINE, 2.0, true); dl(Vector2(xo - 13, yt + h * 0.14), Vector2(xo + 13, yt + h * 0.14), LINE, 3.0, true)
+	dl(Vector2(xo - 13, yt + h * 0.19), Vector2(xo + 13, yt + h * 0.19), LINE, 3.0, true); dl(Vector2(xo, yt + h * 0.19), Vector2(xo, yb), LINE, 2.0, true)
+	dcirc(Vector2(xo, yt), 4.0, LINE)
+	dl(Vector2(xc, yb), Vector2(xo, yb), LINE, 2.0, true)
+	_txt(Vector2(xc, yb + h * 0.07), "cell", DIM, 16); _txt(Vector2((x1 + x2) * 0.5, yt - h * 0.12), "coil", DIM, 16); _txt(Vector2(xs, yb + h * 0.07), "switch", DIM, 16)
+	_txt(Vector2(xd - 3, yt - h * 0.12), "diode", DIM, 16); _txt(Vector2(xo, yt - h * 0.12), "OUT", DIM, 16)
+	_txt(Vector2(o.x + w * 0.5, o.y + h * 0.92), "Stored at the end: %s \u00b5J" % num(_vf("energyUj")), INK, 16)
 
 ## R-7 step 2: a boost converter: the longer the switch is on, the higher the output stands above the supply (one bar per duty).
 func p_boost(r: Rect2) -> void:

@@ -50,7 +50,7 @@ export const LR_5: LevelDef = {
     { id: 'batt', kind: 'bench', plus: 'CELLS', minus: 'GND', fixed: 3, battery: true },
     { id: 'snd', kind: 'pin', plus: 'SND', minus: 'GND', v: 3, rOut: 100, f: 2000, duty: 0.5, pwm: 1 },
   ],
-  instruments: { supply: { v: 3, ilim: 1 }, scope: { timePerDiv: 5e-4, voltsPerDiv: [0.5, 0.5] } },
+  instruments: { supply: { v: 3, ilim: 1 }, scope: { timePerDiv: 5e-4, voltsPerDiv: [1, 1] } },   // VDD (2.3 to 3 V) must fit the screen: at 0.5 V/div it sat off the top, so the scope showed a flat edge
   bin: [
     { partId: 'bat-spring', variants: ['steel', 'gold'], max: 1 },
     { partId: 'cap-el', values: [150e-6, 470e-6, 1000e-6, 2200e-6], variants: ['10V', '16V'], max: 1 },
