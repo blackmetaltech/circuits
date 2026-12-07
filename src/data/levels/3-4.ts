@@ -50,6 +50,7 @@ export const L3_4: LevelDef = {
   live: { frameSim: 0.02, h: 2e-3, thermalSpeed: 1 },
   stars: { head: 'parts', par: { cost: 0, parts: 4, power: 0, area: 200 } },
   eb: true,
+  givens: ['2 µF', '3 µF', '6 µF', '110 V', '4 µF', '100 V'],
   explain: 'caps',
   figure: { kind: 'caps', node: 'M', sources: [], load: { name: '', ohm: 0 }, caps: { a: { c1: 2, c2: 3, c3: 6, volts: 110 }, b: { c1: 4, v1: 100, c2: 6 } } },
   hints: { nudge: 'ticket.3-4.hint.nudge' },

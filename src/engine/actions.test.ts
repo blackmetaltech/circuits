@@ -71,6 +71,9 @@ describe('ticket 0-0: open, build, bench, stars', () => {
     const e = fresh(); ok(e, 'runBench'); const b = e.q('benchResult') as any;
     expect(b.pass).toBe(false); expect(b.failures.map((f: any) => f.key)).toContain('bench.part.missing');
     expect(b.failures[0].text).toMatch(/not on the board yet/);
+    // audit A2: the player never reads a probe expression or a spec id
+    for (const f of b.failures) expect(f.text, f.text).not.toMatch(/@[a-z0-9-]+#\d|\w\(@|"led"/);
+    expect(b.failures[0].text).toMatch(/LED/);
   });
   it('editing the board clears the stale bench verdict (a pass belongs to the board that passed)', () => {
     const e = fresh(); for (const a of refActions(LEVEL_DEFS[0]!)) ok(e, a.name, ...(a.args ?? []));
@@ -233,7 +236,7 @@ describe('queries on a live board', () => {
     expect(parts[0].variants[0]).toMatchObject({ id: '0.25W', price: 2, priceText: '$0.02' });
     expect((e.q('parts', [false]) as any[]).length).toBeGreaterThan(30);
     const r = e.q('ratings') as any; expect(r.parts.find((p: any) => p.uid === 'p1').ratio).toBeCloseTo(0.42, 1);
-    const tk = e.q('tickets') as any[]; expect(tk[0]).toEqual(expect.objectContaining({ id: '0-0', unlocked: true, passed: false })); expect(tk.map((x) => [x.id, x.unlocked])).toEqual([['0-0', true], ['1-1', true], ['1-2', false], ['1-3', false], ['1-4', false], ['1-5', false], ['2-1', false], ['2-2', false], ['2-3', false], ['2-4', false], ['3-1', false], ['3-2', false], ['3-3', false], ['3-4', false], ['4-1', false], ['4-2', false], ['4-3', false], ['4-4', false], ['4-5', false], ['5-1', false], ['5-2', false], ['5-3', false], ['5-4', false], ['5-5', false]]);
+    const tk = e.q('tickets') as any[]; expect(tk[0]).toEqual(expect.objectContaining({ id: '0-0', unlocked: true, passed: false })); expect(tk.map((x) => [x.id, x.unlocked])).toEqual([['0-0', true], ['1-1', true], ['1-2', false], ['1-3', false], ['1-4', false], ['1-5', false], ['2-1', false], ['2-2', false], ['2-3', false], ['2-4', false], ['3-1', false], ['3-2', false], ['3-3', false], ['3-4', false], ['4-1', false], ['4-2', false], ['4-3', false], ['4-4', false], ['4-5', false], ['5-1', false], ['5-2', false], ['5-3', false], ['5-4', false], ['5-5', false], ['6-1', false], ['6-2', false], ['6-3', false], ['6-4', false], ['6-5', false], ['6-6', false], ['6-7', false], ['R-1', false], ['R-2', false], ['R-3', false], ['R-4', false], ['R-5', false], ['R-6', false], ['R-7', false]]);
   });
   it('scope: attached probe captures the node, decimated into a ring of at most 512 points, trigger-aligned window', () => {
     const e = fresh(GAME2, 'learner', 'T-1');

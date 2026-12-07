@@ -53,19 +53,29 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventJoypadMotion:
 		var jm := e as InputEventJoypadMotion
 		axes[jm.axis] = jm.axis_value
+		# RT turns the part in hand (R) when it is let go; held with LB / RB it makes those a decade step instead (H27), and then it does not turn the part
 		if jm.axis == JOY_AXIS_TRIGGER_RIGHT and jm.axis_value > 0.6 and not bool(axes.get(-1, false)):
-			axes[-1] = true; _key(KEY_R)
-		elif jm.axis == JOY_AXIS_TRIGGER_RIGHT and jm.axis_value < 0.3: axes[-1] = false
+			axes[-1] = true; axes[-3] = false
+		elif jm.axis == JOY_AXIS_TRIGGER_RIGHT and jm.axis_value < 0.3 and bool(axes.get(-1, false)):
+			axes[-1] = false
+			if not bool(axes.get(-3, false)): _key(KEY_R)
+		if jm.axis == JOY_AXIS_TRIGGER_LEFT and jm.axis_value > 0.6 and not bool(axes.get(-2, false)):   # LT: How it works (the concept cards)
+			axes[-2] = true
+			if _on_bench() and not bench.primer_open(): _key(KEY_I)
+		elif jm.axis == JOY_AXIS_TRIGGER_LEFT and jm.axis_value < 0.3: axes[-2] = false
 		if _on_bench(): get_viewport().set_input_as_handled()
 	elif e is InputEventJoypadButton and _on_bench():
 		var jb := e as InputEventJoypadButton
 		get_viewport().set_input_as_handled()
+		if bench.primer_open():   # the concept cards take the pad while they are open
+			if jb.pressed: bench.primer.pad_button(jb.button_index)
+			return
 		if not active: active = true; pos = get_viewport().get_mouse_position() if get_viewport().get_mouse_position() != Vector2.ZERO else pos; queue_redraw()
 		match jb.button_index:
 			JOY_BUTTON_A: _mouse(MOUSE_BUTTON_LEFT, jb.pressed)
 			JOY_BUTTON_B: _mouse(MOUSE_BUTTON_RIGHT, jb.pressed)
-			JOY_BUTTON_LEFT_SHOULDER: if jb.pressed: _wheel(MOUSE_BUTTON_WHEEL_DOWN)
-			JOY_BUTTON_RIGHT_SHOULDER: if jb.pressed: _wheel(MOUSE_BUTTON_WHEEL_UP)
+			JOY_BUTTON_LEFT_SHOULDER: if jb.pressed: _wheel(MOUSE_BUTTON_WHEEL_DOWN, _decade())
+			JOY_BUTTON_RIGHT_SHOULDER: if jb.pressed: _wheel(MOUSE_BUTTON_WHEEL_UP, _decade())
 			JOY_BUTTON_X: if jb.pressed: _key(KEY_SPACE)
 			JOY_BUTTON_Y: if jb.pressed: _key(KEY_ENTER)
 			JOY_BUTTON_BACK: if jb.pressed: _key(KEY_TAB)
@@ -118,16 +128,22 @@ func _stick(ax: int, ay: int) -> Vector2:
 	var v := Vector2(float(axes.get(ax, 0.0)), float(axes.get(ay, 0.0)))
 	return Vector2.ZERO if v.length() < DEAD else v.limit_length(1.0)
 
-func _mouse(button: int, pressed: bool) -> void:
-	var mb := InputEventMouseButton.new(); mb.button_index = button; mb.pressed = pressed; mb.position = _win(pos); mb.global_position = mb.position
+func _mouse(button: int, pressed: bool, decade := false) -> void:
+	var mb := InputEventMouseButton.new(); mb.button_index = button; mb.pressed = pressed; mb.shift_pressed = decade; mb.ctrl_pressed = decade; mb.position = _win(pos); mb.global_position = mb.position
 	Input.parse_input_event(mb)
 
 ## Parsed mouse events arrive in window pixels and the window's stretch maps them into the viewport: send the cursor's
 ## viewport position through that same transform, or every pad click lands off target on any window not at the base size.
 func _win(p: Vector2) -> Vector2: return get_viewport().get_final_transform() * p
 
-func _wheel(button: int) -> void:
-	_mouse(button, true); _mouse(button, false)
+## H27: RT held while a bumper is pressed makes the notch a decade (x10 or / 10), as Ctrl+Shift+wheel does with the mouse.
+func _decade() -> bool:
+	if not bool(axes.get(-1, false)): return false
+	axes[-3] = true
+	return true
+
+func _wheel(button: int, decade := false) -> void:
+	_mouse(button, true, decade); _mouse(button, false, decade)
 
 func _key(kc: int) -> void:
 	for down in [true, false]:
@@ -135,7 +151,7 @@ func _key(kc: int) -> void:
 		Input.parse_input_event(k)
 
 ## 0.6 (Rui, pad pass: "nothing tells me which button is the wire tool"): while the ring shows, a plate at the top right lists the pad.
-const LEGEND := ["A  click", "B  drop tool / remove", "D-pad up  wire", "D-pad down  meter leads", "LB / RB  value or zoom", "X  power    Y  test", "Right stick  orbit"]
+const LEGEND := ["A  click", "B  drop tool / remove", "D-pad up  wire", "D-pad down  meter leads", "LB / RB  value or zoom (RT held: x10)", "X  power    Y  test", "LT  how it works", "Right stick  orbit"]
 
 func _draw() -> void:
 	if not active or not _on_bench(): return

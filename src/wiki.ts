@@ -15,7 +15,7 @@ const partName = (id: string): string => { const d = PARTS.find((p) => p.id === 
 
 /** What is on the bench when the case opens: the workbench's own open line (godot/look2/workbench.gd OPEN_LINE), without "Case open.". */
 export const ARRIVES: Record<string, string> = {
-  '1-1': "The LED sits straight across the 9 V clip with no resistor: fit one in series with it.",
+  '1-1': "The LED sits straight across the 9 V clip with no resistor: fit one in the loop with it.",
   '1-2': "Three LEDs in series on one resistor. Measure the current before you change anything.",
   '1-3': "A link wire puts the full 12 V on the heater element. It needs 8 V.",
   '1-4': "The load resistor is burnt. Measure the pack before you choose a new one.",
@@ -38,9 +38,16 @@ export const ARRIVES: Record<string, string> = {
   '5-3': "Empty board. Diodes, a transistor and resistors: make Y low only when A and B are both high.",
   '5-4': "IN from the synth, OUT to the amplifier. One transistor, gain about ten.",
   '5-5': "Predict first, then build and probe.",
+  '6-1': "A TL072 on +-12 V. Look where the 470 k feedback resistor lands: pin 3 is the + input.",
+  '6-2': "The probe feeds 10 k into pin 2, and the probe itself sits behind 100 k.",
+  '6-3': "One LM358 stage at a gain of 100. The second op-amp in the chip (pins 5 to 7) is unused.",
+  '6-4': "An LM741 drives the cleaner. Clip the scope on OUT and look at the shape.",
+  '6-5': "The NTC probe sits on the 5 V pad. An LM393 compares it with half of 5 V, with nothing from OUT back to pin 3.",
+  '6-6': "Your own generator. 11 k in, 22 nF from OUT to pin 2, and nothing else across the capacitor.",
+  '6-7': "Predict first, then build and probe.",
 };
 
-/** Each job's still on the workbench (fixed and powered), shot from the game by the release's shot sweep. */
+/** Each job's still on the workbench (the reference fix built, powered), shot from the game by the release's shot sweep. */
 export const JOB_SHOT = (id: string): string => `assets/jobs/${id}.jpg`;
 export const TESTBED_SHOT = (id: string): string => `assets/testbed/${id}.jpg`;
 const TESTBED: [string, string, string][] = [
@@ -83,7 +90,7 @@ function chapterPage(ch: number, defs: LevelDef[]): string {
     const arrives = ARRIVES[d.id] ? `<p class="arrives"><b>On the bench:</b> ${esc(ARRIVES[d.id]!)}</p>` : '';
     return `<section class="ticket" id="t${d.id}">
 <h2>${d.id} · ${esc(t(d.titleKey))} ${d.eb ? '<span class="tag">exam</span>' : ''}</h2>
-<figure class="shot"><img src="${JOB_SHOT(d.id)}" alt="${esc(`${d.id} ${t(d.titleKey)} on the workbench, fixed and powered`)}" width="960" height="540" loading="lazy"></figure>
+<figure class="shot"><img src="${JOB_SHOT(d.id)}" alt="${esc(`${d.id} ${t(d.titleKey)} on the workbench with the fix built and the power on`)}" width="960" height="540" loading="lazy"></figure>
 <p>${esc(t(d.briefKey, vars(d)))}</p>
 ${arrives}<h3>The bench checks</h3>
 <ul>${specs}</ul>
@@ -100,13 +107,15 @@ ${tickets}`);
 
 /** Chapters 6 to 8 are designed (docs/DESIGN.md §2.7) and not built. */
 const PLANNED: [string, string][] = [
-  ['Chapter 6 · Op-Amp Alley', 'Inverting and non-inverting amplifiers, gain-bandwidth, slew, comparators and the Schmitt trigger, the integrator.'],
   ['Chapter 7 · Tone & Resonance', 'Reactance, RMS, RC filters and Bode plots, series LCR resonance and Q, active filters.'],
   ['Chapter 8 · Oscillate', 'The 555 astable, the phase-shift oscillator, a buck converter, a synth voice.'],
 ];
 
 function indexPage(chapters: number[]): string {
-  const jobs = LEVEL_DEFS.filter((d) => d.chapter > 0).length;
+  const shown = LEVEL_DEFS.filter((d) => d.chapter > 0 && !WIKI_PENDING.includes(d.chapter));
+  const jobs = shown.filter((d) => d.chapter < 9).length;
+  const repairs = shown.filter((d) => d.chapter === 9).length;
+  const numbered = chapters.filter((c) => c < 9).length;
   const list = chapters.map((ch) => {
     const defs = LEVEL_DEFS.filter((d) => d.chapter === ch);
     const names = defs.map((d) => esc(t(d.titleKey))).join(' · ');
@@ -126,7 +135,7 @@ function indexPage(chapters: number[]): string {
 <li><b>Hand it back.</b> The lid goes on and the customer takes the device home.</li>
 </ol>
 <h2>What is in the game now</h2>
-<p class="status">Version ${esc(VERSION)}: ${chapters.length} chapters and ${jobs} jobs, all on the 3D workbench. A testbed of ${TESTBED.length} devices. A free bench. Mouse and gamepad.</p>
+<p class="status">Version ${esc(VERSION)}: ${numbered} chapters and ${jobs} jobs, and ${repairs} repair jobs on old gadgets, all on the 3D workbench. A testbed of ${TESTBED.length} devices. A free bench. Mouse and gamepad.</p>
 <h2>The chapters</h2>
 <ul class="chapters">${list}</ul>
 <p>The classic 2D stall is an option under Settings on the title.</p>
@@ -171,9 +180,13 @@ function controlsPage(): string {
 <p>The pad rumbles on power, on a pass and on a burn. The classic stall has its own controls on its help page.</p>`);
 }
 
+/** Chapters the wiki does not show yet: their jobs have no workbench stills (assets/jobs/<id>.jpg) until the front end renders them.
+ *  0.7: chapter 9 (Repairs, R-1 .. R-7) has its stills, so nothing is pending. Add a chapter here while its stills are missing. */
+export const WIKI_PENDING: readonly number[] = [];
+
 /** Every page: file name to HTML. */
 export function wikiPages(): Record<string, string> {
-  const chapters = [...new Set(LEVEL_DEFS.map((d) => d.chapter))].filter((c) => c > 0).sort((a, b) => a - b);
+  const chapters = [...new Set(LEVEL_DEFS.map((d) => d.chapter))].filter((c) => c > 0 && !WIKI_PENDING.includes(c)).sort((a, b) => a - b);
   const out: Record<string, string> = { 'index.html': indexPage(chapters), 'controls.html': controlsPage() };
   for (const ch of chapters) out[`chapter-${ch}.html`] = chapterPage(ch, LEVEL_DEFS.filter((d) => d.chapter === ch));
   return out;

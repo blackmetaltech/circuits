@@ -4,7 +4,7 @@ extends Node3D
 ## grid labels and labelled header posts for the ticket's connectors. MeshKit conventions (pad (gx, gy) -> (gx*P, 0, gy*P)).
 
 const P := MeshKit.PITCH
-const ROLE_COL := {"source": Color(0.78, 0.16, 0.12), "supply": Color(0.78, 0.16, 0.12), "ground": Color(0.12, 0.2, 0.42), "load": Color(0.85, 0.55, 0.12)}
+const ROLE_COL := {"source": Color(0.78, 0.16, 0.12), "supply": Color(0.78, 0.16, 0.12), "ground": Color(0.12, 0.2, 0.42), "negrail": Color(0.10, 0.26, 0.62), "load": Color(0.85, 0.55, 0.12)}
 
 var w := 24
 var h := 16
@@ -13,7 +13,7 @@ var _hover: MeshInstance3D
 var _marks: Array = []
 var _ring_mesh: TorusMesh
 
-func build(gw: int, gh: int, conns: Array) -> void:
+func build(gw: int, gh: int, conns: Array, fixed: Array = []) -> void:   # fixed: the pads of each fixed part
 	w = gw; h = gh; connectors = conns
 	for c in get_children(): c.queue_free()
 	var m := 2.0 * P
@@ -62,17 +62,26 @@ func build(gw: int, gh: int, conns: Array) -> void:
 		var col: Color = ROLE_COL.get(str(c.get("role", "")), Color(0.5, 0.5, 0.5))
 		var tab := MeshKit.rounded_box(Vector3(0.019, 0.0002, 0.0075), 0.0003)   # 0.5: bigger, so the label reads in view 1
 		var side := -1.0 if int(pad[0]) < w / 2 else 1.0
+		# round 4 (H24, 5-4): a fixed part whose legs are this pad (the amp load lies over OUT and GND) hid the tab; the tab goes
+		# to the other side of the pad, clear of the part's plate
+		var under := false
+		for pins in fixed:   # each fixed part's pads
+			for q in pins: if int(q[0]) == int(pad[0]) and int(q[1]) == int(pad[1]): under = true
+		# only a right-half pad flips (inward), and only if the flipped tab stays on the board; a left-half pad keeps its outward side
+		if under and (int(pad[0]) < w / 2 or p.x - 0.0165 - 0.0095 < pad_local(0, int(pad[1])).x): under = false
+		var off := 0.0070
+		if under: side = -side; off = 0.0165
 		# 0.6 (Tess): near the top edge the tab sat behind the pad, under a battery or a module: it goes in front of the pad there,
 		# and it says which side of the supply it is (+ or -), not only the connector's id
 		var front := int(pad[1]) <= 3
-		var tp := p + Vector3(side * 0.0070, 0.0005, 0.0050 if front else -0.0046)   # above the pad rings (they showed through)
+		var tp := p + Vector3(side * off, 0.0005, 0.0050 if front else -0.0046)   # above the pad rings (they showed through)
 		MeshKit.add(self, tab, MeshKit.mat(col.darkened(0.35), 0.9, 0.0, {"normal": 0.0, "rough_tex": false}), tp)
 		var role := str(c.get("role", ""))
-		var txt := str(c.id) + (" +" if role in ["supply", "source"] else (" −" if role == "ground" else ""))
+		var txt := str(c.id) + (" +" if role in ["supply", "source"] else (" −" if role in ["ground", "negrail"] else ""))
 		MeshKit.label(self, txt, 0.000068, tp + Vector3(0, 0.00025, 0), Color(0.97, 0.97, 0.95))
 	_ring_mesh = TorusMesh.new(); _ring_mesh.inner_radius = 0.0018; _ring_mesh.outer_radius = 0.0026; _ring_mesh.rings = 24; _ring_mesh.ring_segments = 8
 	_hover = MeshKit.add(self, _ring_mesh, _glow(Color(0.91, 0.64, 0.24)), Vector3.ZERO)
-	_hover.visible = false; _hover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hover.visible = false; _hover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _hover.set_meta(CableRoute.META_NONE, true)
 
 func _glow(c: Color) -> StandardMaterial3D:
 	var g := MeshKit.mat(c, 0.4, 0.0, {"emission": c, "emission_energy": 2.5, "normal": 0.0, "rough_tex": false})
@@ -99,7 +108,7 @@ func set_targets(pads: Array) -> void:
 	mat.no_depth_test = true; mat.render_priority = 2   # 0.6: a ring shows through the part that stands over its pad (1-3's heater hid both)
 	for pd in pads:
 		var m := MeshKit.add(self, _ring_mesh, mat, pad_local(int(pd[0]), int(pd[1])) + Vector3(0, 0.0003, 0))
-		m.scale = Vector3(0.8, 1.0, 0.8); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _targets.append(m)
+		m.scale = Vector3(0.8, 1.0, 0.8); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _targets.append(m); m.set_meta(CableRoute.META_NONE, true)
 
 func set_hover(gx: int, gy: int, on: bool, col := Color(0.91, 0.64, 0.24)) -> void:
 	if _hover == null: return
@@ -113,7 +122,7 @@ func set_marks(pads: Array, col := Color(0.4, 0.8, 1.0)) -> void:
 	_marks.clear()
 	for p in pads:
 		var mi := MeshKit.add(self, _ring_mesh, _glow(col), pad_local(int(p[0]), int(p[1])) + Vector3(0, 0.0004, 0))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.set_meta(CableRoute.META_NONE, true)
 		_marks.append(mi)
 
 ## Board top surface plane in world space (for mouse picking).

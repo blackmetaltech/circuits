@@ -8,10 +8,11 @@ import type { PartDef } from '../data/parts/types';
 import type { Pad } from '../sim/board/types';
 import { pinPads } from '../sim/board/footprints';
 import { makeProbe } from '../sim/mna/tran';
+import { terminalCurrents } from '../sim/mna/stamp';
 import { si, sig } from '../sim/explain';
 import type { Circuit } from '../sim/mna/types';
 import type { Rig } from '../sim/rig';
-import { DIAL, condLabel, hasDial, tipLeft, tipStep, upgradePrice } from './money';
+import { DIAL, TOOLS, condLabel, hasDial, hasTool, tipLeft, tipStep, upgradePrice } from './money';
 import { t } from '../i18n';
 import { REGIONS } from '../regions';
 import { formatMinor } from '../regions/data';
@@ -21,9 +22,11 @@ import type { NodeState, TicketState } from './state';
 import { isUnlocked, levelDefOf } from './tickets';
 import { bridgeScan, liveRig, probeOn } from './ticket-run';
 import { say } from './text';
-import { boardJunctions, danglingEnds, openPins, pinLabel } from './touch';
+import { boardJunctions, danglingEnds, openPins, pinLabel, shortAcross } from './touch';
 import { capFirst, nameVars, partNames } from './names';
 import { traceTarget } from './trace';
+import { gadgetOf } from './gadget';
+import { chargeView, handsOff } from './charge';
 
 export interface Sol { rig: Rig; ckt: Circuit; x: Float64Array; state: number[] }
 export interface UiDeps {
@@ -90,6 +93,11 @@ export function evalCond(expr: string | undefined, s: NodeState, tk: TicketState
     else if (atom === 'shorted') v = tk.board.meter.mode === 'dca' && tk.board.meter.pads.length === 2;
     else if (atom === 'supplyset') v = def.instruments.supply !== undefined && tk.instruments.supply.v !== def.instruments.supply.v;
     else if (atom === 'answered') v = (def.answers ?? []).every((a) => tk.predictions[a.id] !== undefined);
+    else if (atom === 'discharged') v = !!def.charge && Object.entries(tk.stored ?? {}).every(([uid, x]) => !tk.board.parts.some((p) => p.uid === uid) || Math.abs(x) <= def.charge!.safeV);   // chapter 9: nothing on the board holds more than the safe voltage
+    else if (atom === 'handsfree') v = !!def.charge && handsOff(def, tk) === null;   // chapter 9: the board may be touched (unplugged, discharged, checked)
+    else if (atom === 'tool') v = !!tk.tool;
+    else if (atom.startsWith('low:')) { const u = atom.slice(4), x = tk.stored?.[u]; v = !!def.charge && (!tk.board.parts.some((p) => p.uid === u) || x === undefined || Math.abs(x) <= def.charge.safeV); }   // chapter 9: that part holds no more than the safe voltage (or has left the board)
+    else if (atom === 'gadget') v = !!def.gadget && gadgetOf(def, tk)?.works === true;   // chapter 9: the customer's gadget works on the live bench
     else if (atom === 'jockey') v = tk.board.parts.some((p) => p.pos !== undefined && p.fixed === true && getDef(p.partId)?.kind === 'SLIDEWIRE');   // the jockey has been moved at least once
     else v = false;
     return neg ? !v : v;
@@ -139,7 +147,7 @@ function liveSpecs(sol: Sol, def: LevelDef, cond = ''): { id: string; value: num
   return out;
 }
 
-const CHAPTER: Record<number, { title: string; blurb: string }> = { 1: { title: 'chapter.1.title', blurb: 'chapter.1.blurb' }, 2: { title: 'chapter.2.title', blurb: 'chapter.2.blurb' }, 3: { title: 'chapter.3.title', blurb: 'chapter.3.blurb' }, 4: { title: 'chapter.4.title', blurb: 'chapter.4.blurb' }, 5: { title: 'chapter.5.title', blurb: 'chapter.5.blurb' } };
+const CHAPTER: Record<number, { title: string; blurb: string }> = { 1: { title: 'chapter.1.title', blurb: 'chapter.1.blurb' }, 2: { title: 'chapter.2.title', blurb: 'chapter.2.blurb' }, 3: { title: 'chapter.3.title', blurb: 'chapter.3.blurb' }, 4: { title: 'chapter.4.title', blurb: 'chapter.4.blurb' }, 5: { title: 'chapter.5.title', blurb: 'chapter.5.blurb' }, 6: { title: 'chapter.6.title', blurb: 'chapter.6.blurb' }, 9: { title: 'chapter.9.title', blurb: 'chapter.9.blurb' } };
 const GAUGE_UNIT: Record<string, { display: string; scale: number }> = { A: { display: 'mA', scale: 1000 }, uA: { display: 'µA', scale: 1e6 }, V: { display: 'V', scale: 1 }, W: { display: 'W', scale: 1 } };
 
 /** The scope's target band and lock for the open ticket (null when the ticket has no gauge). */
@@ -206,7 +214,7 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
         parts: b.parts.map((p) => {
           const d = getDef(p.partId)!, pads = pinPads(p, d), v = d.variants.find((x) => x.id === p.variant) ?? d.variants[0]!;
           return {
-            uid: p.uid, partId: p.partId, name: t(d.nameKey), kind: d.kind, x: p.x, y: p.y, rot: p.rot, flip: p.flip, fixed: p.fixed === true, value: p.value, valueText: p.value === null ? '' : si(p.value, unitOf(d)),
+            uid: p.uid, partId: p.partId, name: t(d.nameKey), kind: d.kind, x: p.x, y: p.y, rot: p.rot, flip: p.flip, fixed: p.fixed === true, value: p.value, valueText: p.value === null ? fixedOhms(d) : si(p.value, unitOf(d)),
             variant: p.variant, pos: p.pos ?? null, ratings: v.ratings, smoked: tk.live.smoked.includes(p.uid), pins: d.pins.map((name, i) => ({ name, label: pinLabel(p.partId, name), pad: pads[i]! })),
           };
         }),
@@ -232,6 +240,8 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
         dangling: danglingEnds(b).map((e) => ({ wid: e.wid, pad: e.pad, text: say('wire.dangling', { pad: `${e.pad[0]},${e.pad[1]}`, end: t(e.first ? 'wire.end.first' : 'wire.end.last') }) })),
         openPins: openPins(b).map((e) => ({ uid: e.uid, pin: e.pin, pad: e.pad })),
         undoDepth: tk.undo.length, redoDepth: tk.redo.length, benched: tk.lastBench ? { pass: tk.lastBench.pass, stars: tk.lastBench.stars } : null,
+        // chapter 9: the customer's gadget (driven by the live frame) and the stored charge (R-3)
+        ...(def.gadget ? { gadget: gadgetOf(def, tk) } : {}), ...(def.charge ? { charge: chargeView(def, tk, say) } : {}),
       };
     },
 
@@ -265,7 +275,7 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
         }
         if (d.kind === 'C' || d.kind === 'CE') {   // a capacitor: the voltage it holds and its charge, for the swelling top and the readout
           const ce = sol?.ckt.elements.find((x) => (x.el.owner || x.el.id) === p.uid && x.el.kind === 'C');
-          const vc = ce && tk.live.powered ? (sol!.state[ce.so] ?? 0) : 0;
+          const vc = ce && (tk.live.powered || !!o.def.charge) ? (sol!.state[ce.so] ?? 0) : 0;   // chapter 9: an unplugged set still holds its charge
           Object.assign(o2, { cap: { v: sig(vc, 5), q: sig(vc * (ce?.el.p.c ?? 0), 5), vrated: v0(p, d), vfull: d.model.ic ?? null } });
         }
         if (d.kind === 'LED') Object.assign(o2, { led: { i: sig(iPin, 5), mA: r4(iPin * 1000), bloom: smoked ? 0 : ledBloom(iPin), mood: ledMood(iPin, smoked) } });
@@ -277,11 +287,17 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
         return { part: uid, kind, failureId: f?.id ?? null, key: f?.kind ?? 'smoke.thermal', text: tk.live.notes?.[uid] ?? (f ? (deps.explained ? deps.explained({ key: f.kind, vars: f.vars }, tk, o.def, log.filter((x) => x.ticket === tk.id && x.id < f.id).length + (s.progress.tickets[tk.id]?.attempts ?? 0)) : say(f.kind, nameVars(tk.board, f.vars))) : '') };
       });
       const contacts = o.def.supplies.filter((x) => x.kind === 'contact').map((x) => { const ce = sol?.ckt.elements.find((y) => y.el.id === x.id); return { id: x.id, a: x.plus, b: x.minus, closed: !!ce && tk.live.powered && (sol!.state[ce.so] ?? 0) >= 0.5 }; });
+      // 0.7: each bench supply's output current, for the supply's AMPS display (it showed fixed part f1's current, 0 A on most tickets)
+      const supplies = o.def.supplies.filter((x) => x.kind === 'bench').map((x) => {
+        const ce = sol?.ckt.elements.find((y) => y.el.id === x.id);
+        return { id: x.id, plus: x.plus, minus: x.minus, i: ce && sol && tk.live.powered ? sig(Math.abs(terminalCurrents(ce, sol.x, sol.state)[0]!), 5) : 0 };
+      });
       return {
-        contacts, valid: !!sol, powered: tk.live.powered, paused: tk.live.paused === true, frame: tk.live.frame, t: tk.live.t, status: tk.live.status,
+        contacts, supplies, valid: !!sol, powered: tk.live.powered, paused: tk.live.paused === true, frame: tk.live.frame, t: tk.live.t, status: tk.live.status,
         issues: tk.live.issues.map((i) => ({ key: i.key, text: text(i) })),
         vmin: sig(nodes.vmin, 5), vmax: sig(nodes.vmax, 5), nodes: (nodes.nodes as { v: number; norm: number }[]).map((n) => ({ ...n, v: sig(n.v, 5), norm: r4(n.norm) })), ambient: th.ambient,
         parts, wires: cur.wires.map((w) => ({ wid: w.wid, i: sig(w.i, 5), speed: dotSpeed(w.i) })), events,
+        ...(o.def.gadget ? { gadget: gadgetOf(o.def, tk) } : {}), ...(o.def.charge ? { charge: chargeView(o.def, tk, say) } : {}),
       };
     },
 
@@ -341,7 +357,7 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
     /** Chapter 1 as Wren's notebook page: the tickets as pinned chits with state, stars, fee and page position. */
     chapterMap: (s, chapter?: unknown) => {
       const ch = typeof chapter === 'number' ? chapter : 1, pk = pack(s);
-      const list = defs.filter((d) => d.chapter === ch);
+      const list = defs.filter((d) => d.chapter === ch && !d.gated);
       const tickets = list.map((d) => {
         const p = s.progress.tickets[d.id], unlocked = isUnlocked(d, (a) => !!s.progress.tickets[a]?.passed), passed = !!p?.passed;
         return {
@@ -369,11 +385,29 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
       return { ok: bad === null, partId: d.id, pins: d.pins.map((name, i) => ({ name, pad: pads[i]! })), problem: bad ? say(p.key, p.vars) : null };
     },
 
+    /** 0.7 (D-tools-07): the bench tools, cheapest first: name, what it does, price, owned (the sandbox owns them all). */
+    tools: (s) => {
+      const pack = REGIONS.get(s.region);
+      return TOOLS.map((x) => { const price = upgradePrice(s, x.id); return { id: x.id, name: t(x.nameKey), what: t(x.whatKey), price, priceText: formatMinor(price, pack), owned: hasTool(s, x.id) }; });
+    },
+
+    /** 0.7: would a wire from pad a to pad b short a source (a supply's plus to its minus, a battery's legs)? The plain sentence for the hover. */
+    wireShort: (s, a?: unknown, b?: unknown) => {
+      const o = defOf(s); if (!o) return { short: false, text: '' };
+      const pad = (v: unknown): Pad | null => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number' ? [v[0], v[1]] as Pad : null);
+      const pa = pad(a), pb = pad(b); if (!pa || !pb) return { short: false, text: '' };
+      const txt = shortAcross(o.tk.board, o.def.supplies, [pa, pb]);
+      return { short: txt !== null, text: txt ?? '' };
+    },
+
     /** The shoebox: the ticket's parts as a box of parts with prices (also in `ticketCard.shoebox`). */
     shoebox: (s) => { const o = defOf(s); return o ? shoebox(s, o.tk, o.def) : null; },
   };
   return U;
 }
+
+/** A resistive part with one fixed resistance and no value to set (the battery spring contact): what it is marked, so a tile and a tip can say it (H29). */
+function fixedOhms(d: PartDef): string { return typeof d.model.R === 'number' && !d.values ? `${sig(d.model.R, 3)} Ω` : ''; }
 
 /** The shoebox: the ticket bin as parts with allowed values, variants (ratings) and prices. */
 export function shoebox(s: NodeState, tk: TicketState, def: LevelDef): unknown[] {
@@ -381,7 +415,7 @@ export function shoebox(s: NodeState, tk: TicketState, def: LevelDef): unknown[]
   return def.bin.map((b) => {
     const d = getDef(b.partId)!, values = allowedValues(d, b), vs = allowedVariants(d, b), placed = tk.board.parts.filter((p) => !p.fixed && p.partId === b.partId).length;
     return {
-      partId: b.partId, name: t(d.nameKey), kind: d.kind, footprint: d.footprint, pins: d.pins, values, unit: unitOf(d), max: b.max ?? null, placed,
+      partId: b.partId, name: t(d.nameKey), kind: d.kind, footprint: d.footprint, pins: d.pins, values, unit: unitOf(d), max: b.max ?? null, placed, ...(values === null && fixedOhms(d) !== '' ? { valueText: fixedOhms(d) } : {}),
       variants: vs.map((id) => { const v = d.variants.find((x) => x.id === id)!, price = partPrice(pk, d.id, id, values ? values[0]! : null); return { id, ratings: v.ratings, price, priceText: price > 0 ? formatMinor(price, pk) : '' }; }),
     };
   });

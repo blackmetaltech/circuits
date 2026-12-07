@@ -60,6 +60,24 @@ describe('the waiting customer tips a first-test fix', () => {
     expect((e.act('runBench', [true]) as any).tip).toBe(tipOf('1-2') - 2 * stepOf('1-2'));
   });
 
+  it('the live auto-check (coached = "auto") is not a TEST: three failed auto runs on 1-2, then the player\'s pass, pay the full tip (D-money-06)', () => {
+    const e = open('1-2');
+    expect(e.act('power', [true]).ok).toBe(true);
+    for (let i = 0; i < 3; i++) expect((e.act('runBench', ['auto']) as any).pass).toBe(false);
+    expect((e.state as NodeState).ticket!.failedTests ?? 0).toBe(0);
+    fix(e, '1-2');
+    expect((e.act('runBench', [true]) as any).tip).toBe(tipOf('1-2'));
+  });
+
+  it('an auto-check that passes pays the tip as the player\'s TEST would; one that finds the power off does not switch it on', () => {
+    const e = open('1-2');
+    const off = e.act('runBench', ['auto']) as any;
+    expect(off.autoPowered ?? false).toBe(false); expect((e.state as NodeState).ticket!.live.powered).toBe(false);
+    expect(e.act('power', [true]).ok).toBe(true);
+    fix(e, '1-2');
+    expect((e.act('runBench', ['auto']) as any).tip).toBe(tipOf('1-2'));
+  });
+
   it('five failed tests use the tip up; it never goes negative', () => {
     const e = open('1-2');
     for (let i = 0; i < 5; i++) e.act('runBench', [true]);

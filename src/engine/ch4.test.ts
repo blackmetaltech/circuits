@@ -149,7 +149,7 @@ describe('4-1 Wall Wart', () => {
 describe('4-2 Zener Shunt', () => {
   const build = (r: number, w: string, z = '1n4733a') => { const e = open('4-2'); ok(e, 'placePart', 'res-cf', r, w, 4, 2, 0, false); ok(e, 'placePart', z, null, z === 'bzx55c5v1' ? 'DO35' : 'DO41', 12, 8, 3, false); for (const wr of def('4-2').ref.wires) ok(e, 'addWire', wr); return e; };
   it('the ref (180 ohm 1 W + 1N4733A) holds OUT inside 4.845 - 5.355 V in all four tests and passes with 2 stars at 11 c', () => {
-    const e = open('4-2'); runRef(e, '4-2'); const b = bench(e); expect(b.pass).toBe(true); expect(b.stars).toBe(2); expect(b.metrics.cost).toBe(11); expect(spec(b, 'vout').margin).toBeGreaterThan(0.005); expect(b.measured.vout).toBeGreaterThan(5.1);
+    const e = open('4-2'); runRef(e, '4-2'); const b = bench(e); expect(b.pass).toBe(true); expect(b.stars).toBe(2); expect(b.metrics.cost).toBe(11); expect(spec(b, 'vout').margin).toBeGreaterThan(0.005); expect(b.measuredIn.vout).toBeDefined(); expect(b.measured.vout).toBeCloseTo(Math.min(4.845 + spec(b, 'vout').margin, 5.355 - spec(b, 'vout').margin), 3);   // R10: the worst test's OUT, the one the margin is from (was the last test's)
   });
   it('220 ohm (the paper maximum) drops out at 13 V and 30 mA: the real Zener sags; the repeat gives the worked limit; 470 ohm collapses', () => {
     const e = build(220, '1W'); const b1 = bench(e); expect(b1.pass).toBe(false); expect(texts(b1)).toMatch(/At 13 V, 30 mA OUT fell to 4\.78 V/); expect(texts(b1)).toMatch(/leaving the Zener [\d.]+ mA of the [\d.]+ mA/);

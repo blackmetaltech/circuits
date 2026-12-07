@@ -7,6 +7,7 @@ extends SceneTree
 ## build passes and pays, it goes back to the customer and Next job opens the next ticket. 4-1 refuses power and the bench until the
 ## safety card on the ticket is read. Selectors are keys on the rail. The exams are marked on the ticket after their boxes are filled.
 ##   godot --headless --path godot -s res://tests/look2_ch45_flow.gd          (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+const ResultCheck := preload("res://tests/result_check.gd")
 var wb: Workbench
 var trap := ErrorTrap.new()
 var fails := 0
@@ -16,7 +17,7 @@ const ORDER := ["4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "
 const BRAND := {"4-1": "VOLTEX", "4-2": "HALCYON", "4-3": "LAYERLINE", "4-4": "BENCH", "4-5": "EXAM", "5-1": "BREEZE", "5-2": "GLOWRAIL", "5-3": "ROBOCLUB", "5-4": "JUNO MUSIC", "5-5": "EXAM"}
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	OS.add_logger(trap)
 	_run()
 
@@ -43,7 +44,7 @@ func _button(prefix: String) -> Button:
 	return null
 
 func _label(text: String) -> bool:
-	for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text == text and (lb as Label).is_visible_in_tree(): return true
+	for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text.to_lower() == text.to_lower() and (lb as Label).is_visible_in_tree(): return true
 	return false
 
 ## Every part on the board has a model of its own (not the labelled-box fallback) and stands inside the picture at views 1 and 5.
@@ -140,13 +141,18 @@ func _exam_boxes(vals: Array) -> void:
 	boxes = wb.find_children("*", "LineEdit", true, false)
 	for i in mini(boxes.size(), vals.size()): (boxes[i] as LineEdit).text = str(vals[i])
 	if not boxes.is_empty(): (boxes[0] as LineEdit).text_submitted.emit(str((boxes[0] as LineEdit).text)); await _frames(3)
+	# H25: Enter asks "Lock in these answers? You cannot change them." first (an editable answer, 2-2, locks straight away); Yes locks
+	var yes := wb.find_child("LockYes", true, false) as Button
+	if yes != null:
+		ok(not wb.backend.predictions_done() and (wb.find_child("LockAsk", true, false) as Control).visible, "Enter in a box asks before it locks (nothing is locked yet)")
+		yes.pressed.emit(); await _frames(3)
 	ok(wb.backend.predictions_done(), "Enter in a box locks the predictions in: %s" % wb.note)
 
 func _run() -> void:
 	wb = Workbench.new(); root.add_child(wb)
 	await _frames(20)
 	wb.start_job(); await _frames(10)   # the campaign starts here (a first start_job resets the unlocks)
-	ok(Workbench.BENCH_JOBS.slice(13) == ORDER, "the bench campaign runs chapters 4 and 5 in the engine's order after 3-4")
+	ok(Workbench.BENCH_JOBS.slice(13, 23) == ORDER, "the bench campaign runs chapters 4 and 5 in the engine's order after 3-4")
 	wb.backend.unlock_through("4-1")
 	wb.start_job("4-1"); await _frames(10)
 	ok(not wb._showcase, "4-1 from the campaign is a job, not the showcase")
@@ -213,6 +219,7 @@ func _run() -> void:
 			ok(lens != null and lens.emission_energy_multiplier > 3.0, "5-2: with the gate on, the strip's LEDs light (%.2f)" % (lens.emission_energy_multiplier if lens else -1.0))
 		await _bench()
 		ok(wb.backend.passed, "the bench passes %s (%s)" % [id, wb.note.left(90)])
+		ok(ResultCheck.mismatches(wb, w0).is_empty(), "%s: the result equals the engine benchResult %s" % [id, str(ResultCheck.mismatches(wb, w0))])
 		ok(wb.backend.wallet_minor > w0, "%s pays (%d -> %d)" % [id, w0, wb.backend.wallet_minor])
 		wb.changed.emit(); await _frames(3)
 		if eb:
@@ -226,7 +233,10 @@ func _run() -> void:
 		nb.pressed.emit(); await _frames(10)
 		var i := ORDER.find(id)
 		if i + 1 < ORDER.size(): ok(wb.mode == "job" and wb.ticket_id == ORDER[i + 1], "Next job after %s opens %s (%s)" % [id, ORDER[i + 1], wb.ticket_id])
-	ok(wb.mode == "title", "after 5-5, the last job, the bench goes back to the title")
+	# 0.7: chapter 6 follows 5-5 (its own flow, look2_ch6_flow, plays it); here Next job opens 6-1 and the title is one key away
+	ok(wb.mode == "job" and wb.ticket_id == "6-1", "after 5-5, Next job opens 6-1, the first job of chapter 6 (%s)" % wb.ticket_id)
+	wb.back_to_title(); await _frames(5)
+	ok(wb.mode == "title", "and the bench goes back to the title from there")
 	wb.changed.emit(); await _frames(3)
 	var stale := false
 	for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text.contains("classic 2D stall"): stale = true

@@ -11,10 +11,19 @@ var _dial: Node3D
 var _tilt: Node3D
 var _unit := ""
 var _mode := "OFF"
+var _jack_z := 0.028
+## 0.7: jack k (0 V Ω mA, 1 COM) where a lead plugs in (world), and the face's outward direction.
+func jack_world(k: int) -> Vector3: return _tilt.to_global(Vector3(-0.02 if k == 0 else 0.02, -0.076, _jack_z))
+## World corners of the LCD's glass (frame checks: is the reading on screen, facing the camera).
+func lcd_corners() -> Array:
+	var z := 0.0217
+	return [_tilt.to_global(Vector3(-0.031, 0.0642, z)), _tilt.to_global(Vector3(0.031, 0.0642, z)), _tilt.to_global(Vector3(0.031, 0.0358, z)), _tilt.to_global(Vector3(-0.031, 0.0358, z))]
+func lcd_centre() -> Vector3: return _tilt.to_global(Vector3(0, 0.05, 0.0217))
+func jack_dir() -> Vector3: return _tilt.global_transform.basis.z.normalized()
 
 func _init() -> void:
 	_tilt = Node3D.new(); _tilt.position = Vector3(0, 0.066, 0); _tilt.rotation_degrees.x = TILT; add_child(_tilt)
-	var yellow := MeshKit.mat(Color(0.64, 0.5, 0.11), 0.78, 0.0, {"normal": 0.35})
+	var yellow := MeshKit.mat(Color(0.52, 0.42, 0.13), 0.78, 0.0, {"normal": 0.35})
 	var grey := MeshKit.mat(Color(0.17, 0.175, 0.185), 0.5, 0.0, {"normal": 0.12})
 	# holster: rubber back and corner lips wrapping round the body
 	MeshKit.add(_tilt, MeshKit.rounded_box(Vector3(0.096, 0.188, 0.034), 0.009, 3), yellow, Vector3(0, 0, -0.005))
@@ -25,7 +34,7 @@ func _init() -> void:
 	# LCD window
 	MeshKit.add(_tilt, MeshKit.rounded_box(Vector3(0.07, 0.036, 0.003), 0.003, 2), MeshKit.m("black_epoxy"), Vector3(0, 0.05, z0))
 	var lcd := Instruments3D.SegPanel.new(); _lcd = lcd
-	lcd.digit_area = Rect2(48, 44, 300, 124); lcd.ndig = 4; lcd.ghost_col = Color(0.05, 0.07, 0.05, 0.07)
+	lcd.digit_area = Rect2(48, 44, 300, 124); lcd.ndig = 4; lcd.ghost_col = Color(0.05, 0.07, 0.05, 0.03)   # unlit segments barely there (art read 12-07: ghost 8s looked like a placeholder)
 	# upright digits on a flat field (0.4.1, Sigrid): the italic lean and the two-tone band split these tall digits into two offset rows
 	lcd.shear = 0.0; lcd.bg_col2 = lcd.bg_col
 	Instruments3D.screen_quad(_tilt, lcd, Vector2i(480, 220), Vector2(0.062, 0.0284), Vector3(0, 0.05, z0 + 0.0017), 0.0, true)
@@ -52,6 +61,7 @@ func _init() -> void:
 		Instruments3D.cyl(_tilt, 0.0036, 0.0074, MeshKit.m("black_epoxy"), Vector3(jx, -0.076, z0 + 0.0037), Vector3(PI / 2, 0, 0), 16)
 		Instruments3D.cyl(_tilt, 0.0044, 0.0008, MeshKit.m("gold"), Vector3(jx, -0.076, z0 + 0.0074), Vector3(PI / 2, 0, 0), 16)
 		MeshKit.label(_tilt, "V Ω mA" if k == 0 else "COM", 0.000055, Vector3(jx, -0.0645, z0 + 0.0001), Color(0.85, 0.85, 0.82), false, Vector3.ZERO)
+	_jack_z = z0 + 0.0078
 	# kickstand, a flat plate swung out from near the top of the back to the desk
 	var hinge := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(TILT)), _tilt.position) * Vector3(0, 0.0, -0.025)
 	var tip := Vector3(0, 0.002, hinge.z - 0.062)

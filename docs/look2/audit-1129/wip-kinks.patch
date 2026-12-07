@@ -1,0 +1,112 @@
+diff --git a/godot/look2/cable_route.gd b/godot/look2/cable_route.gd
+index 8667c98..a70fed0 100644
+--- a/godot/look2/cable_route.gd
++++ b/godot/look2/cable_route.gd
+@@ -163,31 +163,62 @@ static func route(a: Vector3, da: Vector3, b: Vector3, db: Vector3, solids: Arra
+ 	for k in 60:
+ 		_collide(dense, near, pad)
+ 		if not _fix_segments(dense, near, pad): break
++	# the stubs join the line here, so the bend out of each terminal is rounded with the rest (only the terminals and the first
++	# 2 mm out of them stay put)
++	var full := PackedVector3Array()
++	for p in sa: full.append(p)
++	for i in range(1, dense.size() - 1): full.append(dense[i])
++	for i in range(sb.size() - 1, -1, -1): full.append(sb[i])
++	dense = _resample_linear(full, 0.004)
++	# the inner part of each stub (in its jack, post or pad, and the first straight run out) is held: restored after every round
++	var la := a.distance_to(a1) * 0.6; var lb := b.distance_to(b1) * 0.6
++	var held := {}
++	for i in dense.size():
++		if dense[i].distance_to(a) <= maxf(la, 0.002) or dense[i].distance_to(b) <= maxf(lb, 0.002): held[i] = dense[i]
++	var hold := func(l: PackedVector3Array) -> void:
++		for i in held: l[i] = held[i]
+ 	# 0.7: tension. A lead is stiff over a few centimetres: lumps and folds left by the rope relax towards their neighbours, each
+ 	# round pushed clear again (the shape check in look2_wires_flow: no sawtooth, no hairpin)
+-	for k in 30:
++	for k in 40:
+ 		var prev := dense.duplicate()
+ 		for i in range(2, dense.size() - 2): dense[i] = dense[i].lerp((prev[i - 1] + prev[i + 1]) * 0.5, 0.5)
+ 		for i in range(1, dense.size() - 1): dense[i].y = maxf(dense[i].y, FLOOR + pad)
+-		_collide(dense, near, pad)
++		hold.call(dense)
++		_collide(dense, near, pad, held); hold.call(dense)
+ 	for k in 30:
+-		_collide(dense, near, pad)
+-		if not _fix_segments(dense, near, pad): break
++		_collide(dense, near, pad, held); hold.call(dense)
++		if not _fix_segments(dense, near, pad, held): break
++		hold.call(dense)
+ 	for k in 40:   # last resort, lift only (it converges: heights only grow): a segment still cutting a solid goes over its top
+-		if not _lift_segments(dense, near, pad): break
++		if not _lift_segments(dense, near, pad, held): break
++		hold.call(dense)
+ 	# 0.7 (shot of 5-1: the leads ran along the case rim in a sawtooth): a lead lies across the tops it rests on, it does not dip
+ 	# between them. Lift only, so nothing clear becomes blocked except under an overhang, which the lift pass then clears again
++	for k in 8:   # the lift leaves corners at box edges: relax once more, held clear by the lift (heights only grow)
++		var prev2 := dense.duplicate()
++		for i in range(2, dense.size() - 2):
++			var m := (prev2[i - 1] + prev2[i + 1]) * 0.5
++			dense[i] = Vector3(lerpf(dense[i].x, m.x, 0.5), maxf(dense[i].y, lerpf(dense[i].y, m.y, 0.5)), lerpf(dense[i].z, m.z, 0.5))
++		hold.call(dense); _collide(dense, near, pad, held); hold.call(dense)
++		for j in 3: if not _lift_segments(dense, near, pad, held): break
++		hold.call(dense)
+ 	for k in 4:
+ 		_drape(dense, 0.15, near, pad)   # a test lead is stiff over a few centimetres
++		hold.call(dense)
+ 		var lifted := false
+ 		for j in 20:
+-			if not _lift_segments(dense, near, pad): break
++			if not _lift_segments(dense, near, pad, held): break
++			hold.call(dense)
+ 			lifted = true
+ 		if not lifted: break
+-	var out := PackedVector3Array()
+-	for p in sa: out.append(p)
+-	for i in range(1, dense.size() - 1): out.append(dense[i])
+-	for i in range(sb.size() - 1, -1, -1): out.append(sb[i])
++	return dense
++
++## straight pieces cut so that no piece is longer than `step` (corners kept, ends kept)
++static func _resample_linear(pts: PackedVector3Array, step: float) -> PackedVector3Array:
++	var out := PackedVector3Array([pts[0]])
++	for i in range(0, pts.size() - 1):
++		var m := maxi(1, int(ceil(pts[i].distance_to(pts[i + 1]) / step)))
++		for k in range(1, m + 1): out.append(pts[i].lerp(pts[i + 1], float(k) / float(m)))
+ 	return out
+ 
+ ## Valleys between the points that rest on a solid's top (a rim, a case edge, an instrument) are filled up to a line falling at most
+@@ -281,8 +312,9 @@ static func _smooth(pts: PackedVector3Array) -> void:
+ ## push every free point out of the (already grown) solids and above the mat. A point leaves by the top unless a side is much nearer
+ ## (a lead hanging beside a tall case slides off its side, a lead crossing a low board goes over it); never down under a solid (that
+ ## threaded leads between a part's body and the board).
+-static func _collide(pts: PackedVector3Array, near: Array, pad: float) -> void:
++static func _collide(pts: PackedVector3Array, near: Array, pad: float, skip := {}) -> void:
+ 	for i in range(1, pts.size() - 1):
++		if skip.has(i): continue
+ 		var p := pts[i]
+ 		for pass_i in 3:
+ 			var moved := false
+@@ -316,9 +348,10 @@ static func _push_out(pw: Vector3, sl: Array, pad: float) -> Vector3:
+ 	return xf * q
+ 
+ ## dense test between points: a segment that cuts a corner lifts its two ends; true when anything moved
+-static func _fix_segments(pts: PackedVector3Array, near: Array, pad: float) -> bool:
++static func _fix_segments(pts: PackedVector3Array, near: Array, pad: float, skip := {}) -> bool:
+ 	var moved := false
+ 	for i in range(0, pts.size() - 1):
++		if skip.has(i) or skip.has(i + 1): continue   # a held stub (in its own jack or post)
+ 		var a := pts[i]; var b := pts[i + 1]
+ 		var m := maxi(2, int(ceil(a.distance_to(b) / 0.001)))
+ 		var fixed_here := false
+@@ -334,9 +367,10 @@ static func _fix_segments(pts: PackedVector3Array, near: Array, pad: float) -> b
+ 		moved = moved or fixed_here
+ 	return moved
+ 
+-static func _lift_segments(pts: PackedVector3Array, near: Array, pad: float) -> bool:
++static func _lift_segments(pts: PackedVector3Array, near: Array, pad: float, skip := {}) -> bool:
+ 	var moved := false
+ 	for i in range(0, pts.size() - 1):
++		if skip.has(i) or skip.has(i + 1): continue   # a held stub (in its own jack or post)
+ 		var a := pts[i]; var b := pts[i + 1]
+ 		var m := maxi(2, int(ceil(a.distance_to(b) / 0.0008)))
+ 		for k in range(0, m + 1):

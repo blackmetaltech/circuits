@@ -1,0 +1,283 @@
+  FAIL 1-1 arrived: 9 wires, 2 go through a solid (first: wire xw3 into @Node3D@725/@MeshInstance3D@726 by 1.3 mm at (-0.0275, 0.0206, 0.049367))
+  ok   1-1 arrived: no wire passes through another
+  FAIL 1-1 built, probe and leads on: 9 wires, 1 go through a solid (first: wire w3 into @Node3D@1090/@MeshInstance3D@1091 by 1.3 mm at (-0.0275, 0.0206, 0.049367))
+  ok   1-1 built, probe and leads on: no wire passes through another
+  ok   1-1: the wire being drawn is shown
+  FAIL 1-1 drawing a wire: 10 wires, 2 go through a solid (first: wire being drawn into @Node3D@616/@MeshInstance3D@645 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  ok   1-1 drawing a wire: no wire passes through another
+  FAIL 1-1 probe moved: 9 wires, 1 go through a solid (first: wire w3 into @Node3D@1090/@MeshInstance3D@1091 by 1.3 mm at (-0.0275, 0.0206, 0.049367))
+  ok   1-1 probe moved: no wire passes through another
+  FAIL 1-2 arrived: 15 wires, 2 go through a solid (first: wire xw5 into @Node3D@1691/@MeshInstance3D@1692 by 1.3 mm at (0.0225, 0.0202, 0.049367))
+  ok   1-2 arrived: no wire passes through another
+  FAIL 1-2 built, probe and leads on: 15 wires, 2 go through a solid (first: wire w5 into @Node3D@2269/@MeshInstance3D@2270 by 1.3 mm at (0.0225, 0.0202, 0.049367))
+  ok   1-2 built, probe and leads on: no wire passes through another
+  ok   1-2: the wire being drawn is shown
+  FAIL 1-2 drawing a wire: 16 wires, 3 go through a solid (first: wire being drawn into @Node3D@1549/@MeshInstance3D@1578 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  ok   1-2 drawing a wire: no wire passes through another
+  FAIL 1-2 probe moved: 15 wires, 2 go through a solid (first: wire w5 into @Node3D@2269/@MeshInstance3D@2270 by 1.3 mm at (0.0225, 0.0202, 0.049367))
+  ok   1-2 probe moved: no wire passes through another
+  FAIL 1-3 arrived: 11 wires, 3 go through a solid (first: lead 4 into @Node3D@379/@MeshInstance3D@380 by 0.3 mm at (0.219621, 0.027981, -0.089317))
+  ok   1-3 arrived: no wire passes through another
+  FAIL 1-3 built, probe and leads on: 15 wires, 4 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@3688 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   1-3 built, probe and leads on: no wire passes through another
+  ok   1-3: the wire being drawn is shown
+  FAIL 1-3 drawing a wire: 16 wires, 5 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@3863 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   1-3 drawing a wire: no wire passes through another
+  FAIL 1-3 probe moved: 15 wires, 4 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@3981 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   1-3 probe moved: no wire passes through another
+  FAIL 1-4 arrived: 6 wires, 1 go through a solid (first: wire xw2 into @Node3D@4945/@MeshInstance3D@4946 by 1.3 mm at (-0.0475, 0.0202, 0.049367))
+  ok   1-4 arrived: no wire passes through another
+  FAIL 1-4 built, probe and leads on: 6 wires, 1 go through a solid (first: wire w2 into @Node3D@5236/@MeshInstance3D@5237 by 1.3 mm at (-0.0475, 0.0202, 0.049367))
+  ok   1-4 built, probe and leads on: no wire passes through another
+  ok   1-4: the wire being drawn is shown
+  FAIL 1-4 drawing a wire: 7 wires, 2 go through a solid (first: wire being drawn into @Node3D@4842/@MeshInstance3D@4871 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  ok   1-4 drawing a wire: no wire passes through another
+  FAIL 1-4 probe moved: 6 wires, 1 go through a solid (first: wire w2 into @Node3D@5236/@MeshInstance3D@5237 by 1.3 mm at (-0.0475, 0.0202, 0.049367))
+  ok   1-4 probe moved: no wire passes through another
+  FAIL 1-5 arrived: 6 wires, 2 go through a solid (first: wire fw2 into @Node3D@6608/@MeshInstance3D@6609 by 0.7 mm at (-0.0075, 0.0202, 0.079422))
+  ok   1-5 arrived: no wire passes through another
+  FAIL 1-5 built, probe and leads on: 25 wires, 5 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@7067 by 2.5 mm at (-0.0255, 0.033872, 0.114138))
+  ok   1-5 built, probe and leads on: no wire passes through another
+  ok   1-5: the wire being drawn is shown
+  FAIL 1-5 drawing a wire: 26 wires, 6 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@7230 by 2.5 mm at (-0.0255, 0.033872, 0.114138))
+  ok   1-5 drawing a wire: no wire passes through another
+  FAIL 1-5 probe moved: 25 wires, 5 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@7325 by 2.5 mm at (-0.0255, 0.033872, 0.114138))
+  ok   1-5 probe moved: no wire passes through another
+  FAIL 2-1 arrived: 20 wires, 4 go through a solid (first: lead 4 into @Node3D@379/@MeshInstance3D@380 by 0.3 mm at (0.219621, 0.027981, -0.089317))
+  ok   2-1 arrived: no wire passes through another
+  FAIL 2-1 built, probe and leads on: 21 wires, 5 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@9137 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   2-1 built, probe and leads on: no wire passes through another
+  ok   2-1: the wire being drawn is shown
+  FAIL 2-1 drawing a wire: 22 wires, 6 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@9289 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   2-1 drawing a wire: no wire passes through another
+  FAIL 2-1 probe moved: 21 wires, 5 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@9381 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   2-1 probe moved: no wire passes through another
+  FAIL 2-2 arrived: 3 wires, 1 go through a solid (first: wire fw1 into @Node3D@11041/@MeshInstance3D@11042 by 0.7 mm at (-0.030599, 0.0198, 0.0425))
+  ok   2-2 arrived: no wire passes through another
+  FAIL 2-2 built, probe and leads on: 24 wires, 8 go through a solid (first: wire w7 into part f3 by 2.6 mm at (0.0175, 0.0202, 0.0803))
+  ok   2-2 built, probe and leads on: no wire passes through another
+  ok   2-2: the wire being drawn is shown
+  FAIL 2-2 drawing a wire: 25 wires, 9 go through a solid (first: wire being drawn into @Node3D@2/@MeshInstance3D@11673 by 2.8 mm at (-0.066684, 0.020865, 0.041101))
+  ok   2-2 drawing a wire: no wire passes through another
+  FAIL 2-2 probe moved: 24 wires, 8 go through a solid (first: wire w7 into part f3 by 2.6 mm at (0.0175, 0.0202, 0.0803))
+  ok   2-2 probe moved: no wire passes through another
+  FAIL 2-3 arrived: 11 wires, 3 go through a solid (first: lead 4 into @Node3D@379/@MeshInstance3D@380 by 0.3 mm at (0.219621, 0.027981, -0.089317))
+  ok   2-3 arrived: no wire passes through another
+  FAIL 2-3 built, probe and leads on: 24 wires, 7 go through a solid (first: meter lead into @Node3D@14074/@MeshInstance3D@14076 by 2.7 mm at (0.001016, 0.025294, 0.103095))
+  FAIL 2-3 built, probe and leads on: no wire passes through another (first: meter lead and meter lead 0.23 mm apart)
+  ok   2-3: the wire being drawn is shown
+  FAIL 2-3 drawing a wire: 25 wires, 8 go through a solid (first: wire being drawn into @Node3D@13586/@MeshInstance3D@13615 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  FAIL 2-3 drawing a wire: no wire passes through another (first: wire being drawn and meter lead 2.39 mm apart)
+  FAIL 2-3 probe moved: 24 wires, 7 go through a solid (first: meter lead into @Node3D@14074/@MeshInstance3D@14076 by 2.7 mm at (0.001016, 0.025294, 0.103095))
+  FAIL 2-3 probe moved: no wire passes through another (first: meter lead and meter lead 0.23 mm apart)
+  FAIL 2-4 arrived: 0 wires, 0 go through a solid
+  ok   2-4 arrived: no wire passes through another
+  FAIL 2-4 built, probe and leads on: 18 wires, 6 go through a solid (first: wire w6 into part f3 by 1.4 mm at (0.0125, 0.0206, 0.075633))
+  ok   2-4 built, probe and leads on: no wire passes through another
+  ok   2-4: the wire being drawn is shown
+  FAIL 2-4 drawing a wire: 19 wires, 7 go through a solid (first: wire being drawn into @Node3D@16867/@MeshInstance3D@16868 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  FAIL 2-4 drawing a wire: no wire passes through another (first: wire being drawn and wire w2 0.99 mm apart)
+  FAIL 2-4 probe moved: 18 wires, 6 go through a solid (first: wire w6 into part f3 by 1.4 mm at (0.0125, 0.0206, 0.075633))
+  ok   2-4 probe moved: no wire passes through another
+  FAIL 3-1 arrived: 20 wires, 3 go through a solid (first: lead 4 into @Node3D@379/@MeshInstance3D@380 by 0.3 mm at (0.219621, 0.027981, -0.089317))
+  ok   3-1 arrived: no wire passes through another
+  FAIL 3-1 built, probe and leads on: 21 wires, 4 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@20045 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   3-1 built, probe and leads on: no wire passes through another
+  ok   3-1: the wire being drawn is shown
+  FAIL 3-1 drawing a wire: 22 wires, 5 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@20248 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   3-1 drawing a wire: no wire passes through another
+  FAIL 3-1 probe moved: 21 wires, 4 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@20387 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   3-1 probe moved: no wire passes through another
+  FAIL 3-2 arrived: 14 wires, 4 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.5 mm at (0.156568, 0.004, -0.037102))
+  ok   3-2 arrived: no wire passes through another
+  FAIL 3-2 built, probe and leads on: 24 wires, 6 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@23464 by 2.5 mm at (0.0045, 0.033872, 0.124138))
+  ok   3-2 built, probe and leads on: no wire passes through another
+  ok   3-2: the wire being drawn is shown
+  FAIL 3-2 drawing a wire: 25 wires, 7 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@23684 by 2.5 mm at (0.0045, 0.033872, 0.124138))
+  ok   3-2 drawing a wire: no wire passes through another
+  FAIL 3-2 probe moved: 24 wires, 6 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@23826 by 2.5 mm at (0.0045, 0.033872, 0.124138))
+  ok   3-2 probe moved: no wire passes through another
+  FAIL 3-3 arrived: 23 wires, 6 go through a solid (first: lead 4 into @Node3D@379/@MeshInstance3D@380 by 0.3 mm at (0.219427, 0.027981, -0.089317))
+  ok   3-3 arrived: no wire passes through another
+  FAIL 3-3 built, probe and leads on: 23 wires, 6 go through a solid (first: lead 4 into @Node3D@379/@MeshInstance3D@380 by 0.3 mm at (0.219427, 0.027981, -0.089317))
+  ok   3-3 built, probe and leads on: no wire passes through another
+  ok   3-3: the wire being drawn is shown
+  FAIL 3-3 drawing a wire: 24 wires, 7 go through a solid (first: wire being drawn into @Node3D@26542/@MeshInstance3D@26571 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  ok   3-3 drawing a wire: no wire passes through another
+  FAIL 3-3 probe moved: 23 wires, 6 go through a solid (first: lead 4 into @Node3D@379/@MeshInstance3D@380 by 0.3 mm at (0.219427, 0.027981, -0.089317))
+  ok   3-3 probe moved: no wire passes through another
+  FAIL 3-4 arrived: 6 wires, 2 go through a solid (first: wire fw2 into @Node3D@30337/@MeshInstance3D@30338 by 0.7 mm at (-0.0075, 0.0202, 0.079422))
+  ok   3-4 arrived: no wire passes through another
+  FAIL 3-4 built, probe and leads on: 27 wires, 6 go through a solid (first: wire w7 into @Node3D@30843/@MeshInstance3D@30844 by 1.3 mm at (0.0225, 0.0206, 0.080771))
+  ok   3-4 built, probe and leads on: no wire passes through another
+  ok   3-4: the wire being drawn is shown
+  FAIL 3-4 drawing a wire: 28 wires, 7 go through a solid (first: wire being drawn into @Node3D@30210/@MeshInstance3D@30243 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  FAIL 3-4 drawing a wire: no wire passes through another (first: wire being drawn and wire w7 0.77 mm apart)
+  FAIL 3-4 probe moved: 27 wires, 6 go through a solid (first: wire w7 into @Node3D@30843/@MeshInstance3D@30844 by 1.3 mm at (0.0225, 0.0206, 0.080771))
+  ok   3-4 probe moved: no wire passes through another
+  FAIL 4-1 arrived: 20 wires, 5 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 1.8 mm at (0.274116, 0.021024, -0.03578))
+  ok   4-1 arrived: no wire passes through another
+  FAIL 4-1 built, probe and leads on: 54 wires, 12 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@35285 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   4-1 built, probe and leads on: no wire passes through another
+  ok   4-1: the wire being drawn is shown
+  FAIL 4-1 drawing a wire: 55 wires, 13 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@35587 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  FAIL 4-1 drawing a wire: no wire passes through another (first: wire being drawn and wire w11 0.75 mm apart)
+  FAIL 4-1 probe moved: 54 wires, 12 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@35794 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   4-1 probe moved: no wire passes through another
+  FAIL 4-2 arrived: 14 wires, 3 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  ok   4-2 arrived: no wire passes through another
+  FAIL 4-2 built, probe and leads on: 30 wires, 7 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@40126 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   4-2 built, probe and leads on: no wire passes through another
+  ok   4-2: the wire being drawn is shown
+  FAIL 4-2 drawing a wire: 31 wires, 8 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@40356 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   4-2 drawing a wire: no wire passes through another
+  FAIL 4-2 probe moved: 30 wires, 7 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@40511 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   4-2 probe moved: no wire passes through another
+  FAIL 4-3 arrived: 14 wires, 3 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  ok   4-3 arrived: no wire passes through another
+  FAIL 4-3 built, probe and leads on: 27 wires, 7 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@45175 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   4-3 built, probe and leads on: no wire passes through another
+  ok   4-3: the wire being drawn is shown
+  FAIL 4-3 drawing a wire: 28 wires, 8 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@45433 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   4-3 drawing a wire: no wire passes through another
+  FAIL 4-3 probe moved: 27 wires, 7 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@45613 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   4-3 probe moved: no wire passes through another
+  FAIL 4-4 arrived: 14 wires, 3 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  ok   4-4 arrived: no wire passes through another
+  FAIL 4-4 built, probe and leads on: 33 wires, 10 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@50554 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  FAIL 4-4 built, probe and leads on: no wire passes through another (first: wire w2 and wire w1 0.60 mm apart)
+  ok   4-4: the wire being drawn is shown
+  FAIL 4-4 drawing a wire: 34 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@50750 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  FAIL 4-4 drawing a wire: no wire passes through another (first: wire w2 and wire w1 0.60 mm apart)
+  FAIL 4-4 probe moved: 33 wires, 10 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@50868 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  FAIL 4-4 probe moved: no wire passes through another (first: wire w2 and wire w1 0.60 mm apart)
+  FAIL 4-5 arrived: 6 wires, 2 go through a solid (first: wire fw2 into @Node3D@55589/@MeshInstance3D@55590 by 0.7 mm at (-0.0275, 0.0202, 0.069274))
+  ok   4-5 arrived: no wire passes through another
+  FAIL 4-5 built, probe and leads on: 18 wires, 3 go through a solid (first: wire w4 into @Node3D@55987/@MeshInstance3D@55988 by 1.3 mm at (-0.0175, 0.0206, 0.070893))
+  ok   4-5 built, probe and leads on: no wire passes through another
+  ok   4-5: the wire being drawn is shown
+  FAIL 4-5 drawing a wire: 19 wires, 4 go through a solid (first: wire being drawn into @Node3D@55485/@MeshInstance3D@55518 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  ok   4-5 drawing a wire: no wire passes through another
+  FAIL 4-5 probe moved: 18 wires, 3 go through a solid (first: wire w4 into @Node3D@55987/@MeshInstance3D@55988 by 1.3 mm at (-0.0175, 0.0206, 0.070893))
+  ok   4-5 probe moved: no wire passes through another
+  FAIL 5-1 arrived: 44 wires, 9 go through a solid (first: lead 16 into @Node3D@392/@MeshInstance3D@393 by 10.9 mm at (0.155408, 0.004, -0.001896))
+  FAIL 5-1 arrived: no wire passes through another (first: lead 16 and lead 4 0.50 mm apart)
+  FAIL 5-1 built, probe and leads on: 50 wires, 10 go through a solid (first: lead 16 into @Node3D@392/@MeshInstance3D@393 by 10.9 mm at (0.155408, 0.004, -0.001896))
+  FAIL 5-1 built, probe and leads on: no wire passes through another (first: lead 16 and lead 4 0.50 mm apart)
+  ok   5-1: the wire being drawn is shown
+  FAIL 5-1 drawing a wire: 51 wires, 11 go through a solid (first: wire being drawn into @Node3D@61054/@MeshInstance3D@61083 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  FAIL 5-1 drawing a wire: no wire passes through another (first: lead 16 and lead 4 0.50 mm apart)
+  FAIL 5-1 probe moved: 50 wires, 10 go through a solid (first: lead 16 into @Node3D@392/@MeshInstance3D@393 by 10.9 mm at (0.155408, 0.004, -0.001896))
+  FAIL 5-1 probe moved: no wire passes through another (first: lead 16 and lead 4 0.50 mm apart)
+  FAIL 5-2 arrived: 14 wires, 3 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  ok   5-2 arrived: no wire passes through another
+  FAIL 5-2 built, probe and leads on: 38 wires, 7 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  ok   5-2 built, probe and leads on: no wire passes through another
+  ok   5-2: the wire being drawn is shown
+  FAIL 5-2 drawing a wire: 39 wires, 8 go through a solid (first: wire being drawn into @Node3D@67370/@MeshInstance3D@67399 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  ok   5-2 drawing a wire: no wire passes through another
+  FAIL 5-2 probe moved: 38 wires, 7 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  ok   5-2 probe moved: no wire passes through another
+  FAIL 5-3 arrived: 8 wires, 2 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  ok   5-3 arrived: no wire passes through another
+  FAIL 5-3 built, probe and leads on: 53 wires, 10 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@74964 by 2.5 mm at (0.0445, 0.033872, 0.114138))
+  ok   5-3 built, probe and leads on: no wire passes through another
+  ok   5-3: the wire being drawn is shown
+  FAIL 5-3 drawing a wire: 54 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@75208 by 2.5 mm at (0.0445, 0.033872, 0.114138))
+  ok   5-3 drawing a wire: no wire passes through another
+  FAIL 5-3 probe moved: 53 wires, 10 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@75350 by 2.5 mm at (0.0445, 0.033872, 0.114138))
+  ok   5-3 probe moved: no wire passes through another
+  FAIL 5-4 arrived: 8 wires, 2 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  ok   5-4 arrived: no wire passes through another
+  FAIL 5-4 built, probe and leads on: 45 wires, 9 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@82534 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  ok   5-4 built, probe and leads on: no wire passes through another
+  ok   5-4: the wire being drawn is shown
+  FAIL 5-4 drawing a wire: 46 wires, 10 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@82796 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  ok   5-4 drawing a wire: no wire passes through another
+  FAIL 5-4 probe moved: 45 wires, 9 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@82964 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  ok   5-4 probe moved: no wire passes through another
+  FAIL 5-5 arrived: 3 wires, 1 go through a solid (first: wire fw1 into @Node3D@89821/@MeshInstance3D@89822 by 0.7 mm at (-0.0675, 0.0198, 0.07945))
+  ok   5-5 arrived: no wire passes through another
+  FAIL 5-5 built, probe and leads on: 21 wires, 5 go through a solid (first: wire w6 into @Node3D@90273/@MeshInstance3D@90274 by 1.3 mm at (-0.0125, 0.0198, 0.090771))
+  ok   5-5 built, probe and leads on: no wire passes through another
+  ok   5-5: the wire being drawn is shown
+  FAIL 5-5 drawing a wire: 22 wires, 6 go through a solid (first: wire being drawn into @Node3D@89730/@MeshInstance3D@89763 by 0.3 mm at (-0.066684, 0.020865, 0.041101))
+  ok   5-5 drawing a wire: no wire passes through another
+  FAIL 5-5 probe moved: 21 wires, 5 go through a solid (first: wire w6 into @Node3D@90273/@MeshInstance3D@90274 by 1.3 mm at (-0.0125, 0.0198, 0.090771))
+  ok   5-5 probe moved: no wire passes through another
+  FAIL 6-1 arrived: 36 wires, 10 go through a solid (first: lead 8 into @Node3D@387/@MeshInstance3D@388 by 0.5 mm at (0.234906, 0.028257, -0.083101))
+  FAIL 6-1 arrived: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-1 built, probe and leads on: 37 wires, 10 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@98210 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-1 built, probe and leads on: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  ok   6-1: the wire being drawn is shown
+  FAIL 6-1 drawing a wire: 38 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@98419 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-1 drawing a wire: no wire passes through another (first: wire being drawn and wire w6 0.58 mm apart)
+  FAIL 6-1 probe moved: 37 wires, 10 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@98543 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-1 probe moved: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-2 arrived: 36 wires, 9 go through a solid (first: lead 8 into @Node3D@387/@MeshInstance3D@388 by 0.5 mm at (0.234906, 0.028257, -0.083101))
+  FAIL 6-2 arrived: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-2 built, probe and leads on: 40 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@106503 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-2 built, probe and leads on: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  ok   6-2: the wire being drawn is shown
+  FAIL 6-2 drawing a wire: 41 wires, 12 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@106732 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-2 drawing a wire: no wire passes through another (first: wire being drawn and wire w5 0.45 mm apart)
+  FAIL 6-2 probe moved: 40 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@106866 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-2 probe moved: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-3 arrived: 36 wires, 9 go through a solid (first: lead 8 into @Node3D@387/@MeshInstance3D@388 by 0.5 mm at (0.234906, 0.028257, -0.083101))
+  FAIL 6-3 arrived: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-3 built, probe and leads on: 55 wires, 14 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@115304 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-3 built, probe and leads on: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  ok   6-3: the wire being drawn is shown
+  FAIL 6-3 drawing a wire: 56 wires, 15 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@115543 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-3 drawing a wire: no wire passes through another (first: wire being drawn and wire w14 0.17 mm apart)
+  FAIL 6-3 probe moved: 55 wires, 14 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@115689 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-3 probe moved: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-4 arrived: 39 wires, 11 go through a solid (first: lead 8 into @Node3D@387/@MeshInstance3D@388 by 0.5 mm at (0.234906, 0.028257, -0.083101))
+  FAIL 6-4 arrived: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-4 built, probe and leads on: 40 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@124370 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-4 built, probe and leads on: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  ok   6-4: the wire being drawn is shown
+  FAIL 6-4 drawing a wire: 41 wires, 12 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@124597 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-4 drawing a wire: no wire passes through another (first: wire being drawn and wire w5 0.45 mm apart)
+  FAIL 6-4 probe moved: 40 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@124739 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-4 probe moved: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-5 arrived: 68 wires, 12 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.3 mm at (0.161687, 0.004, -0.037343))
+  FAIL 6-5 arrived: no wire passes through another (first: wire xw17 and wire xw13 0.68 mm apart)
+  FAIL 6-5 built, probe and leads on: 75 wires, 15 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@134071 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-5 built, probe and leads on: no wire passes through another (first: wire w17 and wire w13 0.68 mm apart)
+  ok   6-5: the wire being drawn is shown
+  FAIL 6-5 drawing a wire: 76 wires, 16 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@134314 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-5 drawing a wire: no wire passes through another (first: wire w17 and wire w13 0.68 mm apart)
+  FAIL 6-5 probe moved: 75 wires, 15 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@134452 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-5 probe moved: no wire passes through another (first: wire w17 and wire w13 0.68 mm apart)
+  FAIL 6-6 arrived: 39 wires, 9 go through a solid (first: lead 8 into @Node3D@387/@MeshInstance3D@388 by 0.5 mm at (0.234906, 0.028257, -0.083101))
+  FAIL 6-6 arrived: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-6 built, probe and leads on: 46 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@143954 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-6 built, probe and leads on: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  ok   6-6: the wire being drawn is shown
+  FAIL 6-6 drawing a wire: 47 wires, 12 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@144185 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-6 drawing a wire: no wire passes through another (first: wire being drawn and wire w7 0.58 mm apart)
+  FAIL 6-6 probe moved: 46 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@144324 by 2.5 mm at (0.0445, 0.033872, 0.124138))
+  FAIL 6-6 probe moved: no wire passes through another (first: lead 8 and lead 4 0.25 mm apart)
+  FAIL 6-7 arrived: 27 wires, 7 go through a solid (first: lead 8 into @Node3D@392/@MeshInstance3D@393 by 0.5 mm at (0.18732, 0.004, -0.037071))
+  ok   6-7 arrived: no wire passes through another
+  FAIL 6-7 built, probe and leads on: 73 wires, 16 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@154240 by 2.5 mm at (0.0345, 0.033872, 0.124138))
+  FAIL 6-7 built, probe and leads on: no wire passes through another (first: wire w14 and wire w11 0.44 mm apart)
+  ok   6-7: the wire being drawn is shown
+  FAIL 6-7 drawing a wire: 74 wires, 17 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@154476 by 2.5 mm at (0.0345, 0.033872, 0.124138))
+  FAIL 6-7 drawing a wire: no wire passes through another (first: wire being drawn and lead 4 1.75 mm apart)
+  FAIL 6-7 probe moved: 73 wires, 16 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@154609 by 2.5 mm at (0.0345, 0.033872, 0.124138))
+  FAIL 6-7 probe moved: no wire passes through another (first: wire w14 and wire w11 0.44 mm apart)
+  FAIL testbed torch: 13 wires, 2 go through a solid (first: lead 0 into @Node3D@379/@MeshInstance3D@380 by 0.9 mm at (0.219038, 0.027981, -0.089901))
+  ok   testbed torch: no wire passes through another
+  FAIL testbed station: 17 wires, 4 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@156260 by 2.5 mm at (0.0045, 0.033872, 0.094138))
+  ok   testbed station: no wire passes through another
+  FAIL testbed fan: 50 wires, 10 go through a solid (first: lead 16 into @Node3D@392/@MeshInstance3D@393 by 10.9 mm at (0.155408, 0.004, -0.001896))
+  FAIL testbed fan: no wire passes through another (first: lead 16 and lead 4 0.50 mm apart)
+  FAIL testbed charger: 50 wires, 11 go through a solid (first: probe cable into @Node3D@2/@MeshInstance3D@158328 by 2.5 mm at (0.0445, 0.033872, 0.094138))
+  ok   testbed charger: no wire passes through another
+  FAIL testbed dimmer: 35 wires, 7 go through a solid (first: lead 4 into @Node3D@392/@MeshInstance3D@393 by 0.6 mm at (0.169565, 0.004, -0.036998))
+  FAIL testbed dimmer: no wire passes through another (first: wire w3 and wire w2 0.82 mm apart)
+  FAIL testbed relay_timer: 37 wires, 7 go through a solid (first: lead 0 into @Node3D@379/@MeshInstance3D@380 by 0.3 mm at (0.219621, 0.027981, -0.089317))
+  ok   testbed relay_timer: no wire passes through another
+look2_wires_flow: 282 checks, 168 failed

@@ -39,6 +39,7 @@ export const L4_5: LevelDef = {
   live: { frameSim: 0.02, h: 2e-3, thermalSpeed: 1 },
   stars: { head: 'parts', par: { cost: 0, parts: 2, power: 0, area: 100 } },
   eb: true,
+  givens: ['12 V', '6 V', '300 ohm', '1 kilohm', '2 mA'],
   explain: 'zenerexam',
   figure: { kind: 'zener', node: 'M', sources: [], load: { name: 'RL', ohm: 1000 }, zener: { volts: 12, rs: 300, vz: 6, izMin: 0.002, rl: 1000 } },
   hints: { nudge: 'ticket.4-5.hint.nudge' },

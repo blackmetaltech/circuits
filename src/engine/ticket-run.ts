@@ -30,12 +30,22 @@ export const selectorOverrides = (def: LevelDef, tk: TicketState): RigOverride[]
   (def.selectors ?? []).flatMap((sd) => (sd.options[tk.sel?.[sd.id] ?? sd.initial]?.set ?? []).map((o) => ({ target: o.target, key: o.key, value: o.value })));
 
 /** The live circuit: board + bench sources + scope probes + DMM + hidden parameters + smoked parts. */
+/** Chapter 9 (R-3): the stored voltages as initial conditions of the charged capacitors (the live transient starts from them, plugged in or not). */
+export const storedOverrides = (def: LevelDef, tk: TicketState): RigOverride[] =>
+  def.charge ? Object.entries(tk.stored ?? {}).filter(([uid]) => tk.board.parts.some((p) => p.uid === uid)).map(([uid, v]) => ({ target: uid, key: 'ic', value: v })) : [];
+/** Chapter 9 (R-3): the set is unplugged (a ticket with stored charge and the power off): the live view simulates what the board holds. */
+export const unpluggedNow = (def: LevelDef, tk: TicketState): boolean => !!def.charge && !tk.live.powered;
+/** The discharge tool's resistance (ohm), or 0 when none is clipped on. */
+export const toolOhms = (def: LevelDef, tk: TicketState): number => (tk.tool && def.charge ? def.charge.tools.find((x) => x.id === tk.tool!.id)?.r ?? 0 : 0);
+
 export function liveRig(tk: TicketState, def: LevelDef): Rig {
   // 0.6 condition dial: the chosen test condition's settings ride on top of the selectors (and its ambient, if it has one)
   const lc = tk.liveCond ? def.bench.conditions.find((c) => c.id === tk.liveCond) : undefined;
+  const off = unpluggedNow(def, tk);
   const rig = buildRig({
     board: tk.board, getDef, supplies: def.supplies, supply: tk.instruments.supply, gen: tk.instruments.gen,
-    overrides: [...hiddenOverrides(def, tk), ...selectorOverrides(def, tk), ...(lc?.set ?? [])], smoked: tk.live.smoked, ambientC: lc?.ambientC ?? def.bench.ambientC, instruments: true, regTau: def.bench.regTau,
+    overrides: [...hiddenOverrides(def, tk), ...selectorOverrides(def, tk), ...(lc?.set ?? []), ...storedOverrides(def, tk)], smoked: tk.live.smoked, ambientC: lc?.ambientC ?? def.bench.ambientC, instruments: true, regTau: def.bench.regTau, heat: def.bench.heat,
+    unplugged: off, toChassis: off && tk.tool ? [{ id: 'tool', pad: tk.tool.pad, r: toolOhms(def, tk) }] : undefined,
   });
   // a built-in clamp (3-3's coil current): CH1 shows the trace's own probe whether or not the clip is on the board
   if (def.trace?.mode === 'auto' && rig.circuit) { const r = rig.resolve(def.trace.probe); if (r !== null) rig.scope = [r, rig.scope[1]]; }
@@ -46,12 +56,16 @@ export function liveRig(tk: TicketState, def: LevelDef): Rig {
 
 /** A single-sweep ticket paces itself by its screen: one sweep is SWEEP_FRAMES frames of play (about three seconds), whatever the time knob says. */
 export const SWEEP_FRAMES = 100, SWEEP_STEPS = 4;
-export function liveCfg(tk: TicketState, def: LevelDef): LiveCfg {
+export function liveCfg(tk: TicketState, def: LevelDef, rig?: Rig): LiveCfg {
   const tpd = tk.instruments.scope.timePerDiv ?? newScope().timePerDiv, oneShot = !!def.trace;
   const frameSim = oneShot ? (10 * tpd) / SWEEP_FRAMES : def.live.frameSim;
+  // chapter 9: the gadget's probe is summarised over every frame (min, max, mean, time at or above its level)
+  const wp = def.gadget && rig?.circuit ? rig.resolve(def.gadget.probe) : null;
   return {
     frameSim, h: oneShot ? (def.trace?.h ?? frameSim / SWEEP_STEPS) : def.live.h, thermalSpeed: def.live.thermalSpeed, ambientC: def.bench.ambientC,
     xCap: LIVE_X_CAP, histCap: LIVE_HIST_CAP, scopeCap: SCOPE_POINTS_CAP, timePerDiv: tpd, ic: def.bench.ic === 'op' ? 'op' : 'zero', oneShot,
+    ...(wp ? { watch: { probe: wp, level: def.gadget!.level ?? 0 } } : {}),
+    ...(wp && def.gadget!.ref && rig?.circuit ? { watch2: { probe: rig.resolve(def.gadget!.ref) ?? def.gadget!.ref, level: 0 } } : {}),
   };
 }
 /** What a single sweep depends on: change any of it and the trace starts again from power-on. */
@@ -128,7 +142,7 @@ export function benchTicketRaw(s: NodeState, def: LevelDef): BenchOut {
     failures: failuresAll.map((f) => richer(f, out.causes)).sort((a, b) => Number(b.key.startsWith('smoke.')) - Number(a.key.startsWith('smoke.'))).slice(0, BENCH_FAILURE_CAP).map((f) => ({ key: f.key, vars: { ...f.vars } })),
     stars, smoked: out.smoked,
     predictions: out.predictions.map((p) => ({ id: p.id, entered: p.entered, truth: p.truth, grade: p.grade })),
-    badSamples: out.badSamples, measured: out.values,
+    badSamples: out.badSamples, measured: out.values, ...(Object.keys(out.valuesIn).length > 0 ? { measuredIn: out.valuesIn } : {}),
   };
   return { result, causes: out.causes };
 }
@@ -143,7 +157,7 @@ export function evalHint(e: HintExpr, probe: (p: string) => number | null): numb
   return e.op === 'add' ? a + b : e.op === 'sub' ? a - b : e.op === 'mul' ? a * b : b === 0 ? null : a / b;
 }
 export function probeOn(board: Board, def: LevelDef, tk: TicketState | null): (p: string) => number | null {
-  const rig = buildRig({ board: { ...board, probes: [], meter: { mode: 'off', pads: [] } }, getDef, supplies: def.supplies, supply: tk?.instruments.supply ?? { v: 0, ilim: 0.1 }, gen: tk?.instruments.gen ?? { shape: 'sine', f: 1000, vpp: 1, offset: 0 }, overrides: tk ? [...hiddenOverrides(def, tk), ...selectorOverrides(def, tk)] : [], ambientC: def.bench.ambientC, regTau: def.bench.regTau });
+  const rig = buildRig({ board: { ...board, probes: [], meter: { mode: 'off', pads: [] } }, getDef, supplies: def.supplies, supply: tk?.instruments.supply ?? { v: 0, ilim: 0.1 }, gen: tk?.instruments.gen ?? { shape: 'sine', f: 1000, vpp: 1, offset: 0 }, overrides: tk ? [...hiddenOverrides(def, tk), ...selectorOverrides(def, tk)] : [], ambientC: def.bench.ambientC, regTau: def.bench.regTau, heat: def.bench.heat });
   const ckt = rig.circuit;
   let x: Float64Array | null | undefined;
   return (p) => {

@@ -4,6 +4,7 @@ extends SceneTree
 ## it, the board is cleared and built to the reference, the bench passes and pays, the device is handed back, and "Next job"
 ## opens the next ticket. Then the free bench: place, power, save build 1, clear, load build 1.
 ##   godot --headless --path godot -s res://tests/look2_ch1_flow.gd         (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+const ResultCheck := preload("res://tests/result_check.gd")
 var wb: Workbench
 const LevelBurnt := {"1-1": ["x1"], "1-4": ["x1"]}
 var trap := ErrorTrap.new()
@@ -11,7 +12,7 @@ var fails := 0
 var checks := 0
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all")
 	OS.add_logger(trap)
 	_run()
 
@@ -74,17 +75,56 @@ func _run() -> void:
 			var got: Vector2i = wb.ray_pad(wb.cam.unproject_position(wb.board.pad_world(off.x, off.y)))
 			ok(got == Vector2i(int(hp[0]), int(hp[1])), "1-3: a wire click one hole off the heater's leg %s snaps to it (got %s)" % [str(hp), str(got)])
 			wb.set_tool("select")
+			# 0.7 (Leo): a wire from IN to GND would short the bench supply: the ring says so and the wire is refused
+			var nw: int = wb.backend.wires.size()
+			ok(wb.short_text(Vector2i(2, 2), Vector2i(14, 8)).contains("short"), "1-3: IN to GND is named a short before the click (%s)" % wb.short_text(Vector2i(2, 2), Vector2i(14, 8)))
+			ok(wb.short_text(Vector2i(2, 2), Vector2i(14, 2)) == "", "1-3: IN to OUT is not a short")
+			wb._commit_wire(Vector2i(2, 2), Vector2i(14, 8))
+			ok(wb.backend.wires.size() == nw and str(wb.note).begins_with("Not wired."), "1-3: the shorting wire is refused with its reason (%s)" % wb.note)
+			# 0.7 (Leo): Esc drops the lit part, and the wheel no longer changes it
+			wb.set_tool("select"); await _frames(2)
+			var fw0: Dictionary = {}
+			for w in wb.backend.wires: if not bool(w.get("fixed", false)): fw0 = w
+			if not fw0.is_empty():
+				var wp: Array = fw0.path
+				var mid := wb.cam.unproject_position(wb.board.pad_world(int(wp[0][0]) + 3, int(wp[0][1])))
+				wb._set_pick_hl(wb._pick_item(mid)); await _frames(2)
+				ok(str(wb._pick_hl.get("kind", "")) == "wire" and str(wb.hover_tip).begins_with("Wire from"), "1-3: the lit wire is named by its ends (%s)" % wb.hover_tip)
+				wb.esc(); await _frames(2)
+				ok(wb._pick_hl.is_empty() and wb._esc_block != "", "1-3: Esc drops the highlight")
+				wb._right_click(mid); await _frames(2)
+				ok(wb.backend.wires.size() == nw, "1-3: right-click after Esc removes nothing (nothing is lit)")
+				wb._esc_block = ""; wb._set_pick_hl(wb._pick_item(mid)); wb._right_click(mid); await _frames(2)
+				ok(wb.backend.wires.size() == nw - 1 and str(wb.note).begins_with("Removed the wire from") and str(wb.note).contains("Ctrl+Z"), "1-3: right-click names the wire it removed (%s)" % wb.note)
+				wb.undo(); await _frames(2)
+				ok(wb.backend.wires.size() == nw, "1-3: Ctrl+Z puts the wire back")
+			# 0.7 (Leo): a drag from the tray to the board places the part where it is let go
+			var np: int = wb.backend.parts.size()
+			var it0: Dictionary = {}
+			for fam in wb.tray_families(): if it0.is_empty(): it0 = fam.items[0]
+			wb.pick_part(it0); await _frames(2)
+			ok(str(wb.note).contains("click a hole on the board"), "1-3: picking a part says what to do with it (%s)" % wb.note)
+			wb.set_view(5, true); await _frames(2)
+			wb._left(false, wb.cam.unproject_position(wb.board.pad_world(6, 12))); await _frames(2)
+			ok(wb.backend.parts.size() == np + 1 and wb.tool == "select", "1-3: released over the board, the dragged part is placed (%s)" % wb.note)
+			wb.undo(); await _frames(2)
+			wb.set_tool("select")
 		await _frames(3)
 		for i in (LevelBurnt.get(id, []) as Array):
 			var n = wb.parts3d.get(i, null)
 			ok(n != null and n._smoked, "%s arrived burnt and is drawn charred (bench_q smoked: %s)" % [i, str((wb.backend.bench_q.get("parts", []) as Array).filter(func(q): return bool(q.get("smoked", false))).map(func(q): return q.uid))])
+		# H10: a ticket with a gauge passes by itself once the gauge holds, and says so; one without a gauge says nothing
+		var self_line := false
+		for sl in wb.ui.find_children("*", "Label", true, false): if (sl as Label).text.contains("Checks itself while powered."): self_line = true
+		var gauged: bool = wb.backend.card.get("gauge", null) is Dictionary and not bool(wb.backend.ticket.get("eb", false))   # an exam is graded on predictions: no auto-pass
+		if not repair: ok(self_line == gauged, "%s: the ticket says it checks itself while powered exactly when it has a gauge and is not an exam (line %s, gauge %s)" % [id, str(self_line), str(gauged)])
 		if id == "1-1":
 			# phase C: the tray is a sorting box on the bench and the bench test is a key on the supply (no 2D tray, no control plate)
 			await _frames(3)
 			ok(wb.sort_box.visible and wb.sort_box.slots.size() == 2, "the sorting box stands on the bench with the ticket's two parts (%d)" % wb.sort_box.slots.size())
 			var texts := []
 			for b in wb.find_children("*", "Button", true, false): texts.append((b as Button).text)
-			ok(not texts.any(func(t): return str(t).begins_with("Bench test")) and wb.find_children("*", "ScrollContainer", true, false).is_empty(), "no 2D tray and no bench control plate on screen")
+			ok(not texts.any(func(t): return str(t).begins_with("Bench test")) and wb.find_children("*", "ScrollContainer", true, false).filter(func(s): return s.name != "TicketScroll").is_empty(), "no 2D tray and no bench control plate on screen")
 			wb._hit("tray:1"); await _frames(2)
 			ok(wb.tool == "place" and str(wb.place_item.get("partId", "")) == str(wb.sort_box.slots[1].item.partId), "a click on a compartment picks its part (%s)" % str(wb.place_item.get("partId", "")))
 			wb.set_tool("select")
@@ -98,6 +138,29 @@ func _run() -> void:
 			wb._hit("psu_test"); await _frames(3)
 			ok(not wb.backend.passed, "the bench fails the device as it came in")
 			if wb.backend.powered: wb.toggle_power()
+			if id == "1-1":
+				# 0.7 (Leo, 1-2: "13.97 mA" read "14 mA" and failed): a value just outside the band shows the digits that say so
+				ok(wb.band_si("led", 0.009996, "A") == "9.996 mA", "1-1: 9.996 mA under the 10 mA edge is not shown as 10 mA (%s)" % wb.band_si("led", 0.009996, "A"))
+				ok(wb.band_si("led", 0.01512, "A") == BenchUI.si(0.01512, "A"), "1-1: a value well inside the band keeps the short form (%s)" % wb.band_si("led", 0.01512, "A"))
+				# 0.7 (Leo): right-click on the burnt LED fits a fresh one; the burn explanation goes with the burnt part
+				wb._hit("psu_output"); await _frames(3)
+				var bu := ""
+				for k in wb.backend.arrived_burnt.keys(): bu = str(k)
+				var ln: Part3D = wb.parts3d.get(bu, null)
+				if ln != null:
+					wb.set_view(5, true); wb.set_tool("select"); await _frames(3)
+					var lm := ln.body_meshes[0] as MeshInstance3D
+					var lb: AABB = lm.global_transform * lm.get_aabb()
+					var lp := wb.cam.unproject_position(lb.get_center() + Vector3(0, lb.size.y * 0.5, 0))
+					ok(not wb.last_failure.is_empty(), "1-1: the burn is explained before the swap")
+					# H11: "fresh" fits the same rating; the ticket says so and where a different one comes from
+					var burnt_tip := ""
+					for tl in wb.ui.find_children("*", "Label", true, false): if (tl as Label).text.contains("Right-click a burnt part"): burnt_tip = (tl as Label).text
+					ok(burnt_tip.contains("same rating") and burnt_tip.contains("parts bin"), "1-1: the burnt-part tip says the fresh part has the same rating and a different one comes from the bin (%s)" % burnt_tip)
+					wb._set_pick_hl(wb._pick_item(lp)); wb._right_click(lp); await _frames(3)
+					ok(wb.backend.arrived_burnt.is_empty() and wb.last_failure.is_empty(), "1-1: a fresh LED in the same holes, and the old burn text is gone (%s / %s)" % [wb.note, str(wb.last_failure.get("title", ""))])
+					wb.undo(); await _frames(2)
+				if wb.backend.powered: wb.toggle_power()
 		if id == "1-5":
 			# the exam: the paper ticket carries one box per prediction; the bench refuses until they are locked in
 			wb.changed.emit(); await _frames(3)
@@ -113,6 +176,11 @@ func _run() -> void:
 			boxes = wb.find_children("*", "LineEdit", true, false)   # the ticket was rebuilt
 			(boxes[0] as LineEdit).text = "6.667"; (boxes[1] as LineEdit).text = "0.5556"
 			(boxes[1] as LineEdit).text_submitted.emit("0.5556"); await _frames(3)
+			# H25: Enter asks "Lock in these answers? You cannot change them." first (an editable answer, 2-2, locks straight away); Yes locks
+			var yes := wb.find_child("LockYes", true, false) as Button
+			if yes != null:
+				ok(not wb.backend.predictions_done() and (wb.find_child("LockAsk", true, false) as Control).visible, "Enter in a box asks before it locks (nothing is locked yet)")
+				yes.pressed.emit(); await _frames(3)
 			ok(wb.backend.predictions_done(), "Enter in a box locks the predictions in: %s" % wb.note)
 		if id == "2-1":
 			# phase C: chapter 2 on the bench; the station arrives with the unloaded divider and reads low
@@ -163,6 +231,7 @@ func _run() -> void:
 		wb.backend.set_dial("V"); wb.backend.set_probe("red", cs[0].pad); wb.backend.set_probe("black", cs[1].pad); await _step(0.2)
 		wb.run_test(); await _frames(5)
 		ok(wb.backend.passed, "the bench passes %s" % id)
+		ok(ResultCheck.mismatches(wb).is_empty(), "%s: the result equals the engine benchResult %s" % [id, str(ResultCheck.mismatches(wb))])
 		if id == "1-2":
 			# 0.6: a series chain reads one current on all three LEDs, live, and the battery's current reads as a size (it showed
 			# "-19.6 mA" and LEDs 2 and 3 carried the tired-battery test while LED 1 was live)
@@ -178,7 +247,7 @@ func _run() -> void:
 			ok(marked and working_key != null, "the exam is marked on the ticket: your numbers against the bench, and a key for the working")
 			if working_key: working_key.pressed.emit(); await _frames(3)
 			var answer := false
-			for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text.contains("6.67"): answer = true
+			for lb in wb.find_children("*", "Label", true, false): if (lb as Label).text.contains("A = 6.667"): answer = true   # H15 (0680270): one formatter, four significant digits; it read "6.67" before
 			ok(answer and wb.ui.show_working, "the worked answer shows on request")
 			wb.ui.show_working = false
 		wb.changed.emit(); await _frames(3)
@@ -234,6 +303,7 @@ func _run() -> void:
 	var ab: AABB = bm.global_transform * bm.get_aabb()
 	var top: Vector3 = ab.get_center() + Vector3(0, ab.size.y * 0.5, 0)   # the top of the body, as the player sees it
 	ok(top.y - wb.board.global_position.y > 0.002, "the resistor body stands above the board (%.4f m)" % (top.y - wb.board.global_position.y))
+	wb._set_pick_hl(wb._pick_item(wb.cam.unproject_position(top)))   # the pointer rests on the body first and lights it (0.7: right-click removes only what is lit)
 	wb._right_click(wb.cam.unproject_position(top))
 	ok(wb.backend.parts.size() == n_before - 1 and wb.note.contains("removed"), "right-click on a part's body removes it: %s" % wb.note)
 	ok(wb.note.contains("wire") and wb.note.contains("Ctrl+Z"), "and says which wires went with it (%s)" % wb.note)

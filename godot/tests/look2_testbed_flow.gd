@@ -15,7 +15,7 @@ func _frames(n: int) -> void:
 	for i in n: await process_frame
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	_run()
 
 func _t() -> float: return float(wb.backend.frame.get("t", -1.0))
@@ -90,6 +90,11 @@ func _run() -> void:
 	ok(not wb.backend.parts.any(func(p): return str(p.partId) == "cap-el"), "break: the smoothing capacitor comes out")
 	ok(Testbed.load_device(wb, "dimmer"), "the lamp dimmer loads on 5-2's bench")
 	ok(wb.note == "Lamp dimmer loaded. Space powers it.", "the note does not repeat the card: %s" % wb.note)
+	ok(wb.case_node != null and wb.case_node.state == "open" and not wb.case_node.tag.visible, "0.7: the dimmer stands in its own open shell, no repair tag (Sigrid)")
+	wb.toggle_power(); await _frames(2)
+	ok(wb.backend.powered and wb.note == "Powered. Space switches it off.", "0.7: after Space the note no longer says Space powers it (%s)" % wb.note)
+	wb.toggle_power(); await _frames(2)
+	ok(not wb.backend.powered and wb.note == "Off. Space powers it.", "0.7: Space again switches it off and says so (%s)" % wb.note)
 	var f1n = wb.parts3d.get("f1", null)
 	ok(f1n != null and f1n.anim.has("strip") and wb.board.connectors.any(func(c): return str(c.id) == "DRAIN"), "the dimmer's 3D bench is 5-2's board with its LED strip, not the free bench's 5-1 fan (Sigrid)")
 	ok(wb.view == 2, "the testbed opens in the work view (view %d)" % wb.view)

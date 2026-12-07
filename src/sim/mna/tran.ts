@@ -63,6 +63,8 @@ export interface TranResult {
 
 export const MIN_H_DIVISOR = 1024;
 const BP_EPS = 1e-9;
+/** A failed Newton that started with a residual norm at or below this (a few ulps of the largest currents here) failed on rounding noise. */
+const RESCUE_NOISE = 1e-13;
 
 // ---------------------------------------------------------------- workspace
 interface Cache { h: number; ok: boolean; solver: LinearSolver }
@@ -98,7 +100,7 @@ export function tranWork(ckt: Circuit, st: Pick<TranState, 'tStop' | 'ramp' | 's
 }
 
 // ---------------------------------------------------------------- one nonlinear/linear solve at a given time
-interface Solve { ok: boolean; iters: number; failure: Failure | null }
+interface Solve { ok: boolean; iters: number; failure: Failure | null; /** residual norm at the starting guess of a failed nonlinear solve: at the rounding floor the guess already is the answer */ residual?: number }
 const failNC = (ckt: Circuit, t: number, h: number, idx: number): Failure => {
   const nm = idx >= 0 ? ckt.unknownNames[idx] : '-';
   const nodes = idx >= 0 && idx < ckt.n ? [ckt.netlist.nodeNames[idx + 1]] : [];
@@ -147,7 +149,7 @@ function newton(ws: TranWork, gmin: number, tNew: number, lambda: number, method
   x.set(r.x);
   if (r.ok) return { ok: true, iters: r.iterations, failure: null };
   if (r.reason === 'singular') return { ok: false, iters: r.iterations, failure: explainSingular(ckt, ctx.A, r.badColumn) };
-  return { ok: false, iters: r.iterations, failure: failNC(ckt, tNew, h, r.reason === 'nonfinite' ? r.x.findIndex((v) => !Number.isFinite(v)) : r.worst) };
+  return { ok: false, iters: r.iterations, failure: failNC(ckt, tNew, h, r.reason === 'nonfinite' ? r.x.findIndex((v) => !Number.isFinite(v)) : r.worst), residual: r.startNorm };
 }
 
 const rampAt = (ramp: boolean, t: number): number => (ramp ? Math.min(1, t / POWER_ON_RAMP) : 1);
@@ -256,6 +258,25 @@ function nextBreakpoint(ws: TranWork, t: number): number {
   return ws.bpHint < bp.length ? bp[ws.bpHint] : Infinity;
 }
 
+/** Element kinds with no stored energy on the circuit's time scale: memoryless devices, sources, and the op-amp / comparator macros whose internal pole (microseconds) is far
+ *  shorter than any bench step. A circuit made only of these is quasi-static: its state at a time is its DC operating point there. */
+const QUASI_STATIC = new Set(['R', 'V', 'I', 'BAT', 'BENCH', 'AM', 'E', 'G', 'D', 'Q', 'DAR', 'M', 'OA', 'CMP', 'LOGIC', 'NTCT', 'SWT']);
+const quasiStatic = (ckt: Circuit): boolean => ckt.elements.every((e) => QUASI_STATIC.has(e.dev.kind));
+/**
+ * The quasi-static rescue (chapter 6, 6-5): a comparator with positive feedback (a Schmitt trigger) switches regeneratively, far faster than the smallest step (its loop gain is ~1e5 over a
+ * 1.9 us pole), and at the switch point the step's Newton system has a fold: the only solution is on the other branch and Newton cannot reach it. When every halving and the rescue pass
+ * have failed AND the circuit is quasi-static, the step is solved as the DC operating point at tNew (the full homotopy chain of solveOp, seeded by the last accepted step) and the macros'
+ * internal history is re-seeded there: the switch is taken to finish within the step, which is what a 1.3 us comparator does inside a 20 us step. Only ever tried where the
+ * stepper used to give up, so no trajectory that converged before changes. Null when the DC solve fails too.
+ */
+function quasiStaticStep(ckt: Circuit, st: TranState, xs: Float64Array, tNew: number, lambda: number): Float64Array | null {
+  const state = st.state.slice();
+  const op = solveOp(ckt, { x0: xs, time: tNew, lambda, gmin: st.gmin, state });
+  if (!op.ok) return null;
+  for (const e of ckt.elements) e.dev.initState?.(e, op.x, st.state);
+  return op.x;
+}
+
 /** Advance up to k accepted steps (until tStop). Returns the number taken and a failure (state is left at the last accepted step). */
 export function tranAdvance(ws: TranWork, st: TranState, k: number, cb?: (s: StepInfo) => void): { steps: number; failure: TranFailure | null } {
   const ckt = ws.ckt;
@@ -269,13 +290,26 @@ export function tranAdvance(ws: TranWork, st: TranState, k: number, cb?: (s: Ste
     const method: TranMethod = st.method === 'BE' ? 'BE' : st.method === 'TRAP' ? 'TRAP' : st.be > 0 ? 'BE' : 'TRAP';
     for (;;) {
       const nb = Math.min(nextBreakpoint(ws, st.t), st.tStop);
-      const land = nb - st.t <= st.h + BP_EPS * st.h0;
+      // The landing window is absolute (BP_EPS x h0: 1 fs for h0 = 1 us), but the clock is a double: from t = 1 s on, t + 1 us loses 8e-17 s to rounding on every step, 15 steps between two edges
+      // add up to more than the window, the step stops short of the edge and nextBreakpoint (which forgets an edge within 1 ps) never lets the clock catch up. Slivers of 1e-13 s followed
+      // at every edge and the output of R-7's pager jumped from 3.29 V to 3.95 V at t = 1.000 s (H53). The window grows with the clock: 1e3 ulp, still far under h0 and the 1 ps rule.
+      const land = nb - st.t <= st.h + Math.max(BP_EPS * st.h0, 1e3 * Number.EPSILON * st.t);
       const hs = land ? nb - st.t : st.h, tNew = land ? nb : st.t + hs;
       let r = newton(ws, st.gmin, tNew, rampAt(st.ramp, tNew), method, hs, xs, true);
       st.stats.newtonIters += r.iters;
+      // a solve that failed although its STARTING guess had a residual at the rounding floor was not diverging: the guess already is the answer and only the "grew 2x" test tripped on noise (4-4 with R1 = 220 ohm).
+      // Halving cannot cure that, it crawled at ~1 us steps until the step budget ended the run, so the noise-tolerant pass is tried at this step before halving.
+      if (!r.ok && r.failure!.code !== 'singular' && r.residual !== undefined && r.residual <= RESCUE_NOISE) {
+        r = newton(ws, st.gmin, tNew, rampAt(st.ramp, tNew), method, hs, xs, true, false, true);
+        st.stats.newtonIters += r.iters;
+      }
       if (!r.ok && r.failure!.code !== 'singular' && st.h * 0.5 < st.h0 / MIN_H_DIVISOR * (1 - 1e-12)) {   // out of halvings: the rescue pass before giving up
         r = newton(ws, st.gmin, tNew, rampAt(st.ramp, tNew), method, hs, xs, true, false, true);
         st.stats.newtonIters += r.iters;
+      }
+      if (!r.ok && r.failure!.code !== 'singular' && st.h * 0.5 < st.h0 / MIN_H_DIVISOR * (1 - 1e-12) && quasiStatic(ckt)) {   // still stuck: a circuit with no stored energy may jump to its DC point
+        const q = quasiStaticStep(ckt, st, xs, tNew, rampAt(st.ramp, tNew));
+        if (q) { ws.x.set(q); r = { ok: true, iters: 0, failure: null }; }
       }
       if (!r.ok) {
         st.stats.rejected++;

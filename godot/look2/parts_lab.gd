@@ -306,7 +306,8 @@ static func led_strip(n: Part3D) -> void:
 		_box(n, Vector3(0.0030, 0.0008, 0.0040), MeshKit.m("solder"), Vector3(x, 0.0036, 0), 0.0003)
 	n._labels.append(MeshKit.label(n, "12V", 0.000040, Vector3(L * 0.55, 0.0035, 0.0040), Color(0.15, 0.15, 0.15), true))
 
-## 5-4's load: the synth's amplifier input, a 6.35 mm jack socket on a small panel (47 k in, written on the panel).
+## 5-4 and 6-4: the next stage's input (the synth's amplifier, the cleaner's piezo driver), a 6.35 mm jack on a small panel. The panel says
+## "IN 47 k" (0.7: it said "AMP IN", wrong for 6-4's cleaner).
 static func amp_input(n: Part3D) -> void:
 	var L := 6.0 * P
 	n._body(MeshKit.rounded_box(Vector3(L + 0.0040, 0.0016, 0.0130), 0.0005), MeshKit.m("brushed_alu"), Vector3(L * 0.5, 0.0060, 0))
@@ -314,7 +315,23 @@ static func amp_input(n: Part3D) -> void:
 	_cyl(n, 0.0048, 0.0020, MeshKit.m("steel"), Vector3(L * 0.5, 0.0077, 0), Vector3.ZERO, 6)            # the nut
 	_cyl(n, 0.0036, 0.0030, MeshKit.mat(Color(0.82, 0.83, 0.85), 0.2, 1.0), Vector3(L * 0.5, 0.0083, 0), Vector3.ZERO, 24)
 	_cyl(n, 0.0021, 0.0034, MeshKit.mat(Color(0.01, 0.01, 0.01), 0.9), Vector3(L * 0.5, 0.0085, 0), Vector3.ZERO, 20)   # the socket hole
-	n._labels.append(MeshKit.label(n, "AMP IN  47 k", 0.000040, Vector3(L * 0.5, 0.0069, 0.0052), Color(0.08, 0.08, 0.08), true))
+	n._labels.append(MeshKit.label(n, "IN  47 k", 0.000040, Vector3(L * 0.5, 0.0069, 0.0052), Color(0.08, 0.08, 0.08), true))
 	for i in 2:
 		var x := float(i) * L
 		n._lead([Vector3(x, -T, 0), Vector3(x, 0.0050, 0), Vector3(L * 0.5 + (x - L * 0.5) * 0.3, 0.0050, 0)], 0.0005)
+
+## ------------------------------------------------------------------------------------------------ chapter 6 (0.7)
+
+## 6-5: the incubator's NTC probe. A steel sleeve with the black thermistor bead at its tip lies along the footprint; two leads run
+## from the sleeve's back into the two pads. The label says what it is: 10 k at 25 C.
+static func ntc_probe(n: Part3D) -> void:
+	var L := 6.0 * P
+	var steel := MeshKit.mat(Color(0.74, 0.75, 0.77), 0.25, 1.0)
+	n._body(MeshKit.tube(PackedVector3Array([Vector3(L * 0.22, 0.0062, 0.0050), Vector3(L * 0.86, 0.0062, 0.0050)]), 0.0026, 18), steel)
+	var bead := SphereMesh.new(); bead.radius = 0.0030; bead.height = 0.0056
+	MeshKit.add(n, bead, MeshKit.mat(Color(0.05, 0.05, 0.05), 0.35, 0.0, {"clearcoat": 0.6}), Vector3(L * 0.90, 0.0062, 0.0050))
+	_cyl(n, 0.0031, 0.0040, MeshKit.m("black_plastic"), Vector3(L * 0.20, 0.0062, 0.0050), Vector3(0, 0, PI / 2), 18)   # the strain relief
+	n._labels.append(MeshKit.label(n, "NTC 10 k", 0.000045, Vector3(L * 0.55, 0.0089, 0.0050), Color(0.10, 0.10, 0.11), true))
+	for i in 2:
+		var x := float(i) * L
+		n._lead([Vector3(x, -T, 0), Vector3(x, 0.0040, 0), Vector3(L * 0.16, 0.0060, 0.0050)], 0.0005)

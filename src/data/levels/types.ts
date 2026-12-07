@@ -19,8 +19,9 @@ export interface BinEntry {
 
 /** A source the BENCH provides (not a placed part): the bench supply or the function generator, wired to connectors. */
 export type SupplyDef =
-  /** `fixed`: a rail the board offers at a set voltage (3-3's 12 V and 24 V rails); the supply keys do not move it. */
-  | { id: string; kind: 'bench'; plus: string; minus: string; fixed?: number }
+  /** `fixed`: a rail the board offers at a set voltage (3-3's 12 V and 24 V rails); the supply keys do not move it.
+   *  `battery`: the gadget's own battery box (chapter 9). For an ohms reading its batteries are out, so the source is taken off the board, not shorted. */
+  | { id: string; kind: 'bench'; plus: string; minus: string; fixed?: number; battery?: boolean }
   /** A bench-driven contact between two connectors (chapter 3): the bouncing arcade button of 3-2 (`press` / `release` seconds, `bounce` = one pattern per condition: the open / close times, s after the first contact),
    *  or a plain switch that closes once (`bounce` absent) at `press` (3-4's charge-sharing switch). */
   | { id: string; kind: 'contact'; plus: string; minus: string; press: number; release?: number; bounce?: number[][]; ron?: number }
@@ -30,7 +31,17 @@ export type SupplyDef =
   | { id: string; kind: 'mains'; plus: string; minus: string; vrms: number; f: number }
   /** Chapter 5: a driven logic pin of the customer's board (the microcontroller pin of 5-1, the gate inputs of 5-3, the line-out of 5-4): a source of `v` volts behind the output resistance `rOut`. A condition sets `v` (a logic low is NOT 0 V: 0.4 V), or `pwm: 1` to
    *  switch it between `v` and 0 V at `f` Hz with the given duty (the 100 Hz on / off test of 5-1). `sine` > 0: instead a sine of that peak amplitude about `v` at `f` Hz (the synth line-out of 5-4). */
-  | { id: string; kind: 'pin'; plus: string; minus: string; v: number; rOut: number; f?: number; duty?: number; sine?: number };
+  | { id: string; kind: 'pin'; plus: string; minus: string; v: number; rOut: number; f?: number; duty?: number; sine?: number;
+      /** Chapter 6: the AC magnitude the pin carries in an AC analysis (a Bode `mask` spec needs one source with `ac: 1`: 6-3). */
+      ac?: number;
+      /** Chapter 6: the low level of the `pwm` square (default 0 V): 6-6's generator swings -0.95 / +1.05 V. */
+      lo?: number;
+      /** Chapter 6: start as a square (`pwm` 1) rather than a DC level, without a condition setting it (6-6). */
+      pwm?: number };
+
+/** Chapter 6 (6-5): the temperature program of a fixed NTC part during the bench run (and the live sweep from power-on): PWL points (seconds, deg C), plus deterministic
+ *  noise on the probe of +-`noiseK` kelvin, a new value every `noiseDt` seconds (seeded: every run is the same run). The noise stands for the electrical noise on the sensor line. */
+export interface HeatDef { part: string; pts: [number, number][]; noiseK?: number; noiseDt?: number; seed?: number }
 
 /** A live switch on the bench (chapter 4): a few positions, each a set of overrides exactly like a bench condition (the mains tolerance, the load). The bench plan still lists every condition it runs; the selector only chooses what the LIVE view shows. */
 export interface SelectorDef {
@@ -70,6 +81,8 @@ export interface BenchPlan {
   period?: number;
   measurePeriods?: number;
   maxPeriods?: number;
+  /** Periodic settle: how alike two periods must be (rms difference over half the swing; the bench's default 0.005). */
+  settleTol?: number;
   ic?: 'zero' | 'op';
   conditions: Condition[];
   /** Specs. Probes may use part tokens: `i(@led-red-5mm#1)` = current of the first placed LED, `v(@led-red-5mm#1.A,@led-red-5mm#1.K)` = across its pins. */
@@ -82,6 +95,8 @@ export interface BenchPlan {
   testLoads?: { id: string; a: string; b: string; r: number }[];
   /** Chapter 4 (4-3): the linear regulator's internal thermal shutdown runs on a compressed clock: its time constant is this many SECONDS for a bare TO-220 (a sink variant keeps its ratio), so cycling fits a bench window and a scope sweep. */
   regTau?: number;
+  /** Chapter 6 (6-5): the probe temperature of a fixed NTC follows this program during the run (see HeatDef). */
+  heat?: HeatDef;
   /** Chapter 4 (4-3): the junction limit the ratings check applies to semiconductors (deg C), tighter than the part's own maximum ("Tj <= 125 C at Ta = 40 C"). */
   tjLimit?: number;
   /** Chapter 5: a spec that applies only in the listed conditions (spec id -> condition ids): the NAND truth table asks for a high output in three of its four tests and a low one in the fourth. */
@@ -132,7 +147,7 @@ export interface GaugeDef {
 /** The printed exam figure of an exam-bridge ticket (DESIGN §2.5: the one place a schematic is allowed): sources, each through its own resistor, meet at a named node; a load resistor runs to ground. */
 export interface ExamFigure {
   /** 'node' (default): the 1-5 nodal figure. 'pot': the 2-4 slide-wire potentiometer figure. 'caps': the 3-4 capacitor cards. */
-  kind?: 'node' | 'pot' | 'caps' | 'zener' | 'amp';
+  kind?: 'node' | 'pot' | 'caps' | 'zener' | 'amp' | 'sum';
   /** Name of the common node (printed on the figure). */
   node: string;
   sources: { name: string; volts: number; r: { name: string; ohm: number } }[];
@@ -145,6 +160,8 @@ export interface ExamFigure {
   zener?: { volts: number; rs: number; vz: number; izMin: number; rl: number };
   /** kind 'amp': the 5-5 card: a supply, a base resistor, a collector resistor, a transistor with its gain and the 0.7 V drop. */
   amp?: { vcc: number; rb: number; rc: number; beta: number; vbe: number };
+  /** kind 'sum': the 6-7 card: `sources` each through its resistor into the - input of an op-amp, `load` is the feedback resistor Rf, the + input on GND, rails +-`rails` volts. */
+  sum?: { rails: number };
 }
 
 /** A number the player works out and enters on the ticket's slip (ticket 2-2: the distance to the fault). Checked by the bench against a hidden parameter: truth = hidden[`hidden`] / `per`, within `tol`. */
@@ -249,20 +266,27 @@ export interface LevelDef {
   measureFirst?: boolean;
   /** i18n key of the refusal when `measureFirst` is unmet (default 'bench.measureFirst', the 1-4 text). */
   measureFirstKey?: string;
+  /** Chapter 9 (bug R7): with `measureFirst`, a reading counts only on the board as it arrived, with the leads on two different nodes (or a scope probe off
+   *  ground) and the set switched on or the meter on ohms (src/engine/measure.ts). Editing first gets 'bench.measureFirst.repair.edited'. */
+  measureArrived?: boolean;
   gauge?: GaugeDef;
   /** A null-detector ticket (2-2, 2-4): the slide wire `wire` (fixed part uid) is swept end to end on a copy of the board; a bench pass needs a real sign change of the gauge probe
    * (a dead bridge reads about zero everywhere and must not pass). `faults` are tried in order for the diagnosis: `need` are coach atoms `link:a~b` / `shared:ref`; the first unmet one names the fault (key + `where`). */
   nullCheck?: { wire: string; faults: { key: string; need: string[] }[] };
   /** Exam-bridge ticket (printed exam card, predict then probe). */
   eb?: boolean;
+  /** H25: the quantities an exam's reference prediction is worked from, as they are written in the card text (`ticket.<id>.brief`); a test checks each is printed there, before the player locks in. */
+  givens?: string[];
   /** The exam figure drawn on the problem slip (exam-bridge tickets). */
   figure?: ExamFigure;
   /** Numbers the player enters on the slip and the bench checks against the hidden truth (2-2). */
   answers?: AnswerDef[];
   /** i18n key of the one-line spec printed on the ticket chit (chapter 2: the scope band is a null or a match, not a range). */
   specShort?: string;
+  /** 0.7 (Leo: "the heater's 50 ohm only in small print"): i18n key of one line on the ticket naming the key values of what is fixed on the board. */
+  onBoard?: string;
   /** Plain-words explainer for a missed level spec: 'divider' (2-1, the load on the bottom resistor). */
-  explain?: 'divider' | 'bridge' | 'blackbox' | 'pot' | 'rc' | 'debounce' | 'coil' | 'caps' | 'rectifier' | 'zener' | 'regulator' | 'lm317' | 'zenerexam' | 'switch' | 'fet' | 'gate' | 'amp' | 'amplifierexam';
+  explain?: 'divider' | 'bridge' | 'blackbox' | 'pot' | 'rc' | 'debounce' | 'coil' | 'caps' | 'rectifier' | 'zener' | 'regulator' | 'lm317' | 'zenerexam' | 'switch' | 'fet' | 'gate' | 'amp' | 'amplifierexam' | 'opamp' | 'repair';
   /** Chapter 3: the scope's time trace and its tube (see TraceDef). */
   trace?: TraceDef;
   /** Engraved slots on the board where a bin part belongs (2-2, 2-4): a clear outlined spot between two pads, shown until a part of `partId` is placed. */
@@ -277,6 +301,40 @@ export interface LevelDef {
   chit?: { x: number; y: number };
   /** Chapter-1 tickets of the vertical slice etc.; a ticket unlocks when every id here is passed (empty = open). */
   after?: string[];
+  /** Chapter 9 (repairs): the customer's gadget the front end shows working or not, driven by simulated values only (see GadgetDef, docs/API-REPAIRS.md). */
+  gadget?: GadgetDef;
+  /** Engine only so far: the job is built and tested but has no front end yet, so the chapter map (and with it the front end's job list) leaves it out. `openTicket` still opens it by id.
+   *  Remove the flag when the front end draws the gadget (docs/API-REPAIRS.md, "Gating"). */
+  gated?: boolean;
+  /** Chapter 9 (R-3): parts that arrive holding a charge after the plug was pulled (the tube's anode, the main filter capacitor) and the rules for touching
+   *  the board while they do (see ChargeDef). */
+  charge?: ChargeDef;
+}
+
+/** The gadget on the bench (chapter 9). `probe` is a bench probe watched over every live frame (min, max, mean, and the fraction of the frame at or above `level`).
+ *  tape: the capstan motor's terminal voltage -> rpm = (V - I0 Ra) / ke of the motor part; works when the speed is inside `lo` .. `hi` (rpm).
+ *  cd:   the laser current -> light = slope (I - Ith) of the laser part; works when the current is inside `lo` .. `hi` (A): the disc reads and the spindle turns.
+ *  crt:  the rectified DC rail -> picture = the fraction of the frame the rail holds at or above `level` (V, the regulator's dropout: under it the line stage stops); works when that is the whole
+ *        frame and the rail's ripple (max - min) is at most `hi` (V). */
+export interface GadgetDef { kind: 'tape' | 'cd' | 'crt' | 'boombox' | 'handheld' | 'vcr' | 'pager'; probe: string; part: string; lo: number; hi: number; level?: number;
+  /** boombox: the good channel's probe, watched alongside `probe` (`live.watch2`): the level the faulty channel is compared with. */ ref?: string }
+
+/** Stored charge (chapter 9, R-3). `parts`: the board parts (uids) that arrive charged and to what voltage. While the set is unplugged the live view keeps
+ *  simulating them (sources removed, the capacitors starting from their stored voltage), so a discharge tool or a bleeder drains them by the RC law and the meter
+ *  reads it falling. Board edits are refused while the set is plugged in, while any stored voltage is above `safeV`, or until the meter has read every
+ *  capacitor rated at most `meterMax` volts below `safeV` (the tube is checked with the HV probe, not the meter). `tools`: the discharge tools on the bench. */
+export interface ChargeDef {
+  parts: { uid: string; v0: number }[];
+  safeV: number;
+  meterMax: number;
+  /** Discharge tools: resistance to chassis (ohm) and the highest voltage each may be put on. `wire` is a bare wire: allowed, and explained as the wrong way. */
+  tools: { id: 'hv' | 'lead' | 'wire'; r: number; vmax: number }[];
+  /** The expert's discharge: tool, pad (a pin of the part) and frames to hold it, in order (refActions). */
+  ref: { tool: 'hv' | 'lead'; pad: [number, number]; frames: number; meter?: [[number, number], [number, number]] }[];
+  /** The tube's anode recharges to this part's model `eht` (V) whenever the set has run with the line stage working (the flyback is not simulated). */
+  tube?: string;
+  /** Sim seconds per live frame while unplugged (real time: 1 / 30 s) and the step (BE, so a near-short decays without ringing). */
+  frameSim: number; h: number;
 }
 
 export type { Board, Wire };

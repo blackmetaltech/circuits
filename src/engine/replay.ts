@@ -13,8 +13,23 @@ export function clearFaultActions(def: LevelDef): Action[] {
   return out;
 }
 
+/** Chapter 9 (R-3): the expert's safe start on a set that holds a charge: read the card, discharge each part with its tool for long enough, take the tool off,
+ *  check with the meter where a step says so, and put the meter away. Empty for a ticket without stored charge. */
+export function dischargeActions(def: LevelDef): Action[] {
+  const ch = def.charge; if (!ch) return [];
+  const out: Action[] = [];
+  if (def.mains) out.push({ name: 'readSafety', args: [] });
+  for (const step of ch.ref) {
+    out.push({ name: 'discharge', args: [step.pad, step.tool] });
+    for (let k = 0; k < step.frames; k += 8) out.push({ name: 'advance', args: [Math.min(8, step.frames - k)] });
+    out.push({ name: 'discharge', args: [null] });
+    if (step.meter) out.push({ name: 'setMeter', args: ['dcv', step.meter] }, { name: 'advance', args: [1] }, { name: 'setMeter', args: ['off'] });
+  }
+  return out;
+}
+
 export function refActions(def: LevelDef): Action[] {
-  const out: Action[] = clearFaultActions(def);
+  const out: Action[] = [...dischargeActions(def), ...clearFaultActions(def)];
   def.ref.parts.forEach((p, i) => {
     const uid = `p${i + 1}`;
     out.push({ name: 'placePart', args: [p.partId, p.value, p.variant, p.x, p.y, p.rot, p.flip] });
@@ -26,7 +41,7 @@ export function refActions(def: LevelDef): Action[] {
   for (const [uid, mm] of Object.entries(def.ref.jockeys ?? {})) out.push({ name: 'setJockey', args: [uid, mm] });
   if (def.ref.supply) out.push({ name: 'setSupply', args: [def.ref.supply.v, def.ref.supply.ilim] });
   for (const [id, v] of Object.entries(def.ref.predictions ?? {})) out.push({ name: 'predict', args: [id, v] });
-  if (def.mains) out.push({ name: 'readSafety', args: [] });
+  if (def.mains && !def.charge) out.push({ name: 'readSafety', args: [] });
   out.push({ name: 'power', args: [true] }, { name: 'advance', args: [4] }, { name: 'runBench' });
   return out;
 }

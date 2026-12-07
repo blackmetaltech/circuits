@@ -6,6 +6,7 @@ extends SceneTree
 ## (2-2, 2-4) are driven through the bench's own input path: press and drag on the slide wire, the wheel, the arrow keys, J, and the
 ## pad (A, the stick, RB, the right stick key). The exams are marked on the ticket after their prediction boxes are filled.
 ##   godot --headless --path godot -s res://tests/look2_ch23_flow.gd          (exit code 0 = green; needs godot/sidecar/bridge.mjs)
+const ResultCheck := preload("res://tests/result_check.gd")
 var wb: Workbench
 var trap := ErrorTrap.new()
 var fails := 0
@@ -13,7 +14,7 @@ var checks := 0
 const BAD := ["real", "really", "reality", "realistic", "realism"]
 
 func _initialize() -> void:
-	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_MUTE", "1")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	OS.add_logger(trap)
 	_run()
 
@@ -158,11 +159,17 @@ func _exam_boxes(vals: Array) -> void:
 	boxes = wb.find_children("*", "LineEdit", true, false)
 	for i in mini(boxes.size(), vals.size()): (boxes[i] as LineEdit).text = str(vals[i])
 	if not boxes.is_empty(): (boxes[0] as LineEdit).text_submitted.emit(str((boxes[0] as LineEdit).text)); await _frames(3)
+	# H25: Enter asks "Lock in these answers? You cannot change them." first (an editable answer, 2-2, locks straight away); Yes locks
+	var yes := wb.find_child("LockYes", true, false) as Button
+	if yes != null:
+		ok(not wb.backend.predictions_done() and (wb.find_child("LockAsk", true, false) as Control).visible, "Enter in a box asks before it locks (nothing is locked yet)")
+		yes.pressed.emit(); await _frames(3)
 	ok(wb.backend.predictions_done() and wb.backend.answers_done(), "Enter in a box locks the predictions in: %s" % wb.note)
 
 func _pass_and_hand_back(id: String, exam := false) -> void:
 	await _bench()
 	ok(wb.backend.passed, "the bench passes %s (%s)" % [id, wb.note])
+	ok(ResultCheck.mismatches(wb).is_empty(), "%s: the result equals the engine benchResult %s" % [id, str(ResultCheck.mismatches(wb))])
 	wb.changed.emit(); await _frames(3)
 	if exam:
 		var marked := false; var working := false
@@ -233,6 +240,14 @@ func _run() -> void:
 	var null_mm := await _find_null("2-2")
 	ok(absf(_uA()) < 10.0 and absf(g.anim.needle.rotation.y) < 0.18, "the null is found by hand at %.1f mm: %.1f uA, the needle on zero" % [null_mm, _uA()])
 	ok(absf(null_mm - 400.0) < 1.0, "the balance is at 40.0 cm for R = 5 ohm and the 7.5 ohm loop (%.1f mm)" % null_mm)
+	# H12: the live galvanometer row read "1.65 kuA" off the balance and "x uA" near it; the unit is µA, with no prefix of its own
+	var ig_txt := str(wb.live_specs().get("ig", ""))
+	ok(ig_txt.ends_with(" µA") and not ig_txt.contains("k"), "the live galvanometer row is in µA, no k prefix: '%s'" % ig_txt)
+	# H10: this job passes by itself once the galvanometer holds zero, and the ticket says so
+	var self_line := false
+	wb.changed.emit(); await _frames(3)
+	for sl in wb.ui.find_children("*", "Label", true, false): if (sl as Label).text.contains("Checks itself while powered."): self_line = true
+	ok(self_line, "2-2: the ticket says the bench checks itself while powered")
 	# the exam slip's distance box (2-2's answer): X = 7.5 ohm at 0.1 ohm per metre = 75 m
 	wb.changed.emit(); await _frames(3)
 	var boxes := wb.find_children("*", "LineEdit", true, false)
@@ -242,6 +257,17 @@ func _run() -> void:
 	boxes = wb.find_children("*", "LineEdit", true, false)
 	(boxes[0] as LineEdit).text = "75"; (boxes[0] as LineEdit).text_submitted.emit("75"); await _frames(3)
 	ok(wb.backend.answers_done(), "the distance is locked in")
+	# H1: a wrong answer must not mean a rebuild. The box stays on the slip, a wrong number fails the test, the right one passes it.
+	boxes = wb.find_children("*", "LineEdit", true, false)
+	ok(boxes.size() == 1 and (boxes[0] as LineEdit).text.is_valid_float() and float((boxes[0] as LineEdit).text) == 75.0, "the distance box stays on the slip after locking, with the number in it (%d boxes)" % boxes.size())
+	if boxes.size() == 1:
+		(boxes[0] as LineEdit).text = "50"; (boxes[0] as LineEdit).text_submitted.emit("50"); await _frames(3)
+		await _bench()
+		ok(not wb.backend.passed and float(wb.backend.ticket.get("answers", [{}])[0].get("entered", 0)) == 50.0, "a wrong distance fails the test: %s" % wb.note.left(60))
+		boxes = wb.find_children("*", "LineEdit", true, false)
+		ok(boxes.size() == 1, "after the failed test the box is still there to change (%d)" % boxes.size())
+		if boxes.size() == 1: (boxes[0] as LineEdit).text = "75"; (boxes[0] as LineEdit).text_submitted.emit("75"); await _frames(3)
+		ok(wb.backend.answers_done() and float(wb.backend.ticket.get("answers", [{}])[0].get("entered", 0)) == 75.0, "the distance is changed to 75 without rebuilding")
 	await _pass_and_hand_back("2-2")
 	wb.next_job(); await _frames(10)
 	ok(wb.ticket_id == "2-3", "'Next job' after 2-2 opens 2-3 (the ch1 flow plays it): %s" % wb.ticket_id)
@@ -270,6 +296,8 @@ func _run() -> void:
 	await _bench()
 	var tc: float = float((wb.backend.last_result.get("measured", {}) as Dictionary).get("tcross", -1.0))
 	ok(not wb.backend.passed and tc > 0.15 and tc < 0.3, "the bench fails it: the ready-light comes on at %.3f s, not 1 s" % tc)
+	# H3: a time row prints a time (it printed "1.04 %" here and "287 µA" on 3-3)
+	ok(wb.spec_text("tcross", 1.04) == "1.04 s", "the 3-1 time row prints seconds: '%s'" % wb.spec_text("tcross", 1.04))
 	await _power(false)
 	ok(wb.backend.build_ref("3-1"), "the repair (100 uF) goes on")
 	wb.sync_board(); await _frames(3)
@@ -311,6 +339,7 @@ func _run() -> void:
 	ok(mA > 25.0 and mA < 36.0 and rl.anim.armature.rotation.z > 0.0, "the coil gets %.1f mA, short of the 40 mA pull-in: the armature stays up" % mA)
 	await _bench()
 	ok(not wb.backend.passed, "the bench fails it: %s" % str(wb.last_failure.get("title", "")))
+	ok(wb.spec_text("tpull", 0.000287) == "287 µs" and wb.spec_text("isteady", 0.058).ends_with("mA"), "the 3-3 time row prints microseconds, the steady current milliamps: '%s', '%s'" % [wb.spec_text("tpull", 0.000287), wb.spec_text("isteady", 0.058)])
 	await _power(false)
 	ok(wb.backend.build_ref("3-3"), "the repair (200 ohm 1 W) goes on")
 	wb.sync_board(); await _frames(3)

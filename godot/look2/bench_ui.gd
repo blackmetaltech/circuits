@@ -17,6 +17,7 @@ var bench   ## Workbench
 var f_sans: Font
 var f_semi: Font
 var f_mono: Font
+signal resized_fonts   ## after a window resize re-applied fs() (Q12): cards with fs-derived sizes lay out again
 var schem := false
 var _root: Control
 var _drawer_box: VBoxContainer
@@ -27,6 +28,8 @@ func _ready() -> void:
 	f_sans = load("res://look2/assets/fonts/Inter-Regular.ttf"); f_semi = load("res://look2/assets/fonts/Inter-SemiBold.ttf"); f_mono = load("res://look2/assets/fonts/JetBrainsMono-Medium.ttf")
 	var th := Theme.new(); th.default_font = f_sans; th.default_font_size = 21; theme = th
 	bench.changed.connect(_rebuild)
+	_fit_w = _win_w()
+	get_viewport().size_changed.connect(_on_resize)
 	if OS.get_environment("CB_SCHEM") == "1": schem = true
 	_rebuild()
 
@@ -34,6 +37,28 @@ func _process(_dt: float) -> void:
 	if bench.mode != "title":
 		_refresh_live(); queue_redraw()
 		if bench.tool in ["wire", "red", "black", "probe"]: _place_tip()
+		var off := bin_off()
+		if off != _bin_was_off: _bin_was_off = off; _rebuild()
+
+## Q23: zoomed to the board, the parts bin can leave the screen (the part had to be taken first). While it is off the screen a
+## "Parts bin" key above the rail brings the work view back (the same as key 2), where the bin is in frame.
+var _bin_was_off := false
+func bin_off() -> bool:
+	if bench.mode != "job" or bench.handed or bench.sort_box == null or not bench.sort_box.visible or bench.cam == null: return false
+	var cam: Camera3D = bench.cam
+	var vr := get_viewport().get_visible_rect()
+	var tags: Array = bench.sort_box.tag_corners()
+	if tags.is_empty(): return false   # an empty bin: nothing to reach
+	for c in tags:   # the bin counts as on the screen while any of its tags is (a tag is what is clicked)
+		for p in c:
+			if not cam.is_position_behind(p) and vr.grow(-24.0).has_point(cam.unproject_position(p)): return false
+	return true
+
+func _bin_key() -> void:
+	if not _bin_was_off: return
+	var hb := HBoxContainer.new(); _root.add_child(hb); hb.name = "BinKey"
+	hb.position = Vector2(24.0, get_viewport().get_visible_rect().size.y - 170.0)   # bottom left, above the rail (the bin's own corner)
+	_key(hb, "Parts bin", func(): bench.set_view(2), "2", true)
 
 func toggle_schematic() -> void: schem = not schem; _rebuild()
 
@@ -50,14 +75,48 @@ func _panel(pos: Vector2, size: Vector2, accent := Color(0, 0, 0, 0)) -> PanelCo
 	return p
 
 ## Canvas font size that lands at >= 16 real pixels in this window (the canvas stretches: at 1280x800 one canvas px is 0.67 px).
+var fs_win_w := 0   ## a flow sets this to stand for a window width (resize_flow); 0 = the real window
 func fs(n: int) -> int:
-	if DisplayServer.get_name() == "headless": return n   # no screen pixels to protect; the flows lay out at the design size
+	if fs_win_w <= 0 and DisplayServer.get_name() == "headless": return n   # no screen pixels to protect; the flows lay out at the design size
 	var vis := get_viewport().get_visible_rect().size
-	var k := float(DisplayServer.window_get_size().x) / maxf(vis.x, 1.0)
+	var k := float(_win_w()) / maxf(vis.x, 1.0)
 	return maxi(n, int(ceil(16.0 / maxf(k, 0.1))))
 
+## Sets a control's font size through fs() and remembers the design size, so a window resize can apply fs() again (Q12).
+func set_fs(c: Control, n: int) -> void:
+	c.set_meta("fs_n", n); c.add_theme_font_size_override("font_size", fs(n))
+
+## Q12: after a window resize the canvas scale changes but fonts were sized for the old window. Apply fs() again to every control
+## that was sized through set_fs, anywhere in the tree (bench UI, idea cards, repair cards).
+func refit_fonts(n: Node) -> int:
+	var k := 0
+	if n is Control and n.has_meta("fs_n"):
+		var want := fs(int(n.get_meta("fs_n")))
+		if (n as Control).get_theme_font_size("font_size") != want: (n as Control).add_theme_font_size_override("font_size", want); k += 1
+	for c in n.get_children(): k += refit_fonts(c)
+	return k
+
+var _resize_t: SceneTreeTimer = null
+var _fit_w := 0
+func _on_resize() -> void:
+	if _resize_t != null: return
+	_resize_t = get_tree().create_timer(0.15)   # a dragged window edge sends many sizes: settle first
+	await _resize_t.timeout
+	_resize_t = null
+	if _win_w() != _fit_w: refit()
+
+func _win_w() -> int: return fs_win_w if fs_win_w > 0 else DisplayServer.window_get_size().x
+
+## fonts for the window as it is now: every fs-sized control in the tree, then the bench UI and open cards lay out again
+func refit() -> int:
+	_fit_w = _win_w()
+	var k := refit_fonts(get_tree().root)
+	_rebuild()
+	resized_fonts.emit()
+	return k
+
 func _lab(parent: Node, text: String, size := 21, col := TXT, font: Font = null, wrap := false) -> Label:
-	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", fs(size)); l.add_theme_color_override("font_color", col)
+	var l := Label.new(); l.text = text; set_fs(l, size); l.add_theme_color_override("font_color", col)
 	l.add_theme_font_override("font", font if font else f_sans)
 	if wrap: l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(l)
@@ -65,7 +124,7 @@ func _lab(parent: Node, text: String, size := 21, col := TXT, font: Font = null,
 
 func _btn(parent: Node, text: String, cb: Callable, key := "", primary := false, active := false) -> Button:
 	var b := Button.new(); b.text = text; b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_font_override("font", f_semi); b.add_theme_font_size_override("font_size", fs(19))
+	b.add_theme_font_override("font", f_semi); set_fs(b, 19)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = (AMBER if primary else (Color(0.22, 0.24, 0.27) if active else BG2))
@@ -127,7 +186,7 @@ func _plate(pos: Vector2, title := "") -> VBoxContainer:
 	return v
 
 func _eng(parent: Node, text: String, size := 15) -> Label:
-	var l := _lab(parent, text.to_upper(), size, ENGR, f_engr)
+	var l := _lab(parent, text, maxi(size, 16), ENGR, f_engr)   # sentence case, 16 px or more (audit 11-30, causes 9 and 12)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8)); l.add_theme_constant_override("shadow_offset_y", 1); l.add_theme_constant_override("shadow_offset_x", 0)
 	return l
 
@@ -147,11 +206,11 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 	_fonts2()
 	var b := Button.new(); b.focus_mode = Control.FOCUS_ALL
 	b.text = text   # 0.6 (Sigrid): the shortcut is a small keycap inside the key, not a second word ("Power Space")
-	b.add_theme_font_override("font", f_semi); b.add_theme_font_size_override("font_size", fs(18))
+	b.add_theme_font_override("font", f_semi); set_fs(b, 18)
 	var cap_w := 0.0
 	var cap: PanelContainer = null
-	if key != "":
-		var ks := fs(13)
+	if key != "" and _caps:
+		var ks := fs(16)
 		cap = PanelContainer.new(); cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var csb := StyleBoxFlat.new(); csb.bg_color = Color(0, 0, 0, 0.22) if not primary else Color(0, 0, 0, 0.14)
 		for k in ["corner_radius_top_left", "corner_radius_top_right", "corner_radius_bottom_left", "corner_radius_bottom_right"]: csb.set(k, 3)
@@ -159,7 +218,7 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 		csb.border_color = Color(0.55, 0.57, 0.60, 0.55) if not primary else Color(0.20, 0.14, 0.06, 0.6)
 		csb.content_margin_left = 5; csb.content_margin_right = 5; csb.content_margin_top = 0; csb.content_margin_bottom = 1
 		cap.add_theme_stylebox_override("panel", csb)
-		var kl := Label.new(); kl.text = key; kl.add_theme_font_override("font", f_mono if f_mono else f_sans); kl.add_theme_font_size_override("font_size", ks)
+		var kl := Label.new(); kl.text = key; kl.add_theme_font_override("font", f_mono if f_mono else f_sans); set_fs(kl, 16)
 		kl.add_theme_color_override("font_color", Color(0.62, 0.64, 0.67) if not primary else Color(0.22, 0.16, 0.08)); cap.add_child(kl)
 		var fnt: Font = f_mono if f_mono else f_sans
 		cap_w = fnt.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, ks).x + 12.0
@@ -186,13 +245,15 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 	return b
 
 ## The repair ticket: a paper card, typed, with the customer's words in handwriting and a red stamp when the job passes.
+## Audit A1 (11-30): the card never scales its type (it did, to 11 px, and ran off the screen). Its content sits in a scroll box
+## whose height is the room above the tool rail (and `_card_cap` at most, for the result), so a long ticket scrolls.
+var _card_cap := 0.0
 func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	_fonts2()
-	# 0.6: below 1280 px wide fs() raises every font to stay readable, so a 430 px paper wrapped into a tall column and ran off
-	# the bottom. The paper widens with the font floor (up to 40 % of the canvas), then _fit_paper scales it to the space left.
+	# 0.6: below 1280 px wide fs() raises every font to stay readable. The paper widens with the font floor (up to 40 % of the canvas).
 	var grow := float(fs(17)) / 17.0
 	w = minf(w * grow, maxf(w, get_viewport().get_visible_rect().size.x * 0.40))
-	var p := PanelContainer.new(); p.position = pos; p.custom_minimum_size = Vector2(w, 0); p.rotation = deg_to_rad(-0.6)
+	var p := PanelContainer.new(); p.name = "TicketCard"; p.position = pos; p.custom_minimum_size = Vector2(w, 0); p.rotation = deg_to_rad(-0.6)
 	var sb := StyleBoxFlat.new(); sb.bg_color = PAPER
 	for k in ["corner_radius_top_left", "corner_radius_top_right", "corner_radius_bottom_left", "corner_radius_bottom_right"]: sb.set(k, 2)
 	sb.shadow_color = Color(0, 0, 0, 0.45); sb.shadow_size = 10; sb.shadow_offset = Vector2(3, 6)
@@ -200,30 +261,117 @@ func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	sb.content_margin_left = 22; sb.content_margin_right = 22; sb.content_margin_top = 14; sb.content_margin_bottom = 18
 	p.add_theme_stylebox_override("panel", sb)
 	_root.add_child(p)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); p.add_child(v)
-	p.resized.connect(_fit_paper.bind(p))
+	var sc := ScrollContainer.new(); sc.name = "TicketScroll"; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; p.add_child(sc)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 6); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(v)
+	p.set_meta("cap", _card_cap)
+	v.minimum_size_changed.connect(_fit_paper.bind(p, sc, v))
+	_fit_paper.call_deferred(p, sc, v)
 	return v
 
-## The paper never runs under the tool rail: if its laid-out height does not fit above the rail, it is scaled down to fit.
-func _fit_paper(p: Control) -> void:
-	if not is_instance_valid(p): return
-	var room := _canvas_h() - p.position.y - _rail_h - 72.0
-	var k := clampf(room / maxf(p.size.y, 1.0), 0.55, 1.0)
-	p.pivot_offset = Vector2.ZERO
-	if absf(p.scale.x - k) > 0.001: p.scale = Vector2(k, k)
+## H8: true when the pointer is over one of the bench's panels (the ticket, a plate, a card). The wheel there is the panel's, never the camera's.
+func panel_at(pos: Vector2) -> bool:
+	if _root == null: return false
+	for c in _root.get_children():
+		if c is PanelContainer and (c as Control).is_visible_in_tree() and (c as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE and (c as Control).get_global_rect().has_point(pos): return true
+	return false
+
+## Q9: the top (canvas px) of the parts bin where it lies under the canvas columns x0..x1 in the current view's pose, or INF.
+func bin_top_under(x0: float, x1: float) -> float:
+	var sb: Node3D = bench.sort_box if "sort_box" in bench else null
+	if sb == null or not sb.visible or bench.mode != "job": return INF
+	var bb := CableRoute.merged(sb, [], true)
+	if bb.size == Vector3.ZERO: return INF
+	var pts: Array = []
+	for i in 8: pts.append(sb.global_transform * (bb.position + bb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
+	var r: Rect2 = bench._pose_rect(bench.g_tgt, bench.g_yaw, bench.g_pitch, bench.g_dist, get_viewport().get_visible_rect().size.aspect(), pts)
+	if r.size.x <= 0.0 or r.end.x < x0 or r.position.x > x1: return INF
+	return r.position.y
+
+## The card is as tall as its content, never taller than the room above the tool rail (or `_card_cap`): the rest scrolls.
+func _fit_paper(p, sc, v) -> void:
+	if not is_instance_valid(p) or not is_instance_valid(sc) or not is_instance_valid(v): return
+	var room: float = _canvas_h() - p.position.y - _rail_h - 72.0
+	var cap: float = float(p.get_meta("cap", 0.0))
+	if cap > 0.0: room = minf(room, cap)
+	var bt := bin_top_under(p.position.x, p.position.x + p.custom_minimum_size.x)
+	if bt > p.position.y + 220.0: room = minf(room, bt - p.position.y - 14.0)   # Q9: a long ticket stops above the parts bin and scrolls
+	# hand play 12-01 (R-3): every repair card docks left under the ticket at a fixed top (Q35, Q8, R6); the ticket stops above it and scrolls
+	var rd = bench.repair_desk if "repair_desk" in bench else null
+	if rd != null and is_instance_valid(rd) and rd.panel != null and not rd.safety_modal() and not rd.card_on_ticket():
+		room = minf(room, rd.card_rect(get_viewport().get_visible_rect().size).position.y - p.position.y - 14.0)
+	var frame := 10.0 + 14.0 + 18.0   # the red edge and the margins
+	var h: float = minf(v.get_combined_minimum_size().y, maxf(room - frame, 80.0))
+	if absf(sc.custom_minimum_size.y - h) > 0.5:
+		sc.custom_minimum_size.y = h; p.reset_size()
+	_ticket_fade.call_deferred(p, sc, v)
+
+## Art read 12-07: a long ticket stopped in the middle of a line at the bottom of its scroll box. Over a ticket that scrolls, the last
+## 26 px fade into the paper, so the cut is a fade and not half a line of type.
+func _ticket_fade(p, sc, v) -> void:
+	if not is_instance_valid(p) or not is_instance_valid(sc) or not is_instance_valid(v): return
+	var fade := p.get_node_or_null("TicketFade") as TextureRect
+	var overflow: bool = v.get_combined_minimum_size().y > sc.custom_minimum_size.y + 1.0 and sc.get_v_scroll_bar().value < sc.get_v_scroll_bar().max_value - sc.get_v_scroll_bar().page - 1.0
+	if fade == null:
+		var g := Gradient.new(); g.set_color(0, Color(PAPER.r, PAPER.g, PAPER.b, 0.0)); g.set_color(1, Color(PAPER.r, PAPER.g, PAPER.b, 1.0))
+		var gt := GradientTexture2D.new(); gt.gradient = g; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0, 1); gt.width = 4; gt.height = 32
+		fade = TextureRect.new(); fade.name = "TicketFade"; fade.texture = gt; fade.stretch_mode = TextureRect.STRETCH_SCALE; fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; fade.top_level = true
+		p.add_child(fade)
+		sc.get_v_scroll_bar().value_changed.connect(func(_v): _ticket_fade.call_deferred(p, sc, v))
+	fade.visible = overflow
+	fade.global_position = sc.global_position + Vector2(0, sc.size.y - 26.0); fade.size = Vector2(sc.size.x, 26.0)
 
 ## 0.6 (Tess skipped the wire notes: they stacked to six lines over the board): the ticket shows a note's first two sentences.
+static func _honorific_before(t: String, dot: int) -> bool:
+	for h in ["Mr", "Mrs", "Ms", "Dr", "St"]:
+		var a: int = dot - h.length()
+		if a >= 0 and t.substr(a, h.length()) == h and (a == 0 or t[a - 1] == " "): return true
+	return false
+
 static func _two_sentences(t: String) -> String:
 	var n := 0; var i := 0
 	while i < t.length() - 1:
-		if t[i] == "." and t[i + 1] == " ":
+		if t[i] == "." and t[i + 1] == " " and not _honorific_before(t, i):   # 1-3: "a $2.00 tip from Mr. Brook" was cut at "Mr."
 			n += 1
 			if n == 2: return t.substr(0, i + 1)
 		i += 1
 	return t
 
+## Card text is never under 16 px (audit 11-30, cause 12: the secondary lines were 15).
+## Exam tickets (art read 12-06: "a long text block over a board"): the givens on a drawn exam card pinned to the ticket, paper like
+## the idea cards (a lighter card, a strip of masking tape, a typed red heading over a rule): the problem one statement to a line, the
+## givens of a statement with several values one to a line, then the circuit sketched in ink (the engine's figure, the exam slip's own
+## drawing). ExamBrief keeps every word of the brief (the givens test and the ticket flow read it).
+static var _re_sent: RegEx
+func _exam_card(v: Control, t: Dictionary) -> void:
+	var card := PanelContainer.new(); card.name = "ExamCard"; v.add_child(card)
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.99, 0.975, 0.925); sb.border_color = Color(0.72, 0.66, 0.55); sb.set_border_width_all(1)
+	sb.set_content_margin_all(12); sb.content_margin_top = 12
+	sb.shadow_color = Color(0, 0, 0, 0.20); sb.shadow_size = 3; sb.shadow_offset = Vector2(1, 2)
+	card.add_theme_stylebox_override("panel", sb)
+	var cv := VBoxContainer.new(); cv.add_theme_constant_override("separation", 6); card.add_child(cv)
+	var hd := _ink(cv, "Exam card", 17, RED_INK, f_type, false)
+	var tape := ColorRect.new(); tape.color = Color(0.92, 0.85, 0.62, 0.88); tape.size = Vector2(78, 15); tape.position = Vector2(150, -19); tape.rotation = -0.05
+	tape.mouse_filter = Control.MOUSE_FILTER_IGNORE; hd.add_child(tape)
+	var rule := ColorRect.new(); rule.color = Color(RED_INK, 0.75); rule.custom_minimum_size = Vector2(0, 2); rule.mouse_filter = Control.MOUSE_FILTER_IGNORE; cv.add_child(rule)
+	var text := str(t.get("brief", "")).replace(" Predict first, then build and probe.", "").trim_prefix("Exam card: ").strip_edges()
+	if _re_sent == null: _re_sent = RegEx.create_from_string("(?<=[.?])\\s+(?=[A-Z])")
+	var lines: Array = []
+	for sen in _re_sent.sub(text, "\n", true).split("\n"):
+		if sen.begins_with("Predict first"): continue   # the slip under the card says it
+		var parts := sen.split(", ")
+		if parts.size() >= 2 and Array(parts).all(func(pt): return pt.contains(" = ")):   # a list of values: one to a line
+			for part in parts: lines.append(part.strip_edges().trim_suffix("."))
+		else: lines.append(sen.strip_edges())
+	var lab := _ink(cv, "\n".join(lines).replace(" = ", "\u00a0=\u00a0"), 17, INK, f_sans); lab.name = "ExamBrief"   # "Rs = 300 ohm" never breaks at the sign
+	lab.add_theme_constant_override("line_spacing", 2)
+	var fig: Dictionary = t.get("figure", {}) if t.get("figure", null) is Dictionary else {}
+	if not fig.is_empty():
+		var fc := Control.new(); fc.name = "ExamFigure"; fc.custom_minimum_size = Vector2(0, 300); fc.mouse_filter = Control.MOUSE_FILTER_IGNORE; cv.add_child(fc)
+		fc.draw.connect(func(): ExamFigure.draw(fc, Rect2(Vector2.ZERO, fc.size), fig, Color(0.10, 0.14, 0.34), [], false))   # the slip's own size: 300 px keeps its hand labels at 16 px
+
 func _ink(parent: Node, text: String, size := 19, col := INK, font: Font = null, wrap := true) -> Label:
-	return _lab(parent, nb_units(text), size, col, font if font else f_type, wrap)
+	return _lab(parent, nb_units(text), maxi(size, 16), col, font if font else f_type, wrap)
 
 ## A number keeps its unit on the same line: "2 %" never wraps as "2 / %" (Sigrid, 0.4.1 at 1280x800). The space after a digit
 ## becomes a no-break space when a unit follows (%, V, A, ohm, W, F, H, Hz, s with an SI prefix); "E1 and E2" is left alone.
@@ -246,19 +394,40 @@ class Stamp extends Control:
 ## ------------------------------------------------------------------------------------------------ layout
 
 var _spec_vals := {}
+var _result_sig := ""   ## H23: the Test result the ticket has already scrolled to
 var _status: Label
 var _readout: Label
 var _meter: Label
 var _ctl_plate: Control
 
+## H38 (hand play 12-07): every hover changes the tip, the bench says "changed" and the whole UI is built again; the ticket lost its scroll each time.
+## The scroll stays when the same job is rebuilt (a new job, or a ticket closed and opened again, starts at the top).
+var _keep_scroll := 0
+var _result_forget := false   ## set by a new Test: its result is scrolled to again
+func forget_result() -> void: _result_forget = true
+var _keep_scroll_job := ""
+## H52 (hand play 12-08): a message that answers a click (the measure-first refusal, "holds at most 5 parts") was written under the checklist, below the fold of the ticket, so
+## nothing seemed to happen. The bench calls this when a click was refused; the ticket then shows the message (also under a failure) and scrolls until it is whole in view.
+var _refusal := ""
+var _reveal_msg := false
+func reveal_message() -> void: _refusal = bench.note; _reveal_msg = true
 func _rebuild() -> void:
+	var want_msg := _reveal_msg; _reveal_msg = false
+	if want_msg: _reveal_message.call_deferred()
+	var old_sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
+	var job_now := "%s|%s" % [bench.mode, bench.ticket_id]
+	if old_sc != null and is_instance_valid(old_sc): _keep_scroll = old_sc.scroll_vertical; _keep_scroll_job = job_now
+	elif _keep_scroll_job != job_now: _keep_scroll = 0
+	_restore_scroll.call_deferred(_keep_scroll, job_now)
 	if _root: _root.queue_free()
 	_root = Control.new(); add_child(_root); _root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_spec_vals.clear(); _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
+	_spec_vals.clear(); if _keep_scroll_job != job_now or _result_forget: _result_sig = ""   # the Test result is scrolled to once, not on every rebuild (H38)
+	_result_forget = false; _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
 	if bench.mode == "title": _title(); return
 	if schem:
 		var sv := SchematicView.new(); sv.bench = bench; sv.ui = self; _root.add_child(sv); sv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_job_card()
+	_bin_key()
 	_tools()   # the parts tray is a sorting box on the bench and power/test are keys on the bench supply (phase C): no 2D panels
 
 ## Views 3 (scope) and 4 (device) are for looking: the tray goes away and the ticket folds to its heading, so nothing covers them.
@@ -272,22 +441,24 @@ func _title() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var v := _plate(Vector2.ZERO, "")
 	var strip: PanelContainer = v.get_parent()
-	strip.custom_minimum_size = Vector2(maxf(vs.x * 0.30, 460.0), vs.y); strip.size = strip.custom_minimum_size
+	# 12-06 (Sigrid: a flat strip down the whole left edge, the bench a crop behind it): a plate the size of its keys, set in from the
+	# corner, so the bench shows on every side of it
+	var sw := clampf(vs.x * 0.25, 420.0, 560.0)
+	strip.custom_minimum_size = Vector2(sw, 0); strip.position = Vector2(maxf(vs.x * 0.045, 24.0), maxf(vs.y * 0.08, 24.0))
 	v.add_theme_constant_override("separation", 10)
-	var top := Control.new(); top.custom_minimum_size = Vector2(0, vs.y * 0.06); v.add_child(top)
-	_lab(v, "CIRCUITS", 44, TXT, f_engr)
+	_lab(v, "CIRCUITS", 56, TXT, f_engr)
 	_lab(v, "A repair bench for electronics.", 19, Color(0.80, 0.82, 0.84), f_sans, true)
 	var gap := Control.new(); gap.custom_minimum_size = Vector2(0, 14); v.add_child(gap)
 	var dim := Color(0.70, 0.73, 0.76)
 	var first: Button
 	if not title_settings:
 		first = _key(v, "Jobs", func(): bench.start_job(), "", true)
-		_lab(v, "Repairs in five chapters, an exam at the end of each.", 17, dim, f_sans, true)
+		_lab(v, "Six chapters with an exam at the end of each, then old gadgets to repair.", 17, dim, f_sans, true)
 		_key(v, "Testbed", func(): Testbed.load_device(bench, "torch"))
 		_lab(v, "Six devices to probe, break and step through.", 17, dim, f_sans, true)
 		_key(v, "Free bench", func(): bench.start_free())
 		_lab(v, "Any part, the supply, the scope and the meter.", 17, dim, f_sans, true)
-		var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(fill)
+		var fill := Control.new(); fill.custom_minimum_size = Vector2(0, 18); v.add_child(fill)
 		_key(v, "Settings", func(): title_settings = true; _rebuild())
 		_key(v, "Quit", func(): bench.get_tree().quit())
 	else:
@@ -302,7 +473,7 @@ func _title() -> void:
 		var row2 := HFlowContainer.new(); row2.add_theme_constant_override("h_separation", 8); row2.add_theme_constant_override("v_separation", 6); v.add_child(row2)
 		_key(row2, "Cute on" if bench.cute else "Cute off", func(): bench.set_cute(not bench.cute), "", false, bench.cute)
 		_key(row2, "Sound on" if bench.sfx.enabled else "Sound off", func(): bench.set_sound(not bench.sfx.enabled), "", false, bench.sfx.enabled)
-		var fill2 := Control.new(); fill2.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(fill2)
+		var fill2 := Control.new(); fill2.custom_minimum_size = Vector2(0, 18); v.add_child(fill2)
 		_key(v, "Back", func(): title_settings = false; _rebuild())
 	first.call_deferred("grab_focus")
 	_lab(v, "v%s" % str(ProjectSettings.get_setting("application/config/version", "")), 15, Color(0.56, 0.60, 0.65), f_mono)
@@ -341,7 +512,7 @@ func _job_card() -> void:
 		_testbed_card(); return
 	if bench.mode == "free":
 		var fv := _paper(Vector2(30, 26), 430)
-		_ink(fv, "FREE BENCH", 17, RED_INK, f_type, false)
+		_ink(fv, "Free bench", 17, RED_INK, f_type, false)
 		_ink(fv, "Open testbed", 28, INK, f_semi, false)
 		_ink(fv, "Pick any part from the sorting box. OUTPUT on the bench supply powers the board. The drawer tab shows more parts.", 17, INK, f_sans)
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); fv.add_child(row)
@@ -355,19 +526,27 @@ func _job_card() -> void:
 			k.disabled = not bench.has_build(slot)
 		if bench.note != "": _ink(fv, bench.note, 17, Color(0.14, 0.20, 0.42), f_sans)
 		return
+	var done: bool = bench.backend.passed and not bench.handed and bench.mode == "job" and not bench.case_closed()
+	_card_cap = 450.0 if (done or not bench.last_failure.is_empty()) else 0.0   # audit A3: the result card is at most 450 px tall; the rest scrolls
 	var v := _paper(Vector2(30, 26), 430)
+	_card_cap = 0.0
 	var head := HBoxContainer.new(); v.add_child(head)
-	var h1 := _ink(head, "REPAIR TICKET  %s" % str(t.get("id", "")), 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var kind_word := "Exam" if bool(t.get("eb", false)) else ("Repair" if bool(bench.backend.bench_q.get("fault", false)) else "Job")   # H49: every ticket was headed "Repair ticket"
+	var h1 := _ink(head, "%s ticket %s" % [kind_word, str(t.get("id", ""))], 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)
 	_ink(v, str(t.get("title", "")), 28, INK, f_semi, false)
+	if bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done:
+		var hb := _key(v, "How it works", func(): bench.show_primers(), "I"); hb.name = "HowItWorks"
 	if _focus_view():
 		if not bench.last_failure.is_empty(): _ink(v, str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
-		_ink(v, "Key 1 returns to the work view.", 15, Color(0.30, 0.28, 0.25), f_sans)
+		_ink(v, "Key 2 returns to the work view.", 15, Color(0.30, 0.28, 0.25), f_sans)
 		return
-	if bool(t.get("eb", false)) and not bench.case_closed():
+	if done:
+		pass   # the result card: stamp, the checks with their values, one pay line (below); the customer's words and the problem text are not repeated
+	elif bool(t.get("eb", false)) and not bench.case_closed():
 		# an exam is a textbook problem: the paper must say the network to predict (Noor could not tell what to build)
-		_ink(v, str(t.get("brief", "")).replace(" Predict first, then build and probe.", ""), 17, INK, f_sans)
-	else:
+		_exam_card(v, t)   # H25: every given is on it, at the top, before Lock in
+	elif str(t.get("ask", "")) != "":
 		_ink(v, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, Color(0.14, 0.20, 0.42), f_hand)
 	if bench.case_closed() and not bench.handed:
 		_ink(v, bench.arrival_line(), 18, INK, f_sans)
@@ -377,6 +556,7 @@ func _job_card() -> void:
 		_ink(v, "Collected by %s. Paid %s." % [str(t.get("customer", "")), bench.paid_text()], 19, INK, f_sans)
 		var st := Stamp.new(); st.font = f_engr; st.custom_minimum_size = Vector2(0, 90); st.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(st)
 		_key(v, "Next job", func(): bench.next_job(), "", true)
+		_tool_shelf(v)
 		return
 	if bench.backend.safety_pending():
 		_safety_card(v); return
@@ -385,20 +565,30 @@ func _job_card() -> void:
 		# the way out first, where it can never sit under the bench panels (Noor: hidden behind Bench Control at 1280x800)
 		var st2 := Stamp.new(); st2.font = f_engr; st2.custom_minimum_size = Vector2(0, 56 if short else 80); st2.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(st2)
 		_key(v, "Close up and hand back", func(): bench.hand_back(), "H", true)
+		if bench.note != "": _ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)   # the one pay line, above the checks so it is never scrolled away
 		_marked(v)
 	var sep := ColorRect.new(); sep.color = Color(0.3, 0.27, 0.22, 0.5); sep.custom_minimum_size = Vector2(0, 2); v.add_child(sep)   # 2 px: 1 px broke into dashes at 1280x800
 	var pred_ids := {}
 	for pr in t.get("predictions", []) + t.get("answers", []): pred_ids[str(pr.id)] = true
 	for s in t.get("specs", []):
 		if pred_ids.has(str(s.get("id", ""))): continue   # predictions have their own boxes on the slip below
+		# audit A1: the measured value goes on its own line under the condition, in the full width, never in a side column
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); v.add_child(row)
-		var mark := _ink(row, "[ ]", 18, INK, f_type, false)
-		var nm := _ink(row, _short(str(s.get("id", "")), str(s.get("name", ""))), 18, INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var val := _ink(row, "—", 19, INK, f_type, false)
+		var mark := _ink(row, "[ ]", 18, INK, f_type, false); mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(col)
+		var nm := _ink(col, _short(str(s.get("id", "")), str(s.get("name", ""))), 18, INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.name = "SpecName"
+		var val := _ink(col, "", 19, INK, f_type, true); val.size_flags_horizontal = Control.SIZE_EXPAND_FILL; val.name = "SpecValue"
+		val.visible = false   # shown once there is a value (a "—" placeholder read as a stray dash and cost a line per check: Q9)
 		_spec_vals[str(s.id)] = [mark, val]
+	_failure(v, short)
+	if str(t.get("on_board", "")) != "" and not done: _ink(v, str(t.on_board), 18, INK, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
 	# 0.6 (D-money-06): build cost is a score, scored with the stars; it never leaves the wallet, so it is not on the money line
-	_ink(v, "Pays %s. Build cost %s." % [str(t.get("pay_text", "")).trim_prefix("fee "), str(bench.backend.last_result.get("costText", "$0.00"))], 17, Color(0.30, 0.28, 0.25), f_sans)
-	_ink(v, "Burnt parts %s   Wallet %s" % [bench.burn_cost_text(), bench.backend.wallet_text], 17, Color(0.30, 0.28, 0.25), f_sans)
+	if not done:
+		var pay := str(t.get("pay_text", "")).trim_prefix("fee ")
+		_ink(v, ("Pays %s. Build cost %s." % [pay, str(bench.backend.last_result.get("costText", "$0.00"))]) if pay != "" else "Build cost %s." % str(bench.backend.last_result.get("costText", "$0.00")), 17, Color(0.30, 0.28, 0.25), f_sans)
+		_ink(v, "Burnt parts %s   Wallet %s" % [bench.burn_cost_text(), bench.backend.wallet_text], 17, Color(0.30, 0.28, 0.25), f_sans)
+		# H10: the bench passes a held gauge by itself (EngineBench auto_bench): say so on the ticket, as the repair desk does for its jobs
+		if bench.backend.auto_bench and not bool(t.get("eb", false)) and bench.backend.card.get("gauge", null) is Dictionary: _ink(v, "Checks itself while powered.", 17, Color(0.30, 0.28, 0.25), f_sans)
 	if bool(bench.backend.bench_q.get("waiting", false)) and not bench.backend.passed:
 		# 0.5 stakes: the customer is waiting at the counter; each failed TEST takes some of the tip (0.6: a share of the fee; none on 1-1)
 		var left := int(bench.backend.bench_q.get("tipLeft", 0)); var who := str(t.get("customer", "The customer"))
@@ -412,24 +602,39 @@ func _job_card() -> void:
 		# a burn is a rush order: say what it costs, on the ticket, the moment it happens
 		_ink(v, "Each burnt part is a rush order: the part plus %s courier, out of your pay." % str(bench.backend.bench_q.get("rushFeeText", "")), 15, RED_INK, f_sans)
 	_predict_slip(v, t)
+## The failure, right under the checks (audit A3: it sat under the stakes lines and ran down over the parts bin).
+func _failure(v: VBoxContainer, short: bool) -> void:
 	var f: Dictionary = bench.last_failure
 	if not f.is_empty() and not bench.backend.passed:
 		var sep2 := ColorRect.new(); sep2.color = RED_INK; sep2.custom_minimum_size = Vector2(0, 2); v.add_child(sep2)
-		_ink(v, str(f.get("title", "")), 20, RED_INK, f_semi)
+		_ink(v, str(f.get("title", "")), 20, RED_INK, f_semi).name = "FailTitle"
 		var full := str(f.get("text", ""))
 		var cut := full.find(". ")
-		_ink(v, full.substr(0, cut + 1) if cut > 0 and cut < full.length() - 2 else full, 17, INK, f_sans)   # the cause in one sentence; the scope shows the rest
-		if cut > 0 and cut < full.length() - 2: _ink(v, "Why: " + full.substr(cut + 2).strip_edges(), 15, Color(0.30, 0.28, 0.25), f_sans)
-		if not short: _ink(v, "Right-click a burnt part to fit a fresh one. Its wires stay.", 15, Color(0.30, 0.28, 0.25), f_sans)
-	elif bench.note != "":
-		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)
+		_ink(v, full.substr(0, cut + 1) if cut > 0 and cut < full.length() - 2 else full, 17, INK, f_sans).name = "FailText"   # the cause in one sentence; the scope shows the rest
+		if cut > 0 and cut < full.length() - 2:
+			# 0.7 (Mina, 1-3): the reason ran longer than the paper and pushed it over the parts box. Two sentences, the rest behind a key.
+			var why := full.substr(cut + 2).strip_edges()
+			var why_head := _two_sentences(why)
+			_ink(v, "Why: " + (why if show_why or why_head.length() >= why.length() - 1 else why_head), 15, Color(0.30, 0.28, 0.25), f_sans).name = "FailWhy"
+			if why_head.length() < why.length() - 1: _key(v, "Less" if show_why else "More", func(): show_why = not show_why; _rebuild(), "", false, show_why)
+		var burnt: bool = not bench.backend.smoked.is_empty() or not bench.backend.arrived_burnt.is_empty()
+		if burnt and not short: _ink(v, "Right-click a burnt part to fit a fresh one of the same rating. Its wires stay. A different rating comes from the parts bin.", 15, Color(0.30, 0.28, 0.25), f_sans)   # 0.7 (Mina): only when a part burnt
+	elif bench.note != "" and not bench.backend.passed:
+		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans).name = "NoteLine"
+	if not f.is_empty() and not bench.backend.passed and bench.note != "" and bench.note == _refusal and not str(f.get("text", "")).begins_with(bench.note.left(30)):
+		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans).name = "NoteLine"   # H52: this click's answer, under the last failure it would otherwise hide behind
+
+## "SIMULATED MAINS: DO NOT TRY THIS AT HOME" -> "Simulated mains: do not try this at home" (only an all-caps line is changed).
+static func _sentence(t: String) -> String:
+	if t != t.to_upper() or t.length() < 2: return t
+	return t.substr(0, 1) + t.substr(1).to_lower()
 
 ## 4-1 (D-bench-ch45): the engine's safety card on the paper ticket. Power and the bench stay off until its key is pressed
 ## (the engine's readSafety); the words are the engine's (ticketCard().mains).
 func _safety_card(v: VBoxContainer) -> void:
 	var m: Dictionary = bench.backend.mains
 	var sep := ColorRect.new(); sep.color = RED_INK; sep.custom_minimum_size = Vector2(0, 2); v.add_child(sep)
-	_ink(v, str(m.get("ribbon", "")).to_upper(), 14, RED_INK, f_type)
+	_ink(v, _sentence(str(m.get("ribbon", ""))), 16, RED_INK, f_type)
 	_ink(v, str(m.get("title", "")), 21, RED_INK, f_semi)
 	for ln in m.get("lines", []): _ink(v, str(ln), 15, INK, f_sans)
 	var k := _key(v, str(m.get("button", "I have read it")), func(): bench.read_safety(), "", true)
@@ -438,6 +643,18 @@ func _safety_card(v: VBoxContainer) -> void:
 
 ## 0.6 condition dial: on a ticket the bench tests in more than one condition, the paper offers the dial (bought once with the
 ## wallet) and, once owned, one key per condition for the live bench. The formal TEST still runs every condition.
+## 0.7 tool ladder (D-tools-07, Dagny): after a job is paid, the next tools on the shelf, with what each one shows and its price.
+## Too little money: the key is greyed and still says the price.
+func _tool_shelf(v: VBoxContainer) -> void:
+	var left: Array = bench.tools().filter(func(t): return not bool(t.owned))
+	if left.is_empty(): return
+	_ink(v, "Bench tools. Wallet %s." % bench.backend.wallet_text, 17, INK, f_semi)
+	for t in left.slice(0, 2):
+		var id := str(t.id)
+		var k := _key(v, "Buy the %s  %s" % [str(t.name).to_lower(), str(t.priceText)], func(): bench.buy_tool(id), "", false, false)
+		k.disabled = bench.backend.wallet_minor < int(t.price)
+		_ink(v, str(t.what), 15, Color(0.30, 0.28, 0.25), f_sans)
+
 func _dial_row(v: VBoxContainer) -> void:
 	var d = bench.backend.bench_q.get("dial", null)
 	if not (d is Dictionary) or (d.get("conds", []) as Array).size() < 2 or bench.backend.passed: return
@@ -456,6 +673,7 @@ func _dial_row(v: VBoxContainer) -> void:
 ## An exam, marked on the ticket (it lived only in the classic stall): your numbers against the bench, the stars, and the
 ## worked answer behind one key, so the ticket stays short until asked.
 var show_working := false
+var show_why := false   ## 0.7: the failure's full reason, folded to two sentences by default
 func _marked(v: Control) -> void:
 	var d = bench.backend.last_result.get("debrief", null)
 	if not (d is Dictionary) or not bool(bench.backend.ticket.get("eb", false)): return
@@ -464,6 +682,10 @@ func _marked(v: Control) -> void:
 		var okr: bool = bool(row.get("ok", false))
 		_ink(v, "%s: you said %s, measured %s %s (%s%.1f %% off)" % [str(row.name).trim_prefix("Your prediction: "), EngineBench._g(float(row.entered), 4), EngineBench._g(float(row.truth), 4), str(row.unit), "+" if float(row.gapPct) > 0.0 else "", float(row.gapPct)], 15, Color(0.11, 0.45, 0.22) if okr else RED_INK, f_sans)
 	if str(d.get("starsText", "")) != "": _ink(v, str(d.starsText), 15, INK, f_sans)
+	# H25: the way to sit the exam again is one click here (it was only in the classic desk): it clears the predictions, the board stays
+	if bool(d.get("retry", false)):
+		_ink(v, "Wrote the wrong numbers? Try again clears your answers. Your build stays.", 15, INK, f_sans)
+		var rb := _key(v, "Try again", func(): bench.retry_exam(), "", false); rb.name = "TryAgain"
 	_key(v, "Hide the working" if show_working else "Show the working", func(): show_working = not show_working; _rebuild(), "", false, show_working)
 	if show_working:
 		if str(d.get("equation", "")) != "": _ink(v, str(d.equation), 15, INK, f_type)
@@ -478,24 +700,46 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 	var open := false
 	for pr in preds: if pr.get("entered", null) == null: open = true
 	var sepp := ColorRect.new(); sepp.color = Color(0.3, 0.27, 0.22, 0.5); sepp.custom_minimum_size = Vector2(0, 2); v.add_child(sepp)
+	var answers: Array = t.get("answers", [])
 	if not open:
-		for pr in preds: _ink(v, "%s: %s %s" % [str(pr.name).trim_prefix("Your prediction: "), str(pr.entered), str(pr.get("unit", ""))], 16, Color(0.14, 0.20, 0.42), f_hand)
-		return
-	_ink(v, "Predict first: work it out, write it here, then build.", 18, RED_INK, f_semi)
+		for pr in t.get("predictions", []): _ink(v, "%s: %s %s" % [str(pr.name).trim_prefix("Your prediction: "), str(pr.entered), str(pr.get("unit", ""))], 16, Color(0.14, 0.20, 0.42), f_hand)
+		# H1: a worked-out answer (2-2, the distance) stays open to change, so a wrong one never means a rebuild. A prediction stays locked.
+		if answers.is_empty(): return
+		preds = answers
+		_ink(v, "Your answer: change it and lock it in again any time.", 16, INK, f_sans)
+	else:
+		_ink(v, "Predict first: work it out, write it here, then build.", 18, RED_INK, f_semi)
+		if answers.is_empty(): _ink(v, "When you lock in, you cannot change your answers.", 16, INK, f_sans).name = "LockNote"   # H25
 	var fields: Array = []
 	for pr in preds:
 		_ink(v, str(pr.name).trim_prefix("Your prediction: "), 16, INK, f_sans)
 		var le := LineEdit.new(); le.placeholder_text = "a number in %s" % str(pr.get("unit", "")) if str(pr.get("unit", "")) != "" else "a number"
-		le.add_theme_font_override("font", f_type); le.add_theme_font_size_override("font_size", fs(18))
+		le.add_theme_font_override("font", f_type); set_fs(le, 18)
 		le.add_theme_color_override("font_color", INK); le.add_theme_color_override("font_placeholder_color", Color(0.38, 0.35, 0.31))
 		var sb := StyleBoxFlat.new(); sb.bg_color = Color(1.0, 0.99, 0.95); sb.border_color = Color(0.25, 0.22, 0.18); sb.set_border_width_all(2); sb.set_content_margin_all(6)
 		le.add_theme_stylebox_override("normal", sb); le.add_theme_stylebox_override("focus", sb)
+		le.gui_input.connect(func(ev: InputEvent): if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE: le.release_focus(); le.accept_event())
 		if pr.get("entered", null) != null: le.text = str(pr.entered)
 		v.add_child(le); fields.append([str(pr.id), le])
-	var lock := func() -> void: bench.lock_predictions(fields.map(func(fl): return [fl[0], (fl[1] as LineEdit).text]))
-	for fl in fields: (fl[1] as LineEdit).text_submitted.connect(func(_tx): lock.call())
-	_key(v, "Lock in", lock, "", true)
-	if not fields.is_empty(): (fields[0][1] as LineEdit).call_deferred("grab_focus")
+	var pairs := func() -> Array: return fields.map(func(fl): return [fl[0], (fl[1] as LineEdit).text])
+	var lock := func() -> void: bench.lock_predictions(pairs.call())
+	if open and answers.is_empty():
+		# H25: an exam's predictions cannot be changed once locked, so Lock in asks once (the fields keep what was typed: no rebuild)
+		var ask := VBoxContainer.new(); ask.name = "LockAsk"; ask.visible = false; v.add_child(ask)
+		_ink(ask, "Lock in these answers? You cannot change them.", 17, RED_INK, f_semi)
+		var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8); ask.add_child(arow)
+		var first := _key(v, "Lock in", func() -> void: pass, "", true); first.name = "LockIn"
+		var yes := _key(arow, "Lock in", lock, "", true); yes.name = "LockYes"
+		var no := _key(arow, "Keep editing", func() -> void: ask.visible = false; first.visible = true, "", false); no.name = "LockNo"
+		var want := func() -> void:
+			if bench.predictions_valid(pairs.call()): ask.visible = true; first.visible = false
+		first.pressed.connect(want)
+		for fl in fields: (fl[1] as LineEdit).text_submitted.connect(func(_tx): want.call())
+		v.move_child(ask, first.get_index() + 1)
+	else:
+		for fl in fields: (fl[1] as LineEdit).text_submitted.connect(func(_tx): lock.call())
+		_key(v, "Lock in" if open else "Change answer", lock, "", true)
+	# H22 (hand play 12-06, 4-5, 5-1, 5-5): the first field took the focus by itself and swallowed the view keys. A field takes it when it is clicked.
 
 func _control_plate(pos: Vector2, above: Control) -> void:
 	var cv := _plate(pos, "Bench control")
@@ -505,7 +749,7 @@ func _control_plate(pos: Vector2, above: Control) -> void:
 	if bench.mode == "job": _key(row, "Bench test", func(): bench.run_test(), "Enter", true)
 	for sl in bench.backend.selectors:
 		var seg := HBoxContainer.new(); seg.add_theme_constant_override("separation", 4); cv.add_child(seg)
-		_eng(seg, str(sl.get("label", sl.id)), 14).custom_minimum_size = Vector2(70, 0)
+		_eng(seg, _sentence(str(sl.get("label", sl.id))), 14).custom_minimum_size = Vector2(70, 0)
 		var opts: Array = sl.options
 		for i in opts.size():
 			var idx := i; var sid := str(sl.id)
@@ -574,9 +818,9 @@ func _drawer() -> void:
 		var val_txt := str(it.label).get_slice("  ", 0).replace(" ", "") if it.value != null else str(it.get("price_text", ""))
 		if items.size() > 1:
 			var k2 := key; var n := items.size()
-			var prev := Button.new(); prev.text = "‹"; prev.flat = true; prev.focus_mode = Control.FOCUS_NONE; prev.add_theme_font_size_override("font_size", fs(18))
+			var prev := Button.new(); prev.text = "‹"; prev.flat = true; prev.focus_mode = Control.FOCUS_NONE; set_fs(prev, 18)
 			prev.pressed.connect(func(): _fam_step(k2, items, posmod(idx - 1, n)))
-			var nx := Button.new(); nx.text = "›"; nx.flat = true; nx.focus_mode = Control.FOCUS_NONE; nx.add_theme_font_size_override("font_size", fs(18))
+			var nx := Button.new(); nx.text = "›"; nx.flat = true; nx.focus_mode = Control.FOCUS_NONE; set_fs(nx, 18)
 			nx.pressed.connect(func(): _fam_step(k2, items, posmod(idx + 1, n)))
 			under.add_child(prev); _lab(under, val_txt, 15, AMBER, f_mono); under.add_child(nx)
 		else:
@@ -598,6 +842,7 @@ func _tile_name(fam: String, pid: String) -> String:
 	for pre in ["2N", "1N", "BC", "TIP", "IRL", "IRF", "LM", "NE", "BZX"]:
 		if up.begins_with(pre): return up.get_slice("-", 0)
 	if pid.begins_with("led-"): return "LED " + pid.get_slice("-", 1)
+	if pid == "bat-spring": return "Spring, %s" % fam.get_slice(" ", fam.get_slice_count(" ") - 1)   # the family name ends in the metal: "Battery spring contact steel"
 	if pid.begins_with("res-ww"): return "Wirewound"
 	if pid.begins_with("res-"): return "Resistor"
 	if pid.begins_with("cap-el"): return "Electrolytic"
@@ -609,42 +854,69 @@ func _default_idx(items: Array) -> int:
 	return items.size() / 2
 
 ## SI value text with 3 significant digits: 0.000072 V -> "72.0 µV", 0.0171478 A -> "17.1 mA".
-static func si(v: float, unit: String) -> String:
+static func si(v: float, unit: String, extra := 0) -> String:
 	var a := absf(v)
 	for e in [[1e3, "k"], [1.0, ""], [1e-3, "m"], [1e-6, "µ"]]:
 		if a >= float(e[0]) * 0.9995 or e[1] == "µ":
 			var x := v / float(e[0])
-			var d := 2 if absf(x) < 10.0 else (1 if absf(x) < 100.0 else 0)
+			var d := (2 if absf(x) < 10.0 else (1 if absf(x) < 100.0 else 0)) + extra
 			return "%s %s%s" % [String.num(x, d), e[1], unit]
-	return "%s %s" % [String.num(v, 3), unit]
+	return "%s %s" % [String.num(v, 3 + extra), unit]
+
+## The number a si() text stands for, in base units ("14 mA" -> 0.014).
+static func si_value(t: String, unit: String) -> float:
+	var parts := t.split(" ", false)
+	if parts.is_empty(): return 0.0
+	var u := parts[1] if parts.size() > 1 else unit
+	var p := u.substr(0, maxi(0, u.length() - unit.length()))
+	return float(parts[0]) * float({"k": 1e3, "": 1.0, "m": 1e-3, "µ": 1e-6}.get(p, 1.0))
 
 func _canvas_h() -> float: return get_viewport().get_visible_rect().size.y
 
-## The tool rail: keycaps along the bottom edge, the view keys engraved at its end.
+## The tool rail: keycaps along the bottom edge, the view keys engraved at its start.
+const RAIL_GAP := 5.0   ## 0.7 (Sigrid): 8 px wrapped one key onto a second row at 1280 wide
+## The rail is one row (audit 11-30, cause 8). When the keys with their key caps do not fit, the caps are left off and the keys
+## are rebuilt; the shortcuts stay in the help and on the pad. `_caps` is that switch.
+var _caps := true
 func _tools() -> void:
 	if bench.handed: return
+	_caps = true
+	_tools_row()
+	if not _rail_fits():
+		_caps = false
+		_tools_row()
+
+var _rail_rows := 1
+func _rail_fits() -> bool: return _rail_rows <= 1
+
+func _tools_row() -> void:
+	for n in _rail_nodes: if is_instance_valid(n): n.queue_free()
+	_rail_nodes.clear()
 	var v := _plate(Vector2(560, 0), "")
+	_rail_nodes.append(v.get_parent())
 	var pc: Control = v.get_parent()
-	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 8); h.add_theme_constant_override("v_separation", 6); v.add_child(h)
+	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", RAIL_GAP); h.add_theme_constant_override("v_separation", 6); v.add_child(h)
+	# 0.7 (Sigrid): at the end of the rail "VIEWS 1-5" wrapped alone onto a second row; at its start a wrap carries a key instead
+	var vk := _eng(h, "Views 1-5", 16); vk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_key(h, "Power", func(): bench.toggle_power(), "Space", false, bench.backend.powered)
 	if bench.mode == "job": _key(h, "Test", func(): bench.run_test(), "Enter", false)
 	for sl in bench.backend.selectors:
 		if str(sl.id) == "pin": continue   # the pin switch is on the microcontroller board (click it); not a rail key
 		if bench.mode == "free" and not Testbed.device(str(bench.testbed_device)).get("board", "").is_empty(): continue   # Sigrid: 5-2's THRESHOLD keys showed on the dimmer
-		var sll := _eng(h, str(sl.get("label", "")), 13); sll.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # 4-1 has two: which keys are MAINS and which LOAD
+		var sll := _eng(h, _sentence(str(sl.get("label", ""))), 16); sll.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # 4-1 has two: which keys are MAINS and which LOAD
 		var opts: Array = sl.options
 		for i in opts.size():
 			var idx := i; var sid := str(sl.id)
 			_key(h, str(opts[i]), func(): bench.set_selector(sid, idx), "", false, int(sl.get("index", 0)) == i)
 	if bench.mode == "job" and bench.backend.camera_ok: _key(h, "Thermal", func(): bench.toggle_thermal(), "T", false, bench.thermal)
-	_key(h, "Select", func(): bench.set_tool("select"), "Esc", false, bench.tool == "select")
+	_key(h, "Select", func(): bench.esc(), "Esc", false, bench.tool == "select")
 	_key(h, "Wire", func(): bench.set_tool("wire"), "W", false, bench.tool == "wire")
 	_key(h, "Scope probe", func(): bench.set_tool("probe"), "P", false, bench.tool == "probe")
+	if bench.mode in ["job", "free"] and bench.has_tool("scope-ch2"): _key(h, "Scope CH2", func(): bench.set_tool("probe2"), "Shift+P", false, bench.tool == "probe2")
 	_key(h, "Meter leads", func(): bench.set_tool("red"), "M", false, bench.tool in ["red", "black"])
 	_key(h, "Undo", func(): bench.undo(), "Ctrl+Z")
 	_key(h, "Schematic", func(): toggle_schematic(), "Tab", false, schem)
 	_key(h, "Menu", func(): bench.back_to_title())
-	var vk := _eng(h, "Views 1-5", 14); vk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# 0.6: below 1280 px wide the rail was wider than the canvas. Scaling it down (the first fix) made the text about 11 px at
 	# 1078 wide (Sigrid), so it wraps to a second row instead. A flow container learns its height only after layout, so the rows
 	# are counted here from the keys' own widths, and the plate is placed at once.
@@ -655,29 +927,38 @@ func _tools() -> void:
 	for c in h.get_children():
 		var ms: Vector2 = (c as Control).get_combined_minimum_size(); widths.append(ms.x); row_h = maxf(row_h, ms.y)
 	var natural := 0.0
-	for wd in widths: natural += float(wd) + 8.0
-	natural -= 8.0
+	for wd in widths: natural += float(wd) + RAIL_GAP
+	natural -= RAIL_GAP
 	var width := minf(natural, avail); var rows := 1; var x := 0.0
 	for wd in widths:
 		if x > 0.0 and x + float(wd) > width: rows += 1; x = 0.0
-		x += float(wd) + 8.0
+		x += float(wd) + RAIL_GAP
 	h.custom_minimum_size = Vector2(width, rows * row_h + (rows - 1) * 6.0)
 	pc.reset_size()
 	var psz := pc.get_combined_minimum_size()
 	pc.position = Vector2((vw - psz.x) * 0.5, _canvas_h() - 16.0 - psz.y)
-	_rail_h = psz.y
+	_rail_h = psz.y; _rail_rows = rows
 	# the hover tip and the meter reading sit on their own plate above the rail: a long tip used to widen the rail past the
 	# window and push Power and Test off the left edge at 1280 x 800 (phase C GPU shot of 2-3)
 	var tip: String = bench.hover_tip
-	if tip == "" and bench.backend.dial != "OFF": tip = "Meter  " + bench.meter_text()
+	if tip == "" and bench.backend.dial != "OFF": tip = _meter_tip()
 	if tip == "" and bench.thermal: tip = bench.thermal_text()
 	var tv := _plate(Vector2.ZERO, "")
-	_tip_plate = tv.get_parent()
-	_tip_label = _eng(tv, tip, 13); _tip_label.add_theme_color_override("font_color", AMBER)   # 0.4.1: a small mirror; the meter's own face carries the reading
+	_tip_plate = tv.get_parent(); _rail_nodes.append(_tip_plate)
+	_tip_label = _eng(tv, tip, 16); _tip_label.add_theme_color_override("font_color", AMBER)   # 0.4.1: a small mirror; the meter's own face carries the reading
 	if tip == bench.thermal_text() and bench.thermal: _tip_label.text = tip   # the thermal camera's line in normal case (Sigrid)
 	(_tip_plate as Control).visible = tip != ""
 	_place_tip()
 
+## The meter's reading as a small line above the rail, only while it has one (audit 11-30: "METER V LEADS NOT PLACED" said nothing).
+## 0.7 (audit A5): the meter's own display carries the reading while it is on screen; the chip is for the views where it is not.
+func _meter_tip() -> String:
+	if bench.meter_display_in_view(): return ""
+	var t: String = bench.meter_text()
+	if t.contains("leads not placed") or t.begins_with("off"): return ""
+	return "Meter  " + t
+
+var _rail_nodes: Array = []
 var _tip_plate: Control
 var _rail_h := 72.0
 func _place_tip() -> void:
@@ -695,13 +976,15 @@ func _place_tip() -> void:
 var _tip_label: Label
 func _refresh_live() -> void:
 	var b = bench.backend
-	if _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and b.dial != "OFF":
-		_tip_label.text = ("Meter  " + bench.meter_text()).to_upper(); _tip_plate.visible = true; _place_tip()
+	if _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and b.dial != "OFF" and _meter_tip() != "":
+		_tip_label.text = _meter_tip(); _tip_plate.visible = true; _place_tip()
 	elif _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and bench.thermal:
 		_tip_label.text = bench.thermal_text(); _tip_plate.visible = true; _place_tip()
-	if _status and is_instance_valid(_status): _status.text = "POWER %s" % ("ON" if b.powered else "OFF")
+	elif _tip_label and is_instance_valid(_tip_label) and bench.hover_tip == "" and _tip_label.text.begins_with("Meter  ") and _tip_plate.visible:
+		_tip_label.text = ""; _tip_plate.visible = false   # the meter's own display is on screen now: the chip goes
+	if _status and is_instance_valid(_status): _status.text = "Power %s" % ("on" if b.powered else "off")
 	if _readout and is_instance_valid(_readout): _readout.text = bench.readout_text()
-	if _meter and is_instance_valid(_meter): _meter.text = "METER  " + bench.meter_text()
+	if _meter and is_instance_valid(_meter): _meter.text = "Meter  " + bench.meter_text()
 	var res: Dictionary = b.last_result
 	var specs := {}
 	for s in res.get("specs", []): specs[str(s.id)] = s
@@ -710,13 +993,78 @@ func _refresh_live() -> void:
 	for id in _spec_vals:
 		var mark: Label = _spec_vals[id][0]; var val: Label = _spec_vals[id][1]
 		var txt := str(live.get(id, ""))
-		if txt == "" and meas.has(id): txt = bench.spec_text(id, float(meas[id]))
-		val.text = txt if txt != "" else "—"
+		if txt == "" and meas.has(id):
+			txt = bench.spec_text(id, float(meas[id]))
+			# R10 (11-30): the engine reports the worst condition's value; say which test it is from, so it is not read against the live card
+			var m_in: Dictionary = res.get("measuredIn", {})
+			if m_in.has(id): txt += ", %s test" % str(m_in[id])
+		val.text = txt; val.visible = txt != ""
 		if specs.has(id):
 			var ok: bool = bool(specs[id].get("pass", false))
+			# 0.7 (Mina, 1-3): a row whose words include "rating" also stands for the unnamed ratings check; it showed a green tick on a test that failed on a part's power
+			var row_name: String = ""
+			for s2 in bench.backend.ticket.get("specs", []): if str(s2.id) == id: row_name = str(s2.get("name", "")).to_lower()
+			if row_name.contains("rating"):
+				for sid in specs: if (str(specs[sid].get("kind", "")) == "rating" or str(sid) == "ratings") and not bool(specs[sid].get("pass", true)): ok = false
 			mark.text = "[✓]" if ok else "[✗]"; mark.add_theme_color_override("font_color", Color(0.12, 0.45, 0.20) if ok else RED_INK)
 		else:
 			mark.text = "[ ]"; mark.add_theme_color_override("font_color", INK)
+	var rsig := str(meas.hash()) + str(res.get("specs", []).size()) if not meas.is_empty() else ""
+	if rsig != _result_sig:
+		_result_sig = rsig
+		if rsig != "": _reveal_results.call_deferred()
+
+func _restore_scroll(v: int, job: String) -> void:
+	if v <= 0: return
+	for i in 3: await get_tree().process_frame
+	var sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
+	if sc != null and "%s|%s" % [bench.mode, bench.ticket_id] == job: sc.scroll_vertical = v
+
+## H23 (hand play 12-06, 4-4 and 5-4): after a Test the result rows sat below the fold of the ticket. Once the new values are laid out the ticket scrolls so
+## that its last result row is in view, or its first one when the rows are taller than the box.
+func _reveal_results() -> void:
+	for i in 3: await get_tree().process_frame
+	var sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null else null
+	if sc == null or not is_instance_valid(sc): return
+	var rows: Array = []
+	for id in _spec_vals:
+		var val: Label = _spec_vals[id][1]
+		if is_instance_valid(val) and val.visible and val.text != "": rows.append(val)
+	if rows.is_empty(): return
+	sc.ensure_control_visible(rows[rows.size() - 1])
+	var view := sc.get_global_rect()
+	var first: Label = rows[0]
+	if first.get_global_rect().position.y < view.position.y: sc.scroll_vertical += int(first.get_global_rect().position.y - view.position.y) - 4
+	_reveal_failure(sc)
+
+func _reveal_message() -> void:
+	for i in 3: await get_tree().process_frame
+	var sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
+	if sc == null: return
+	var first: Control = _root.find_child("NoteLine", true, false) as Control
+	var last: Control = first
+	if first == null:   # the refusal is the failure slot's own text (R-6: "Measure it first.")
+		first = _root.find_child("FailTitle", true, false) as Control
+		last = _root.find_child("FailWhy", true, false) as Control
+		if last == null or not last.is_visible_in_tree(): last = _root.find_child("FailText", true, false) as Control
+	if first == null or last == null or not first.is_visible_in_tree(): return
+	var view := sc.get_global_rect()
+	var over := last.get_global_rect().end.y - view.end.y
+	if over > 0.0: sc.scroll_vertical += int(minf(over + 6.0, maxf(first.get_global_rect().position.y - view.position.y - 4.0, 0.0)))
+	elif first.get_global_rect().position.y < view.position.y: sc.scroll_vertical += int(first.get_global_rect().position.y - view.position.y) - 4
+
+## H26 (hand play 12-06, 5-4): the failure's "Why:" ran under the bottom edge of the ticket. After a failed Test the ticket scrolls on until the failure is whole in view, or until its title is at the
+## top when it is taller than the box. The rows above stay one scroll up.
+func _reveal_failure(sc: ScrollContainer) -> void:
+	var last := _root.find_child("FailWhy", true, false) as Control if _root != null else null
+	if last == null or not last.is_visible_in_tree(): last = _root.find_child("FailText", true, false) as Control if _root != null else null
+	var title := _root.find_child("FailTitle", true, false) as Control if _root != null else null
+	if last == null or title == null or not last.is_visible_in_tree(): return
+	var view := sc.get_global_rect()
+	var over := last.get_global_rect().end.y - view.end.y
+	if over <= 0.0: return
+	var room := title.get_global_rect().position.y - view.position.y - 4.0   # how far the title may rise: not past the top
+	sc.scroll_vertical += int(minf(over + 6.0, maxf(room, 0.0)))
 
 ## ------------------------------------------------------------------------------------------------ schematic
 
@@ -725,8 +1073,39 @@ class SchematicView extends Control:
 	var ui
 	const LINE := Color(0.72, 0.78, 0.84)
 	const PART := Color(0.92, 0.94, 0.96)
+	var taken: Array = []        ## the rectangles the drawing has used: symbols first, then every label placed so far (H34, H35: labels sat on symbols and on each other, and ran off the right edge)
+	var label_rects: Array = []  ## the labels alone, for the flow test
 
 	func _process(_d: float) -> void: queue_redraw()
+
+	## A label at `pos` (left end of the baseline): kept inside the view, and moved down or up, a line at a time, until it covers no symbol and no earlier label.
+	func _label(font: Font, pos: Vector2, txt: String, fs: int, col: Color) -> void:
+		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var h := float(fs) + 4.0
+		var x := clampf(pos.x, 8.0, maxf(8.0, size.x - 8.0 - w))
+		var best := Rect2(x, pos.y - fs, w, h)
+		for k in [0, 1, -1, 2, -2, 3, -3]:
+			var r := Rect2(x, pos.y - fs + float(k) * (h + 2.0), w, h)
+			var hit := false
+			for t in taken: if (t as Rect2).intersects(r): hit = true
+			if not hit: best = r; break
+		taken.append(best); label_rects.append(best)
+		draw_string(font, Vector2(best.position.x, best.position.y + fs), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+	## The room a symbol takes, so no label is put on it.
+	func _symbol_rect(p: Dictionary, P: Callable, s: float) -> Rect2:
+		var pins: Array = p.pins
+		if pins.size() < 2: return Rect2()
+		var a: Vector2 = P.call(pins[0]); var c: Vector2 = P.call(pins[pins.size() - 1])
+		var kind := str(p.kind)
+		if kind in ["NPN", "PNP", "DARLINGTON"]:
+			var cen := Vector2.ZERO
+			for q in pins: cen += P.call(q)
+			cen /= pins.size(); cen += Vector2(0, -1.4 * s)
+			var r := 0.85 * s
+			return Rect2(cen - Vector2(r * 1.1, r * 1.0), Vector2(r * 2.2, r * 2.0))
+		var mid := (a + c) * 0.5; var dd := (c - a).normalized()
+		return Rect2(mid - Vector2(14, 24), Vector2(28, 48)) if absf(dd.y) > 0.7 else Rect2(mid - Vector2(24, 14), Vector2(48, 28))
 
 	func _draw() -> void:
 		var b = bench.backend
@@ -747,14 +1126,20 @@ class SchematicView extends Control:
 		for k in deg:
 			if int(deg[k]) >= 2: var xy: PackedStringArray = str(k).split(","); draw_circle(o + Vector2(float(xy[0]), float(xy[1])) * s, 5.0, LINE)
 		var font: Font = ui.f_mono
+		taken.clear(); label_rects.clear()
+		for p in b.parts: var sr := _symbol_rect(p, P, s); if sr.size != Vector2.ZERO: taken.append(sr)
 		for c in b.ticket.board.connectors:
 			var p: Vector2 = P.call(c.pad)
 			draw_circle(p, 8.0, Color(0.91, 0.64, 0.24)); draw_circle(p, 5.0, Color(0.045, 0.05, 0.058))
 			var txt := str(c.id)
-			if b.powered: txt += "  %s V" % EngineBench._g(b.volt_at(c.pad), 3)
-			draw_string(font, p + Vector2(-20 if int(c.pad[0]) < W / 2 else 14, -14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.91, 0.64, 0.24))
+			if b.powered: txt += "  %s" % NodeApi.format_value(b.volt_at(c.pad), "BAT")   # H35: 0.000331 V is 331 µV
+			_label(font, p + Vector2(-20 if int(c.pad[0]) < W / 2 else 14, -14), txt, 20, Color(0.91, 0.64, 0.24))
 		for p in b.parts: _symbol(p, P, s, font)
-		draw_string(ui.f_semi, Vector2(560, 100), "SCHEMATIC  (mirrors the board; node voltages when powered)", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.56, 0.6, 0.65))
+		draw_string(ui.f_semi, Vector2(560, 100), "Schematic: the board as a drawing, with node voltages when powered", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.56, 0.6, 0.65))
+
+	## A part's name goes where its symbol left room; the symbol's own rectangle is not an obstacle to it.
+	func _label_part(font: Font, lp: Vector2, lab: String) -> void:
+		_label(font, lp, lab, 18, Color(0.56, 0.6, 0.65))
 
 	func _symbol(p: Dictionary, P: Callable, s: float, font: Font) -> void:
 		var pins: Array = p.pins
@@ -802,11 +1187,38 @@ class SchematicView extends Control:
 						var pp: Vector2 = pin_of[nm]; var tt: Vector2 = term[nm]
 						draw_polyline(PackedVector2Array([tt, Vector2(tt.x, pp.y) if nm != "B" else Vector2(pp.x, tt.y), pp]), Color(0.72, 0.78, 0.84), 2.0, true)
 						draw_string(font, tt + Vector2(6 if nm != "B" else -18, -6 if nm == "C" else 18), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.56, 0.6, 0.65))
+			"C":   # round 4: two plates across the lead, not a box
+				draw_line(a, mid - dir * 5.0, col, 2.5); draw_line(mid + dir * 5.0, c, col, 2.5)
+				for sgn in [-1.0, 1.0]: draw_line(mid + dir * 5.0 * sgn + nrm * 14.0, mid + dir * 5.0 * sgn - nrm * 14.0, col, 3.5)
 			"MOTOR":
 				draw_line(a, mid - dir * 22, col, 2.5); draw_line(mid + dir * 22, c, col, 2.5)
 				draw_arc(mid, 22, 0, TAU, 40, col, 2.5, true)
 				draw_string(font, mid + Vector2(-8, 8), "M", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
 			_:
-				draw_line(a, c, col, 2.0)
-				draw_rect(Rect2(mid - Vector2(16, 10), Vector2(32, 20)), col, false, 2.0)
-		draw_string(font, mid + nrm * 26 + Vector2(-20, 6), str(p.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))
+				if pins.size() > 2:
+					# hand play 12-01 (6-2): an op-amp or any chip was a line from its first pin to its last with a small box on it (it read as
+					# a fuse, and the TL072 looked missing). A chip is a box over all its pins, each pin named where the wires meet it.
+					var bb := Rect2(P.call(pins[0]), Vector2.ZERO)
+					for q in pins: bb = bb.expand(P.call(q))
+					bb = bb.grow_individual(10.0, maxf(10.0, (0.6 * s - bb.size.y) * 0.5), 10.0, maxf(10.0, (0.6 * s - bb.size.y) * 0.5))
+					draw_rect(bb, Color(0.07, 0.08, 0.09), true); draw_rect(bb, col, false, 2.5)
+					var names: Array = p.get("pin_labels", [])
+					for i in mini(names.size(), pins.size()):
+						var pp: Vector2 = P.call(pins[i])
+						draw_circle(pp, 3.5, col)
+						var tw := font.get_string_size(str(names[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+						var dx := 5.0 if pp.x < bb.get_center().x else -5.0 - tw   # inside the box on either side
+						draw_string(font, pp + Vector2(dx, 15 if pp.y < bb.get_center().y else -6), str(names[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.72, 0.78, 0.84))
+					draw_string(font, Vector2(bb.position.x, bb.end.y + 22), str(p.get("label", "")) if str(p.get("label", "")) != "" else str(p.get("partId", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))
+					return
+				# round 4 (art read 12-06): the box stood square on a vertical part with the lead drawn through it; now it lies along
+				# the part, the lead stops at its ends, and it is filled so nothing shows through
+				draw_line(a, mid - dir * 17.0, col, 2.0); draw_line(mid + dir * 17.0, c, col, 2.0)
+				var corners := PackedVector2Array([mid - dir * 17 - nrm * 10, mid + dir * 17 - nrm * 10, mid + dir * 17 + nrm * 10, mid - dir * 17 + nrm * 10])
+				draw_colored_polygon(corners, Color(0.07, 0.08, 0.09)); corners.append(corners[0]); draw_polyline(corners, col, 2.0, true)
+		# the part's name beside its symbol, never across it: right of (or left of) a vertical part, under a horizontal one
+		var lab := str(p.label); var lw := font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		var lp: Vector2
+		if absf(dir.y) > 0.7: lp = Vector2(mid.x + 26.0, mid.y + 6.0) if nrm.x > 0.0 else Vector2(mid.x - 26.0 - lw, mid.y + 6.0)
+		else: lp = Vector2(mid.x - lw * 0.5, mid.y + 32.0)
+		_label_part(font, lp, lab)

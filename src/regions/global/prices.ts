@@ -19,6 +19,9 @@ export const PRICES_GLOBAL_CENTS: Record<string, number> = {
   'service:tipStepShare': 25,
   // Bench upgrades the wallet buys (0.6): the condition dial runs the live bench in any of a ticket's test conditions.
   'upgrade:condition-dial': 1500,
+  // 0.7 (D-tools-07): the thermal camera on every job, and the scope's second channel.
+  'upgrade:thermal-camera': 3000,
+  'upgrade:scope-ch2': 4500,
   // Resistors (per rating; DESIGN §4.1 "priced per rating"). 1 W (7) is dearer than two 1/2 W (2 x 3 = 6), so ticket 1-3's Ref B (2 x 47 ohm 1/2 W) is the cheaper design (DESIGN §2.8). Game values, ordered 1/6 < 1/4 < 1/2 < 1 < 2 < 5 W wirewound.
   'res-cf:0.167W': 1, 'res-cf:0.25W': 2, 'res-cf:0.5W': 3, 'res-cf:1W': 7, 'res-cf:2W': 10,
   'res-ww5:5W': 40, 'res-mf:0.25W': 3, 'pot-trim:0.5W': 30, 'pot-panel:0.25W': 15,
@@ -46,6 +49,8 @@ export const PRICES_GLOBAL_CENTS: Record<string, number> = {
   'cap-charged:4uF-100V': 100, 'pullup-10k:10k': 20, 'led-strip:12V': 100, 'amp-load:47k': 20, 'logic-in:1M': 50,
   // Chapter 4 fixtures (game values): the customer's constant-current load, priced only so the Sandbox never shows a free part.
   'load-cc:cc': 50,
+  // Chapter 9 Repairs (game values): the gadgets' own parts are priced only so the Sandbox never shows a free part; the 400 V reservoir is a bin part (voltage base; the value surcharge is added by priceCents).
+  'cells-aa:2xAA': 60, 'bat-spring:steel': 10, 'bat-spring:gold': 25, 'motor-capstan:3V': 150, 'laser-cd:780nm': 400, 'crt-tube:14in': 2000, 'cap-el-hv:250V': 30, 'cap-el-hv:400V': 45, 'cap-el-hv:450V': 55,
   // Batteries (game values)
   'bat-pp3:fresh': 100, 'bat-pp3-tired:tired': 100, 'bat-aa:fresh': 40, 'bat-cr2032:fresh': 30,
   // Textbook ideal parts (bat ideal-*, res-exact) are free: no entry.
@@ -60,6 +65,6 @@ export const PRICES_GLOBAL_CENTS: Record<string, number> = {
 export function priceCents(partId: string, variantId: string, value?: number): number {
   const base = PRICES_GLOBAL_CENTS[`${partId}:${variantId}`];
   if (base === undefined) throw new Error(`No price for ${partId}:${variantId}`);
-  if (partId === 'cap-el' && value !== undefined) return base + Math.floor(0.35 * Math.sqrt(value * 1e6));
+  if ((partId === 'cap-el' || partId === 'cap-el-hv') && value !== undefined) return base + Math.floor(0.35 * Math.sqrt(value * 1e6));
   return base;
 }

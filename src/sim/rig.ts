@@ -8,7 +8,7 @@
 //  - the bench supply is the BENCH device (ideal in CV mode until the CC task), the generator is an ideal V source behind rOut (default 50 ohm).
 import type { PartDef, PartKind } from '../data/parts/types';
 import { INSTRUMENTS } from '../data/parts';
-import type { SupplyDef } from '../data/levels/types';
+import type { HeatDef, SupplyDef } from '../data/levels/types';
 import type { Board, Pad } from './board/types';
 import { boardToNetlist } from './mna/netlist';
 import { compileNetlist } from './mna/compile';
@@ -40,6 +40,13 @@ export interface RigInput {
   testLoads?: readonly { id: string; a: string; b: string; r: number }[];
   /** Chapter 4: seconds of the compressed thermal clock of a bare TO-220 regulator (see BenchPlan.regTau); absent = the real 60 s. */
   regTau?: number;
+  /** Chapter 6 (6-5): the temperature program of a fixed NTC (BenchPlan.heat): its resistor becomes a time-programmed NTCT element. */
+  heat?: HeatDef;
+  /** Chapter 9 (R-3): the plug is out. No bench source is connected and the set's own constant-current loads (its supply) draw nothing: only what is
+   *  on the board (capacitors, resistors, a discharge tool) remains. */
+  unplugged?: boolean;
+  /** Chapter 9 (R-3): resistors from a pad's node to ground (node 0, the chassis): the discharge tool clipped on. */
+  toChassis?: readonly { id: string; pad: Pad; r: number }[];
 }
 
 export interface Rig {
@@ -80,6 +87,18 @@ export function genWave(g: RigGen): Wave {
     case 'triangle': return pulse(lo, hi, 0, { rise: T / 2, fall: T / 2, period: T });
     default: return pulse(lo, hi, 0.1 * T - 1e-9, { rise: 1e-9, fall: 1e-9, period: T });
   }
+}
+
+/** The probe temperature of a heat program (deg C over time) as a PWL: the program's points, plus seeded noise of +-noiseK every noiseDt seconds. Pure: the same def gives the same wave. */
+export function heatWave(h: HeatDef): Wave {
+  const pts = h.pts, tEnd = pts[pts.length - 1]![0];
+  const base = (t: number): number => { for (let k = 1; k < pts.length; k++) if (t <= pts[k]![0]) { const [t0, y0] = pts[k - 1]!, [t1, y1] = pts[k]!; return t1 > t0 ? y0 + ((t - t0) / (t1 - t0)) * (y1 - y0) : y1; } return pts[pts.length - 1]![1]; };
+  if (!h.noiseK || !h.noiseDt) return pwl(pts.map(([t, y]) => [t, y]));
+  let a = (h.seed ?? 1) >>> 0;
+  const rnd = (): number => { a = (a + 0x6d2b79f5) >>> 0; let x = a; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };   // mulberry32
+  const out: [number, number][] = [], n = Math.round(tEnd / h.noiseDt);
+  for (let k = 0; k <= n; k++) { const t = k * h.noiseDt; out.push([t, base(t) + (k === 0 || k === n ? 0 : (2 * rnd() - 1) * h.noiseK)]); }
+  return pwl(out);
 }
 
 /** The closedness (0 open, 1 closed) of a contact over time: it closes at `press` with the bounce pattern `k` (open / close times after the first contact), and opens again at `release`
@@ -124,7 +143,9 @@ export function buildRig(inp: RigInput): Rig {
     const d = getDef(p.partId); if (!d) continue;
     kinds[p.uid] = d.kind;
     const v = d.variants.find((x) => x.id === p.variant) ?? d.variants[0]!;
-    rated.push({ id: p.uid, kind: d.kind, ratings: v.ratings, thermal: v.thermal });
+    const m = d.model as Record<string, number | undefined>, cNow = (p.value ?? m.c ?? 0) * (p.drift ?? 1);
+    const esr = (d.kind === 'C' || d.kind === 'CE') && m.tanD && m.fTan && cNow > 0 ? m.tanD / (2 * Math.PI * m.fTan * cNow) : undefined;
+    rated.push({ id: p.uid, kind: d.kind, ratings: v.ratings, thermal: v.thermal, ...(esr !== undefined ? { esr } : {}) });
   }
   const names = base.netlist.nodeNames.map((n) => n.toLowerCase());
   const nodeId = (n: string): number => names.indexOf(n.toLowerCase());
@@ -133,6 +154,8 @@ export function buildRig(inp: RigInput): Rig {
 
   // overrides (hidden parameters, bench conditions), then smoked parts behave as failed parts
   for (const o of inp.overrides ?? []) if (o.key !== 'pos') for (const e of elements) if (e.owner === o.target || e.id === o.target) e.p[o.key] = o.value;
+  // chapter 9: an aged part measures drift x its marking (the resistor's own resistance, the capacitor's own capacitance; a bleeder stays as it is)
+  for (const p of board.parts) if (p.drift !== undefined && p.drift > 0) for (const e of elements) if (e.owner === p.uid && e.id === p.uid) { if (e.kind === 'R' && e.p.r !== undefined) e.p.r *= p.drift; if (e.kind === 'C' && e.p.c !== undefined) e.p.c *= p.drift; }
   let nl: Netlist = { nodeNames: names, elements, models: {}, modelTypes: {} };
   if (inp.smoked && inp.smoked.length > 0) nl = applyFailures(nl, inp.smoked, kinds);
   elements = nl.elements.slice();
@@ -146,7 +169,8 @@ export function buildRig(inp: RigInput): Rig {
   const sources: string[] = elements.filter((e) => e.kind === 'BAT' || e.kind === 'BENCH' || e.kind === 'V').map((e) => e.id);
   const add = (e: Element): void => { elements.push(e); };
   const nodeNames = names.slice();
-  for (const s of inp.supplies) {
+  if (inp.unplugged) elements = elements.filter((e) => e.kind !== 'CCL');
+  for (const s of inp.unplugged ? [] : inp.supplies) {
     const a = connNode(s.plus), b = connNode(s.minus);
     if (a < 0 || b < 0) continue;
     if (s.kind === 'bench') { add({ id: s.id, kind: 'BENCH', owner: s.id, nodes: [a, b], p: { v: s.fixed ?? inp.supply.v, ilim: inp.supply.ilim } }); sources.push(s.id); }
@@ -157,7 +181,10 @@ export function buildRig(inp: RigInput): Rig {
     }
     else if (s.kind === 'pin') {   // the customer's driven pin: a source behind rOut; a condition may set v, pwm (1 = 100 Hz style on / off) and sine
       const mid = nodeNames.length; nodeNames.push(`${s.id}#o`);
-      add({ id: s.id, kind: 'V', owner: s.id, nodes: [mid, b], p: { v: s.v, pwm: 0, f: s.f ?? 100, duty: s.duty ?? 0.5, sine: s.sine ?? 0 } });
+      const p: Record<string, number> = { v: s.v, pwm: s.pwm ?? 0, f: s.f ?? 100, duty: s.duty ?? 0.5, sine: s.sine ?? 0 };
+      if (s.ac !== undefined) p.ac = s.ac;
+      if (s.lo !== undefined) p.vlo = s.lo;
+      add({ id: s.id, kind: 'V', owner: s.id, nodes: [mid, b], p });
       add({ id: `${s.id}.r`, kind: 'R', owner: s.id, nodes: [mid, a], p: { r: s.rOut } });
       sources.push(s.id);
     }
@@ -174,7 +201,7 @@ export function buildRig(inp: RigInput): Rig {
   // a pin's wave follows its (possibly overridden) parameters: a sine about v, or a pwm square between v and 0 V, else a plain DC level
   for (const e of elements) if (e.kind === 'V' && e.p.pwm !== undefined && e.p.duty !== undefined) {
     if (e.p.sine > 0) e.wave = sine(e.p.sine, e.p.f, 0, e.p.v);
-    else if (e.p.pwm === 1) { const T = 1 / e.p.f; e.wave = pulse(0, e.p.v, e.p.duty * T - 2e-6, { rise: 1e-6, fall: 1e-6, period: T }); }
+    else if (e.p.pwm === 1) { const T = 1 / e.p.f; e.wave = pulse(e.p.vlo ?? 0, e.p.v, e.p.duty * T - 2e-6, { rise: 1e-6, fall: 1e-6, period: T }); }
   }
   // the mains' voltage and frequency are picked by the condition / selector (`vrms`, `f`)
   for (const e of elements) if (e.kind === 'V' && e.p.vrms !== undefined && e.wave?.k === 'sine') e.wave = sine(e.p.vrms * SQRT2, e.p.f ?? e.wave.f);
@@ -182,6 +209,14 @@ export function buildRig(inp: RigInput): Rig {
   for (const e of elements) {
     if (e.kind === 'CCL' && e.p.cc === 1) e.wave = ccWave(e.p.i, e.p.ton ?? 0);
     if (e.kind === 'REG') { e.p.ta = inp.ambientC ?? 25; if (inp.regTau !== undefined) e.p.tau = (inp.regTau * e.p.tau) / 60; }
+  }
+  // chapter 6 (6-5): a fixed NTC whose probe temperature follows the heat program becomes a time-programmed thermistor (its own R25 and B)
+  if (inp.heat) {
+    const part = board.parts.find((p) => p.uid === inp.heat!.part), d = part ? getDef(part.partId) : undefined;
+    if (part && d?.kind === 'NTC') {
+      const wave = heatWave(inp.heat);
+      elements = elements.map((e) => (e.owner === part.uid && e.kind === 'R' ? { ...e, kind: 'NTCT', p: { r25: d.model.R25!, b: d.model.B!, t0: d.model.T0 ?? 298.15 }, wave } : e));
+    }
   }
   // a contact's bounce pattern is picked by the condition (`key: 'pattern'`)
   for (const e of elements) if (e.kind === 'SWT') { const sd = inp.supplies.find((x) => x.id === e.owner); if (sd && sd.kind === 'contact') e.wave = contactWave(sd, Math.round(e.p.pattern ?? 0)); }
@@ -218,6 +253,7 @@ export function buildRig(inp: RigInput): Rig {
     const ia = endNode(tl.a), ib = endNode(tl.b);
     if (ia >= 0 && ib >= 0 && ia !== ib) add({ id: tl.id, kind: 'R', owner: tl.id, nodes: [ia, ib], p: { r: ov ? ov.value : tl.r } });
   }
+  for (const tl of inp.toChassis ?? []) { const n = padName(tl.pad), k = n === null ? -1 : nodeId(n); if (k > 0) add({ id: tl.id, kind: 'R', owner: tl.id, nodes: [k, 0], p: { r: tl.r } }); }
   for (const n of inp.probeLoads ?? []) { const k = nodeNames.indexOf(n.toLowerCase()); if (k > 0) add({ id: `load.${n.toLowerCase()}`, kind: 'R', owner: '', nodes: [k, 0], p: { r: PROBE_RIN } }); }
 
   const netlist: Netlist = { nodeNames, elements, models: {}, modelTypes: {} };

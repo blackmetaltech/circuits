@@ -57,6 +57,7 @@ func _build() -> void:
 		"axial2":
 			if pid == "rheostat": PartsLab.rheostat(self)
 			elif pid == "cap-ideal": PartsLab.ideal_cap(self)
+			elif RepairParts.has(pid): RepairParts.build(self, pid)   # chapter 9: R-7's coil
 			elif kind == "R" or pid.begins_with("res"): _resistor(pid)
 			elif kind in ["D", "Z", "SCHOTTKY"] or pid.begins_with("1n") or pid.begins_with("bzx") or pid.begins_with("zener"): _diode(pid)
 			elif pid == "cap-cer": _ceramic()
@@ -84,9 +85,11 @@ func _build() -> void:
 			elif pid == "logic-in": PartsLab.logic_in(self)
 			elif pid == "cable-loop": PartsLab.cable_reel(self)
 			elif pid == "load-cc": PartsLab.cc_load(self)
+			elif RepairParts.has(pid): RepairParts.build(self, pid)   # chapter 9 (Repairs): the gadgets' own parts
 			elif pid.begins_with("fan-"): PartsLab.fan_leads(self)
 			elif pid == "led-strip": PartsLab.led_strip(self)
 			elif pid == "amp-load": PartsLab.amp_input(self)
+			elif pid == "ntc-10k": PartsLab.ntc_probe(self)
 			elif footprint == "block2": _terminals()
 			else: _module(str(part.get("label", pid)), 2)
 
@@ -351,7 +354,7 @@ func _adc() -> void:
 
 ## An exam-rig source: a grey module with its EMF printed and + and - marks over the pads.
 func _vsource() -> void:
-	_body(MeshKit.rounded_box(Vector3(6 * P + 0.006, 0.009, 0.012), 0.001), MeshKit.m("grey_plastic"), Vector3(3 * P, 0.0055, 0))
+	_body(MeshKit.rounded_box(Vector3(6 * P + 0.006, 0.009, 0.0088), 0.001), MeshKit.m("grey_plastic"), Vector3(3 * P, 0.0055, 0))   # 8.8 mm wide: 6-7 stands three side by side at 2 pitches (10 mm); 12 mm merged them into one slab
 	_labels.append(MeshKit.label(self, str(part.get("label", "E")).to_upper(), 0.00006, Vector3(3 * P, 0.0102, 0), Color(0.95, 0.95, 0.92), true))
 	_labels.append(MeshKit.label(self, "+", 0.0001, Vector3(0.002, 0.0102, 0), Color(0.95, 0.3, 0.2)))
 	_labels.append(MeshKit.label(self, "−", 0.0001, Vector3(6 * P - 0.002, 0.0102, 0), Color(0.8, 0.8, 0.8)))
@@ -417,6 +420,7 @@ func set_heat(k: float) -> void:
 	_heat = k
 	for i in body_meshes.size():
 		var mi: MeshInstance3D = body_meshes[i]
+		if mi.has_meta("keep_look"): continue   # a fuse's glass never glows hot: it is how an opened one is seen
 		if k <= 0.0: mi.material_override = _body_mats[i]; continue
 		var m: StandardMaterial3D = (_body_mats[i] as StandardMaterial3D).duplicate()
 		m.emission_enabled = true; m.emission = Color(1.0, 0.32, 0.05); m.emission_energy_multiplier = k * k * 4.0
@@ -466,6 +470,36 @@ static func thermal_colour(tc: float) -> Color:
 		if tc <= float(stops[i + 1][0]): return (stops[i][1] as Color).lerp(stops[i + 1][1], (tc - float(stops[i][0])) / (float(stops[i + 1][0]) - float(stops[i][0])))
 	return stops[-1][1]
 
+## 0.7: the part's body as a solid (world AABB of its meshes, leads left out): wires and leads route over it (CableRoute).
+func body_aabb() -> AABB:
+	var acc := AABB(); var first := true
+	var stack: Array = get_children()
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is MeshInstance3D and (c as MeshInstance3D).visible and (c as MeshInstance3D).mesh != null and not _is_lead(c):
+			var bb := (c as MeshInstance3D).global_transform * (c as MeshInstance3D).get_aabb()
+			acc = bb if first else acc.merge(bb); first = false
+		for k in c.get_children(): stack.append(k)
+	return acc
+
+## 0.7: the same, one world box per mesh (a tube: one per segment), so a jumper beside a part's tab or under its overhang is not
+## lifted over a box much bigger than the part.
+func body_boxes() -> Array:
+	var out: Array = []
+	var stack: Array = get_children()
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is MeshInstance3D and (c as MeshInstance3D).visible and (c as MeshInstance3D).mesh != null and not _is_lead(c) and not c.has_meta("nosolid"):
+			var mi := c as MeshInstance3D
+			if mi.mesh.has_meta("path"):
+				var lp: PackedVector3Array = mi.mesh.get_meta("path"); var rr: float = mi.mesh.get_meta("radius")
+				for i in range(0, lp.size() - 1): out.append(AABB(mi.global_transform * lp[i], Vector3.ZERO).expand(mi.global_transform * lp[i + 1]).grow(rr))
+			else:
+				var bb := mi.global_transform * mi.get_aabb()
+				if bb.size.length() > 0.0003: out.append(bb)
+		for k in c.get_children(): stack.append(k)
+	return out
+
 ## Tinned leads stay metal when a part burns.
 func _is_lead(mi: MeshInstance3D) -> bool:
 	var m := mi.get_active_material(0)
@@ -476,15 +510,16 @@ func set_smoked(on: bool) -> void:
 	_smoked = on
 	var char_m := MeshKit.mat(Color(0.025, 0.02, 0.018), 0.98, 0.0, {"normal": 0.9})   # cold char: no glow (it read as a hot brown body)
 	for i in body_meshes.size():
+		if (body_meshes[i] as MeshInstance3D).has_meta("keep_look"): (body_meshes[i] as MeshInstance3D).material_override = _body_mats[i]; continue   # not charred, and no heat glow left on it either
 		(body_meshes[i] as MeshInstance3D).material_override = char_m if on else _body_mats[i]
 	for c in get_children():   # colour bands, caps and bodies outside body_meshes char too (a burnt resistor kept its bands)
 		if c is MeshInstance3D and not body_meshes.has(c) and c != _crack:
 			var mi := c as MeshInstance3D
 			if mi.mesh is ArrayMesh or mi.mesh is PrimitiveMesh:
-				if _is_lead(mi): continue
+				if _is_lead(mi) or mi.has_meta("keep_look"): continue   # a fuse's glass and wire keep their look: the glass is how an opened one is seen
 				mi.material_override = char_m if on else null
 	for l in _labels: (l as Label3D).visible = not on
-	if on and _scorch == null:
+	if on and _scorch == null and not has_meta("no_scorch"):   # an opened fuse is seen through its glass: no scorch decal over it
 		_scorch = Decal.new(); _scorch.size = Vector3(0.03, 0.02, 0.03)
 		_scorch.texture_albedo = _scorch_tex(); _scorch.albedo_mix = 0.85
 		_scorch.position = _centre() + Vector3(0, -0.002, 0)
@@ -493,6 +528,7 @@ func set_smoked(on: bool) -> void:
 	if on and footprint == "to92" and _crack == null:
 		_crack = MeshKit.add(self, MeshKit.rounded_box(Vector3(0.0004, 0.006, 0.006), 0.0001), MeshKit.mat(Color(0.9, 0.35, 0.05), 0.9, 0.0, {"emission": Color(1, 0.3, 0.02), "emission_energy": 2.0}), Vector3(P + 0.001, 0.011, 0.0))
 	if _crack: _crack.visible = on
+	if has_meta("on_burn"): (get_meta("on_burn") as Callable).call(on)   # a part that shows its own burn (the fuse's broken element)
 
 func _centre() -> Vector3:
 	var fp: Array = NodeApi.FOOTPRINTS.get(footprint, [[0, 0], [2, 0]])

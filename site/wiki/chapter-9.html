@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 9 · Repairs · CIRCUITS wiki</title>
+<meta name="description" content="CIRCUITS chapter 9: every ticket, what the bench checks and the parts you get.">
+<meta name="theme-color" content="#120f0c">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="wiki">
+<header class="nav"><a class="logo" href="../">CIRCUITS</a><nav><a href="./">Wiki</a><a href="controls.html">Controls</a><a href="../#download" class="btn mini">Download</a></nav></header>
+<main class="wrap">
+<p class="crumbs"><a href="./">Wiki</a> / Chapter 9</p>
+<h1>Chapter 9 · Repairs</h1>
+<p class="lede">Wren's repair shelf: old gadgets people still love. A cassette player, a CD player, a television, a boombox, a handheld game, a video recorder and a pager, each with one fault. Measure before you replace anything.</p>
+<section class="ticket" id="tR-1">
+<h2>R-1 · Cassette Player </h2>
+<figure class="shot"><img src="assets/jobs/R-1.jpg" alt="R-1 Cassette Player on the workbench with the fix built and the power on" width="960" height="540" loading="lazy"></figure>
+<p>Rosa's old cassette player plays slow and low: voices sound tired and the songs drag. The capstan motor should turn at 2400 rpm. Find out why it does not, and fix it.</p>
+<h3>The bench checks</h3>
+<ul><li>The motor turns 2328 to 2472 rpm: MOT reads 2.94 to 3.06 V</li></ul>
+<p class="parts"><b>Parts tray:</b> Carbon-film resistor 5 %, 2N2222A NPN</p>
+</section>
+<section class="ticket" id="tR-2">
+<h2>R-2 · CD Player </h2>
+<figure class="shot"><img src="assets/jobs/R-2.jpg" alt="R-2 CD Player on the workbench with the fix built and the power on" width="960" height="540" loading="lazy"></figure>
+<p>Theo dropped a portable CD player. Now it shows &quot;no disc&quot; and the disc never spins. The laser needs 40 to 50 mA from its current source to read. Find the fault and fix it.</p>
+<h3>The bench checks</h3>
+<ul><li>The laser current is 40 to 50 mA</li></ul>
+<p class="parts"><b>Parts tray:</b> Carbon-film resistor 5 %, 2N3904 NPN</p>
+</section>
+<section class="ticket" id="tR-3">
+<h2>R-3 · Television </h2>
+<figure class="shot"><img src="assets/jobs/R-3.jpg" alt="R-3 Television on the workbench with the fix built and the power on" width="960" height="540" loading="lazy"></figure>
+<p>Mr. Hale's old colour television: the picture shrinks, rolls and fills with dark bars, then drops out. It was running a minute ago and has just been unplugged. Its tube and its main filter capacitor still hold a charge that can kill. Read the card, make the set safe, then find the fault.</p>
+<h3>The bench checks</h3>
+<ul><li>The DC rail ripples no more than 20 V peak to peak</li><li>The DC rail averages at least 270 V</li></ul>
+<p class="parts"><b>Parts tray:</b> Electrolytic capacitor, 400 V class</p>
+</section>
+<section class="ticket" id="tR-4">
+<h2>R-4 · Boombox </h2>
+<figure class="shot"><img src="assets/jobs/R-4.jpg" alt="R-4 Boombox on the workbench with the fix built and the power on" width="960" height="540" loading="lazy"></figure>
+<p>Max's boombox plays on the left and is silent on the right. The left side is the good one: compare the two. The right speaker should get the same swing as the left, 1.0 to 1.5 V peak to peak, at 1 kHz and at 100 Hz.</p>
+<h3>The bench checks</h3>
+<ul><li>The right speaker gets 1.0 to 1.5 V peak to peak</li></ul>
+<p class="parts"><b>Parts tray:</b> Carbon-film resistor 5 %, 1N4148 signal diode, 2N3904 NPN, 2N3906 transistor (PNP), Electrolytic capacitor</p>
+</section>
+<section class="ticket" id="tR-5">
+<h2>R-5 · Handheld game </h2>
+<figure class="shot"><img src="assets/jobs/R-5.jpg" alt="R-5 Handheld game on the workbench with the fix built and the power on" width="960" height="540" loading="lazy"></figure>
+<p>Pia's handheld game plays until the sound comes on, then the picture dims and the game restarts. New cells did not help. The chip resets under 2.4 V, and the screen needs an average of 2.6 V.</p>
+<h3>The bench checks</h3>
+<ul><li>VDD never falls under 2.4 V</li><li>VDD averages at least 2.6 V</li><li>The battery contact is in the path and drops no more than 0.1 V with the sound on</li></ul>
+<p class="parts"><b>Parts tray:</b> Battery spring contact, Electrolytic capacitor</p>
+</section>
+<section class="ticket" id="tR-6">
+<h2>R-6 · Video recorder </h2>
+<figure class="shot"><img src="assets/jobs/R-6.jpg" alt="R-6 Video recorder on the workbench with the fix built and the power on" width="960" height="540" loading="lazy"></figure>
+<p>Mr. Okoye's video recorder is dead: no display and no tape motor. Its supply fuse has opened. The mains side stays shut: you work on the low-voltage side, behind the isolation transformer. Read the mains card first.</p>
+<h3>The bench checks</h3>
+<ul><li>The 5 V rail reads 4.85 to 5.15 V</li><li>The raw rail never falls under 10 V</li><li>The raw rail ripples no more than 2.5 V peak to peak</li><li>The fuse carries the supply current</li><li>The supply keeps a fuse of 0.3 to 1.5 A in series with the winding</li></ul>
+<p class="parts"><b>Parts tray:</b> Fuse, 1N4007 rectifier diode, 1N4148 signal diode, Electrolytic capacitor, LM7805 regulator, 5 V</p>
+</section>
+<section class="ticket" id="tR-7">
+<h2>R-7 · Pager </h2>
+<figure class="shot"><img src="assets/jobs/R-7.jpg" alt="R-7 Pager on the workbench with the fix built and the power on" width="960" height="540" loading="lazy"></figure>
+<p>Dr. Vale's old pager does not beep when a message comes. It runs on one 1.5 V cell and makes its own 3 V with a boost converter. The chip needs at least 2.0 V.</p>
+<h3>The bench checks</h3>
+<ul><li>OUT averages 2.0 to 3.6 V</li><li>OUT ripples no more than 0.4 V peak to peak</li><li>The switch gets 0.05 to 10 mA of base drive through its resistor on average</li></ul>
+<p class="parts"><b>Parts tray:</b> Carbon-film resistor 5 %, 2N2222A NPN, 1N5819 Schottky diode, Power inductor, Electrolytic capacitor</p>
+</section>
+</main>
+<footer class="foot wrap"><p>Generated from the game's own text by <code>src/wiki.ts</code>. People and places are made up; the circuits are not. <a href="https://github.com/blackmetaltech/circuits">Source</a></p></footer>
+</body>
+</html>

@@ -5,11 +5,13 @@ import { dmath } from '@core/numerics';
 import type { QueryFn } from '@core/kit';
 import { PARTS } from '../data/parts';
 import type { LevelDef } from '../data/levels/types';
+import type { Connectivity } from '../sim/board/connectivity';
+import type { PlacedPart } from '../sim/board/types';
 import type { Pad } from '../sim/board/types';
 import { pinPads } from '../sim/board/footprints';
 import { checkRatings, ratingProbes } from '../sim/ratings';
-import { explainFailure, si, sig, type DebCtx, type ExplainContext, type LedLoop } from '../sim/explain';
-import { nameVars, partNames } from './names';
+import { explainFailure, plainNumber, si, sig, type DebCtx, type ExplainContext, type LedLoop, type OaChannel } from '../sim/explain';
+import { nameVars, partNames, plainProbe } from './names';
 import { elementPowers, thermalState } from '../sim/thermal';
 import { SCOPE_SCREEN_POINTS } from '../sim/live';
 import { makeProbe } from '../sim/mna/tran';
@@ -27,10 +29,16 @@ import { partPrice } from './metrics';
 import { FAILURE_LOG_CAP, SCOPE_POINTS_CAP, UNDO_CAP, type NodeState, type TicketState } from './state';
 import { isUnlocked, levelDefOf } from './tickets';
 import { liveRig } from './ticket-run';
+import { specUnit } from './spec-unit';
 import { balanceFormula, rSide } from './nullcheck';
 import { say } from './text';
 import { buildDebrief, starsRule } from './debrief';
+import { condLabel, hasTool } from './money';
 import { makeUiQueries, scopeTarget, shoebox } from './ui';
+import { gadgetOf } from './gadget';
+import { chargeView } from './charge';
+import { primerOf } from './primer';
+import { primersOf, JOB_CARDS } from './primers/index';
 
 const regionString = (region: string, key: string): string => { const v = REGIONS.get(region).strings[key]; if (v === undefined) throw new Error(`Region '${region}' has no string '${key}'.`); return v; };
 
@@ -49,7 +57,10 @@ const mineSolution = (tk: TicketState, def: LevelDef): Solution | null => { cons
 /** How the chit explains the payout: "fee $3.00 + $1.00 per new star". */
 const payText = (def: LevelDef, pack: ReturnType<typeof REGIONS.get>): string => (def.pay ? t('pay.explain', { fee: formatMinor(def.pay.fee, pack), perStar: formatMinor(def.pay.perStar, pack) }) : '');
 const PREDICT_GRADE: Record<string, string> = { exact: 'bench.predict.exact', close: 'bench.predict.close', miss: 'bench.predict.miss' };
-const text = (f: { key: string; vars: Record<string, string | number> }): string => say(f.key, f.vars);
+/** Every number in a player text goes through plainNumber: no exponent notation, no float noise, noise-floor values as 0 (H15). */
+/** 4 significant digits; the plain-words bench misses (`bench.plain.*`) add digits on purpose until a reading just outside its band no longer prints as the edge it missed (0.7, Mina). */
+const cleanVars = (key: string, vars: Record<string, string | number>): Record<string, string | number> => { const o: Record<string, string | number> = {}; for (const [k, v] of Object.entries(vars)) o[k] = typeof v === 'number' ? plainNumber(v, key.startsWith('bench.plain.') ? 8 : 4) : v; return o; };
+const text = (f: { key: string; vars: Record<string, string | number> }): string => say(f.key, cleanVars(f.key, f.vars));
 
 /** Context the explainers need to put the player's own numbers in (resistances, electrolytics, supply and LED figures). */
 /** 3-2: what OUT did. From the scope's own sweep when it is complete (the same samples the player sees), otherwise the exact RC response of the same circuit. */
@@ -64,6 +75,32 @@ function debounceTrace(tk: TicketState, def: LevelDef, r: number, c: number, vSr
   }
   const end = 0.1, dtl = k.release - k.press, vRel = vSrc * dmath.exp(-dtl / (r * c));
   return { vStart: vSrc, vLow: vRel, vAtRelease: vRel, vHigh: vSrc - (vSrc - vRel) * dmath.exp(-(end - k.release) / ((r + rPull) * c)), tPress: k.press, tRelease: k.release, rPull, fromScope: false };
+}
+/** The parts that lie on some loop through `led` (a simple path between its two pin nodes that does not use the LED itself):
+ *  board parts join the nodes of their pins, bench and pin supplies join their two connectors. Tiny boards: a bounded search. */
+function loopParts(conn: Connectivity, parts: readonly PlacedPart[], def: LevelDef, led: string): Set<string> {
+  const adj = new Map<number, { to: number; id: string }[]>();
+  const edge = (a: number | undefined, b: number | undefined, id: string): void => {
+    if (a === undefined || b === undefined || a < 0 || b < 0 || a === b) return;
+    (adj.get(a) ?? adj.set(a, []).get(a)!).push({ to: b, id }); (adj.get(b) ?? adj.set(b, []).get(b)!).push({ to: a, id });
+  };
+  for (const q of parts) { const ns = conn.pinNodes[q.uid] ?? []; for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) edge(ns[i], ns[j], q.uid); }
+  for (const su of def.supplies) if ('plus' in su && 'minus' in su) edge(conn.connectorNodes[su.plus], conn.connectorNodes[su.minus], `supply:${su.id}`);
+  const [a, b] = conn.pinNodes[led] ?? [];
+  const out = new Set<string>();
+  if (a === undefined || b === undefined || a < 0 || b < 0) return out;
+  const seen = new Set<number>([a]), path: string[] = [];
+  let budget = 20000;
+  const walk = (n: number): void => {
+    if (--budget < 0) return;
+    if (n === b) { for (const id of path) out.add(id); return; }
+    for (const e of adj.get(n) ?? []) {
+      if (e.id === led || seen.has(e.to)) continue;
+      seen.add(e.to); path.push(e.id); walk(e.to); path.pop(); seen.delete(e.to);
+    }
+  };
+  walk(a);
+  return out;
 }
 function explainCtx(tk: TicketState | null, def: LevelDef | undefined, prior = 0): ExplainContext {
   const kinds: Record<string, string> = {};
@@ -158,21 +195,84 @@ function explainCtx(tk: TicketState | null, def: LevelDef | undefined, prior = 0
   if (def.explain === 'amp' && q5 && qd) {
     const n = nodesOf(q5.uid), nC = n[qd.pins.indexOf('C')] ?? -1, nB = n[qd.pins.indexOf('B')] ?? -1, nE = n[qd.pins.indexOf('E')] ?? -1, nV = cn.VCC ?? -1, nG = cn.GND ?? -1;
     const bf = qd.tolerance?.Bf, rng = Array.isArray(bf) ? bf : [qd.model.Bf ?? 200, qd.model.Bf ?? 200];
-    ctx.amp = { r1: resBetween(nV, nB), r2: resBetween(nB, nG), rc: resBetween(nV, nC), re: resBetween(nE, nG), vcc: 9, rsrc: 600, rload: 47e3, beta: { low: rng[0]!, mid: qd.model.Bf ?? rng[0]!, high: rng[1]! } };
+    // H17: which legs the stage has. A coupling capacitor joins IN to the base and the collector to OUT; the direct "is it there" answers name the likely leg when the swing is dead or wrong.
+    const capBetween5 = (a: number, b: number): boolean => tk.board.parts.some((p) => { const k = getDef(p.partId)?.kind, n = nodesOf(p.uid); return !p.fixed && (k === 'C' || k === 'CE') && ((n[0] === a && n[1] === b) || (n[0] === b && n[1] === a)); });
+    // H26: the polarity of each coupling capacitor (the + pin is pin 0; it belongs toward the base and toward the collector), the swapped transistor (RC on the emitter pin, RE on the collector
+    // pin) and the DC bias point the bench reads (the solved operating point: the signal source is zero at t = 0 and the capacitors are open)
+    const capRev = (a: number, b: number): boolean => tk.board.parts.some((p) => { const k = getDef(p.partId)?.kind, n = nodesOf(p.uid); return !p.fixed && k === 'CE' && n[0] === a && n[1] === b; });
+    const ckt = rig.circuit, op = ckt && rig.errors.length === 0 ? solveOp(ckt) : null;
+    const vAt = (nd: number): number => (op && op.ok && ckt && nd >= 0 ? (nd === 0 ? 0 : nodeVoltage(op.x, ckt.nodeIndex[rig.netlist.nodeNames[nd]!]!)) : NaN);
+    const swapQ = resBetween(nV, nE) > 0 && resBetween(nC, nG) > 0 && resBetween(nV, nC) === 0;
+    ctx.amp = { r1: resBetween(nV, nB), r2: resBetween(nB, nG), rc: resBetween(nV, nC), re: resBetween(nE, nG), vcc: 9, rsrc: 600, rload: 47e3, beta: { low: rng[0]!, mid: qd.model.Bf ?? rng[0]!, high: rng[1]! },
+      cin: capBetween5(cn.IN ?? -1, nB), cout: capBetween5(nC, cn.OUT ?? -1), cinRev: capRev(cn.IN ?? -1, nB), coutRev: capRev(cn.OUT ?? -1, nC), swapQ,
+      dc: { b: vAt(nB), e: vAt(nE), c: vAt(nC) } };
   }
   if (def.explain === 'amplifierexam' && q5) {
     const n = nodesOf(q5.uid), nB = n[1] ?? -1, nC = n[0] ?? -1, nV = rig.conn.nodeOfPad([2, 2]);
-    ctx.ce = { rb: resBetween(nV, nB) || 565e3, rc: resBetween(nV, nC) || 3e3, beta: 100, vcc: 12, vbe: 0.7 };
+    // H14 (hand play 5-5: "RB = 568 kohm", which is 565 k + 3 k): resistors between the same two nodes are in PARALLEL, never added; none at all reads 0 and the explainer says the leg is missing
+    const par = (a: number, b: number): number => { const g = resistors.filter((p) => !p.fixed).filter((p) => { const n = nodesOf(p.uid); return (n[0] === a && n[1] === b) || (n[0] === b && n[1] === a); }).reduce((acc, p) => acc + (p.value ? 1 / p.value : 0), 0); return g > 0 ? 1 / g : 0; };
+    const rbNodes = par(nV, nB), rcNodes = par(nV, nC);
+    ctx.ce = { rb: rbNodes, rc: rcNodes, beta: 100, vcc: 12, vbe: 0.7, joined: nB === nC };
+  }
+  // chapter 6: every op-amp / comparator channel as built (feedback to each input, input resistor from IN, a capacitor across), the source's resistance, the pull-up, the heat program
+  if (def.explain === 'opamp') {
+    const amps: OaChannel[] = [], gnd = cn.GND ?? -1, nIn = cn.IN ?? -2;
+    const capBetween = (a: number, b: number): boolean => tk.board.parts.some((p) => { const k = getDef(p.partId)?.kind, n = nodesOf(p.uid); return (k === 'C' || k === 'CE') && ((n[0] === a && n[1] === b) || (n[0] === b && n[1] === a)); });
+    for (const p of tk.board.parts) {
+      const d = getDef(p.partId); if (!d || (d.kind !== 'OPAMP' && d.kind !== 'CMP')) continue;
+      const ns = nodesOf(p.uid), at = (pin: string): number => ns[d.pins.indexOf(pin)] ?? -3;
+      for (const [ip, im, op] of d.pins.includes('OUT') ? [['IN+', 'IN-', 'OUT']] : [['IN1+', 'IN1-', 'OUT1'], ['IN2+', 'IN2-', 'OUT2']]) {
+        const nP = at(ip!), nM = at(im!), nO = at(op!), rfMinus = resBetween(nO, nM), rfPlus = resBetween(nO, nP), capFb = capBetween(nO, nM);
+        if (rfMinus === 0 && rfPlus === 0 && !capFb && nO !== cn.OUT) continue;   // an unused channel
+        amps.push({ part: p.uid, pinPlus: d.pins.indexOf(ip!) + 1, rfMinus, rfPlus, rIn: resBetween(nIn, nM), rToGnd: resBetween(nM, gnd), capFb, gbw: d.model.GBW ?? 0, sr: d.model.SR ?? 0 });
+      }
+    }
+    const src = def.supplies.find((x) => x.kind === 'pin');
+    ctx.oa = { ticket: def.id, amps, rs: src?.kind === 'pin' ? src.rOut : 0, pullup: cn.V5 !== undefined && resBetween(cn.V5, cn.OUT ?? -1) > 0, heat: def.bench.heat?.pts };
+  }
+  // chapter 9: the gadget figures (the motor, the laser, the reservoir as marked and the line stage's current)
+  if (def.explain === 'repair' && def.gadget) {
+    const g = def.gadget, gp = tk.board.parts.find((p) => p.uid === g.part), gm = gp ? getDef(gp.partId)?.model ?? {} : {};
+    if (g.kind === 'tape') ctx.rep = { kind: 'tape', vStall: (gm.i ?? 0) * (gm.Ra ?? 0), ke: gm.ke ?? 1, rpm: gm.rpm ?? 1, vbe: 0.76 };
+    else if (g.kind === 'cd') { const gd = gp ? getDef(gp.partId) : undefined, gv = gd?.variants.find((x) => x.id === gp!.variant) ?? gd?.variants[0]; ctx.rep = { kind: 'cd', ith: gm.Ith ?? 0, inom: gm.Inom ?? 0, imax: gv?.ratings.IFAV ?? 0 }; }
+    else if (g.kind === 'boombox') {
+      const c = tk.board.parts.find((p) => !p.fixed && getDef(p.partId)?.kind === 'CE'), spk = tk.board.parts.find((p) => p.fixed && getDef(p.partId)?.kind === 'SPEAKER');
+      ctx.rep = { kind: 'boombox', ...(c ? { cap: { part: c.uid, marked: c.value ?? 0, eff: (c.value ?? 0) * (c.drift ?? 1) } } : {}), rSpk: spk ? getDef(spk.partId)?.model.R ?? 8 : 8 };
+    } else if (g.kind === 'handheld') {
+      const sp = tk.board.parts.find((p) => !p.fixed && p.partId === 'bat-spring'), cells = tk.board.parts.find((p) => p.fixed && p.partId === 'cells-aa');
+      const elR = (uid: string): number => rig.netlist.elements.find((e) => e.id === uid)?.p.r ?? 0;
+      const tired = def.bench.conditions.flatMap((c) => c.set ?? []).find((x) => x.target === cells?.uid && x.key === 'r');
+      ctx.rep = { kind: 'handheld', ...(sp ? { spring: { part: sp.uid, r: elR(sp.uid), rGood: getDef(sp.partId)?.model.R ?? 0.05 } } : {}), rCells: cells ? elR(cells.uid) : 0.292, vCells: (def.supplies.find((x) => x.kind === 'bench') as { fixed?: number } | undefined)?.fixed ?? 3 };
+      if (tired) ctx.rep.rCellsTired = tired.value;
+    } else if (g.kind === 'pager') {
+      const rb = tk.board.parts.find((p) => !p.fixed && getDef(p.partId)?.kind === 'R'), pin = def.supplies.find((x) => x.kind === 'pin');
+      const elR = (uid: string): number => rig.netlist.elements.find((e) => e.id === uid)?.p.r ?? 0;
+      const q = tk.board.parts.find((p) => getDef(p.partId)?.kind === 'NPN');
+      ctx.rep = { kind: 'pager', ...(rb ? { rb: elR(rb.uid), rbPart: rb.uid } : {}), vDrive: pin?.kind === 'pin' ? pin.v : 1.5, rPin: pin?.kind === 'pin' ? pin.rOut : 100, vbe: 0.7, beta: q ? getDef(q.partId)?.model.Bf ?? 100 : 100 };
+    } else if (g.kind === 'vcr') {
+      const fz = tk.board.parts.find((p) => !p.fixed && getDef(p.partId)?.kind === 'FUSE'), fv = fz ? getDef(fz.partId)?.variants.find((x) => x.id === fz.variant) : undefined;
+      ctx.rep = { kind: 'vcr', ...(fz ? { fuse: { part: fz.uid, irated: fv?.ratings.Irated ?? 1 } } : {}) };
+    } else {
+      const ce = tk.board.parts.filter((p) => !p.fixed && getDef(p.partId)?.kind === 'CE'), loads = tk.board.parts.filter((p) => p.fixed && getDef(p.partId)?.model.cc !== undefined);
+      const mainsF = (def.supplies.find((x) => x.kind === 'mains') as { f: number } | undefined)?.f ?? 50;
+      ctx.rep = { kind: 'crt', cMarked: ce.reduce((a, p) => a + (p.value ?? 0), 0), iLoad: loads.reduce((a, p) => a + (p.value ?? getDef(p.partId)!.model.i ?? 0), 0), f: mainsF };
+    }
   }
   for (const p of tk.board.parts) {
     const d = getDef(p.partId); if (!d) continue;
     kinds[p.uid] = d.kind;
     if (d.kind === 'R' || d.kind === 'HEATER') (ctx.resistance as Record<string, number>)[p.uid] = p.value ?? d.model.R ?? 0;
+    if (d.kind === 'R') { const vals = def.bin.find((b) => b.partId === p.partId)?.values; if (Array.isArray(vals)) ((ctx.binValues ??= {}) as Record<string, readonly number[]>)[p.uid] = vals; }
     if (d.kind === 'CE') (ctx.electrolytic as string[]).push(p.uid);
     if (d.kind === 'LED') {
       const v = d.variants.find((x) => x.id === p.variant) ?? d.variants[0]!, iw = v.ratings.IFwork ?? 0.02, m = d.model;
       const vf = m.N! * 0.025852 * dmath.log(iw / m.Is! + 1) + iw * m.Rs!;
-      (ctx.led as Record<string, LedLoop>)[p.uid] = { vSupply, vForward: vf, rSource, rLed: m.Rs! + (m.N! * 0.025852) / iw, rRes, rWhat, nLeds, model: { Is: m.Is!, N: m.N!, Rs: m.Rs! }, iRated: v.ratings.IF };
+      // 0.7 (Mina): only the resistors in this LED's own loop limit its current; a resistor lying unwired is named as such, never "in the loop"
+      const inLoop = loopParts(rig.conn, tk.board.parts, def, p.uid);
+      const mine = resistors.filter((r) => inLoop.has(r.uid)), loose = resistors.filter((r) => !inLoop.has(r.uid));
+      const rIn = mine.reduce((a, r) => a + (r.value ?? 0), 0), whatIn = mine.length === 1 ? names[mine[0]!.uid]! : `${mine.length} resistors`;
+      const rLoose = loose.length === 0 ? undefined : loose.length === 1 ? names[loose[0]!.uid]! : `${loose.length} resistors`;
+      (ctx.led as Record<string, LedLoop>)[p.uid] = { vSupply, vForward: vf, rSource, rLed: m.Rs! + (m.N! * 0.025852) / iw, rRes: rIn, rWhat: whatIn, rLoose, nLeds, model: { Is: m.Is!, N: m.N!, Rs: m.Rs! }, iRated: v.ratings.IF };
     }
   }
   return ctx;
@@ -183,7 +283,10 @@ function thanksText(def: LevelDef, measured: Record<string, number> | undefined)
   if (!th || v === undefined) return '';
   return say(Math.abs(v - th.target) <= th.within * th.target ? th.exactKey : th.nearKey, { v: String(sig(v, 4)) });
 }
-export const explainedText = (f: { key: string; vars: Record<string, string | number> }, tk: TicketState | null, def: LevelDef | undefined, prior = 0): string => text(explainFailure(f, explainCtx(tk, def, prior)));
+/** Failure vars the player can read: a probe expression becomes a part name (audit A2: `i(@led-red-5mm#1)` was on screen). */
+const readable = (f: { key: string; vars: Record<string, string | number> }): { key: string; vars: Record<string, string | number> } =>
+  f.key === 'bench.part.missing' && typeof f.vars.probe === 'string' ? { key: f.key, vars: { ...f.vars, probe: plainProbe(f.vars.probe) } } : f;
+export const explainedText = (f: { key: string; vars: Record<string, string | number> }, tk: TicketState | null, def: LevelDef | undefined, prior = 0): string => text(explainFailure(readable(f), explainCtx(tk, def, prior)));
 
 /** Current into the part at each node (sum over its elements), from the saved solution. */
 function partPinCurrents(sol: Solution, uid: string): Record<number, number> {
@@ -204,7 +307,8 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
     /** Campaign progress for the HUD and the chapter board; the wallet is also given formatted for the active region. */
     progress: (s) => { const { failureLog, ...rest } = s.progress; return { ...rest, failureCount: failureLog.length, walletText: wallet(s) }; },
     /** The campaign ticket list with lock state (the core `levels` query is the core-Level list and is reserved). */
-    tickets: (s) => defs.map((d) => {
+    /** Levels marked `gated` (engine only, no front end yet: docs/API-REPAIRS.md "Gating") are left out unless the caller asks with `tickets(true)`; openTicket still opens them by id. */
+    tickets: (s, withGated?: unknown) => defs.filter((d) => !d.gated || withGated === true).map((d) => {
       const p = s.progress.tickets[d.id];
       return { id: d.id, chapter: d.chapter, title: t(d.titleKey), customerId: d.customer, scope: d.scope, passed: !!p?.passed, stars: p?.stars ?? 0, attempts: p?.attempts ?? 0, unlocked: isUnlocked(d, (a) => !!s.progress.tickets[a]?.passed) };
     }),
@@ -223,7 +327,7 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       return {
         id: def.id, chapter: def.chapter, title: t(def.titleKey), brief: t(def.briefKey, { customer, mentor, stall, lane }), customerId: def.customer, customer, mentor, stall, lane,
         examHidden, sources,
-        specs: def.bench.specs.filter((x) => def.bench.names[x.id] && !(examHidden && (x.kind === 'level' || x.kind === 'metric'))).map((x) => ({ id: x.id, name: t(def.bench.names[x.id]!), ...(x.kind === 'level' ? { probe: x.probe, unit: ({ i: 'A', p: 'W', v: 'V' } as Record<string, string>)[x.probe.trim().toLowerCase()[0] ?? 'v'] ?? 'V' } : {}) })),
+        specs: def.bench.specs.filter((x) => def.bench.names[x.id] && !(examHidden && (x.kind === 'level' || x.kind === 'metric'))).map((x) => ({ id: x.id, name: t(def.bench.names[x.id]!), ...(x.kind === 'level' ? { probe: x.probe } : {}), ...(specUnit(x) !== undefined ? { unit: specUnit(x) } : {}) })),
         bin: def.bin.map((b) => ({ partId: b.partId, values: allowedValues(getDef(b.partId)!, b), variants: allowedVariants(getDef(b.partId)!, b), max: b.max ?? null })),
         maxParts: def.constraints?.maxParts ?? 40, stars: def.stars, instruments: { supply: def.supplies.some((x) => x.kind === 'bench'), gen: def.supplies.some((x) => x.kind === 'gen'), scope: !!def.instruments.scope },
         hasHints: !!def.hints, hintRung: o.tk.hintRung,
@@ -232,13 +336,15 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
         targets: def.bench.specs.flatMap((x) => (x.kind === 'level' && !examHidden ? [{ id: x.id, name: def.bench.names[x.id] ? t(def.bench.names[x.id]!) : '', lo: x.lo, hi: x.hi }] : [])),
         predictions: def.bench.specs.flatMap((x) => (x.kind === 'predict' ? [{ id: x.id, name: def.bench.names[x.id] ? t(def.bench.names[x.id]!) : '', unit: x.unit ?? (x.of.probe.trim().toLowerCase().startsWith('i(') ? 'A' : 'V'), entered: o.tk.predictions[x.id] ?? null }] : [])),
         answers: (def.answers ?? []).map((a) => ({ id: a.id, name: def.bench.names[a.id] ? t(def.bench.names[a.id]!) : '', unit: a.unit, entered: o.tk.predictions[a.id] ?? null, ...(def.nullCheck ? ((side) => ({ side, formula: balanceFormula(side) }))(rSide(o.tk.board, def, (uid, pin) => liveRig(o.tk, def).conn.pinNodes[uid]?.[pin] ?? -1)) : {}) })),
-        specShort: def.specShort ? t(def.specShort) : '', gauge: def.gauge ?? null, supplies: def.supplies, chit: def.chit ?? null, ambientC: def.bench.ambientC, figure: def.figure ?? null,
+        specShort: def.specShort ? t(def.specShort) : '', onBoard: def.onBoard ? t(def.onBoard) : '', gauge: def.gauge ?? null, supplies: def.supplies, chit: def.chit ?? null, ambientC: def.bench.ambientC, figure: def.figure ?? null,
         payText: payText(def, REGIONS.get(s.region)), starRule: def.eb ? starsRule() : '',
         // chapter 4: the mains safety card (its words are Wren's), the live switches and the thermal camera
         mains: def.mains ? { safetyRead: o.tk.safetyRead === true, firstView: !s.progress.codexSeen.includes('mains-safety'), vrms: (def.supplies.find((x) => x.kind === 'mains') as { vrms: number } | undefined)?.vrms ?? 0, hz: (def.supplies.find((x) => x.kind === 'mains') as { f: number } | undefined)?.f ?? 0,
           ribbon: t('safety.ribbon'), title: t('safety.card.title'), lines: [t('safety.card.1'), t('safety.card.2'), t('safety.card.3'), t('safety.card.4', { mentor })], button: t('safety.card.button'), keepOut: t('safety.keepout'), isolation: t('safety.isolation') } : null,
         selectors: (def.selectors ?? []).map((sd) => ({ id: sd.id, label: t(sd.labelKey), options: sd.options.map((x) => t(x.labelKey)), index: o.tk.sel?.[sd.id] ?? sd.initial })),
-        camera: def.chapter === 4,
+        camera: def.chapter === 4 || hasTool(s, 'thermal-camera'),   // 0.7 (D-tools-07): bought, it comes to every job
+        // chapter 9 (R-3): the picture-tube safety card (every step, in order; it opens first like the mains card and supersedes it on this job)
+        crt: def.charge ? { safetyRead: o.tk.safetyRead === true, firstView: !s.progress.codexSeen.includes('crt-safety'), title: t('crt.card.title'), lines: [t('crt.card.1'), t('crt.card.2'), t('crt.card.3', { safe: def.charge.safeV }), t('crt.card.4'), t('crt.card.5', { safe: def.charge.safeV }), t('crt.card.6'), t('crt.card.7')], button: t('crt.card.button') } : null,
       };
     },
     /** The board with part names, rotated pin pads and ratings, probes and meter. */
@@ -364,7 +470,12 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       if (m.mode === 'off') return { mode: 'off', pads: [], value: null, unit: '', text: '', valid: false };
       const unit = m.mode === 'dca' ? 'A' : m.mode === 'ohm' ? 'Ω' : 'V';
       let floating = false;   // a lead sits on an island with no tie to the GND pad: the reading is real but only relative (the bench measures from GND)
-      const done = (value: number | null, key = ''): unknown => ({ mode: m.mode, pads: m.pads, value, unit, valid: value !== null, floating, text: value === null ? (key ? t(key) : '') : si(value, unit) });
+      // A meter has a resolution: below it the display reads zero, not the solver's 1e-8 V residue of a wire drop ("17.9 nV" on 2-3, audit sweep2).
+      const RES: Readonly<Record<string, number>> = { dcv: 1e-6, dca: 1e-9 };
+      const done = (v0: number | null, key = ''): unknown => {
+        const res = RES[m.mode], value = v0 !== null && res !== undefined ? Math.round(v0 / res) * res || 0 : v0;
+        return { mode: m.mode, pads: m.pads, value, unit, valid: value !== null, floating, text: value === null ? (key ? t(key) : '') : si(value, unit) };
+      };
       if (m.mode === 'acv') return done(null, 'meter.acvNotYet');
       if (m.mode === 'ohm') return done(measureOhms(o.tk, o.def));
       const sol = solution(o.tk, o.def); if (!sol || !sol.rig.dmm) return done(null);
@@ -373,6 +484,14 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       if (na !== null && nb !== null) { const isl = new Set<string>(); for (const i of sol.ckt.issues) if (i.code === 'island') for (const n of i.nodes) isl.add(n); floating = isl.has(na) || isl.has(nb); }
       return done(m.mode === 'dca' ? makeProbe(sol.ckt, 'i(dmm)')(sol.x, sol.state) : makeProbe(sol.ckt, `v(${na},${nb})`)(sol.x, sol.state));
     },
+    /** Chapter 9: the customer's gadget on the bench (null on other tickets). */
+    gadget: (s) => { const o = defOf(s); return o && o.def.gadget ? gadgetOf(o.def, o.tk) : null; },
+    /** Chapter 9 (R-3): stored charge, the discharge tool and whether the board may be touched (null on other tickets). */
+    charge: (s) => { const o = defOf(s); return o && o.def.charge ? chargeView(o.def, o.tk, say) : null; },
+    /** Concept cards (docs/API-PRIMERS.md). Args [ticketId]. R-1 .. R-3: the one chapter 9 card (an object, as before; null for junk). Jobs 1-1 .. 6-7: the list of cards that open before the job (empty for 4-5 and 6-7). Numbers from the solver and the catalogue. */
+    primer: (_s, id?: unknown) => (typeof id === 'string' && JOB_CARDS[id] ? primersOf(id) : primerOf(defs, id)),
+    /** The same cards, always as a list: R-1 .. R-3 give one card; a job with none, or any other id, an empty list. */
+    primers: (_s, id?: unknown) => { const r = primerOf(defs, id); return r ? [r] : primersOf(id); },
     liveStatus: (s) => {
       const o = defOf(s); if (!o) return null;
       const l = o.tk.live;
@@ -386,7 +505,7 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       const b = o.tk.lastBench, pack = REGIONS.get(s.region);
       return {
         pass: b.pass, stars: b.stars, metrics: b.metrics, costText: formatMinor(b.metrics.cost, pack), smoked: b.smoked, badSamples: b.badSamples,
-        pay: b.pay ?? 0, payText: b.pay ? formatMinor(b.pay, pack) : '', measured: b.measured ?? {}, thanks: b.pass ? thanksText(o.def, b.measured) : '',
+        pay: b.pay ?? 0, payText: b.pay ? formatMinor(b.pay, pack) : '', measured: b.measured ?? {}, measuredIn: Object.fromEntries(Object.entries(b.measuredIn ?? {}).map(([k, c]) => [k, condLabel(c)])), thanks: b.pass ? thanksText(o.def, b.measured) : '',
         /** An exam stamped FIXED at fewer than 3 stars can be sat again: predict again, bench again (the `retryExam` action). */
         retry: b.pass && o.def.eb === true && b.stars < 3,
         predictions: b.predictions.map((p) => ({ ...p, name: o.def.bench.names[p.id] ? t(o.def.bench.names[p.id]!) : p.id, gradeText: t(PREDICT_GRADE[p.grade] ?? 'bench.predict.miss'), gap: p.truth === 0 ? 0 : sig(((p.entered - p.truth) / Math.abs(p.truth)) * 100, 3) })),
@@ -406,7 +525,7 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
       const raw = { key: f.kind, vars: f.vars }, up = explainFailure(raw, explainCtx(ctxTk?.tk ?? null, ctxTk?.def, s.progress.failureLog.filter((x) => x.ticket === f.ticket && x.id < f.id).length));
       return { id: f.id, ticket: f.ticket, tick: f.tick, key: up.key, vars: up.vars, text: text(up) };
     },
-    failureLog: (s) => s.progress.failureLog.map((f) => { const o = defOf(s); return { id: f.id, ticket: f.ticket, tick: f.tick, kind: f.kind, text: say(f.kind, o && o.tk.id === f.ticket ? nameVars(o.tk.board, f.vars) : f.vars) }; }),
+    failureLog: (s) => s.progress.failureLog.map((f) => { const o = defOf(s); return { id: f.id, ticket: f.ticket, tick: f.tick, kind: f.kind, text: say(f.kind, readable({ key: f.kind, vars: o && o.tk.id === f.ticket ? nameVars(o.tk.board, f.vars) : f.vars }).vars) }; }),
     /** The catalogue as the tray shows it: bin parts (default while a ticket is open) or all, with allowed values, variants and prices. */
     parts: (s, binOnly?: unknown) => {
       const o = defOf(s), only = binOnly === undefined ? !!o : binOnly === true, pack = REGIONS.get(s.region);
@@ -429,7 +548,9 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
   return Q;
 }
 
-/** Resistance between the DMM leads with every source zeroed and 1 mA pushed in: the DMM ohm range (never from the powered state). */
+/** Resistance between the DMM leads with every source zeroed and 1 mA pushed in: the DMM ohm range (never from the powered state). A battery box
+ *  (`battery: true`, chapter 9) is taken out instead of zeroed: a technician measures with the batteries out, and a zeroed battery would put a short
+ *  across the board that is not there (R-1: R1 alone reads 884 ohm; with the battery shorted it read 884 || 1.3 k = 526 ohm). */
 function measureOhms(tk: TicketState, def: LevelDef): number | null {
   const m = tk.board.meter;
   if (m.pads.length < 2) return null;
@@ -437,7 +558,8 @@ function measureOhms(tk: TicketState, def: LevelDef): number | null {
   if (!ckt || rig.errors.length > 0) return null;
   const a = rig.padNode(m.pads[0]!), b = rig.padNode(m.pads[1]!); if (a === null || b === null) return null;
   const nl = rig.netlist, ia = nl.nodeNames.indexOf(a), ib = nl.nodeNames.indexOf(b);
-  const els: Element[] = nl.elements.map((e) => {
+  const out = new Set(def.supplies.filter((x) => x.kind === 'bench' && x.battery === true).map((x) => x.id));
+  const els: Element[] = nl.elements.filter((e) => !out.has(e.owner)).map((e) => {
     if (e.kind === 'BAT') return { ...e, p: { ...e.p, emf: 0 } };
     if (e.kind === 'BENCH' || e.kind === 'V') { const { wave: _w, ...rest } = e; return { ...rest, p: { ...e.p, v: 0 } }; }
     return e;
@@ -451,6 +573,13 @@ function measureOhms(tk: TicketState, def: LevelDef): number | null {
 }
 
 // ---------------------------------------------------------------- candidate actions
+/** The values the ticket's reference repair fits for a part (those the bin allows), so the solvability search tries the answer as well as the ends of the bin when it places a new part (not on setValue: on a ready-made board a swap to the answer is the whole job). */
+function refValues(def: LevelDef, partId: string, allowed: readonly number[]): number[] {
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+  const out: number[] = [];
+  for (const r of def.ref.parts) { if (r.partId !== partId || r.value === null) continue; const v = allowed.find((a) => near(a, r.value!)); if (v !== undefined && !out.includes(v)) out.push(v); }
+  return out;
+}
 const SPOTS: Pad[] = [[3, 8], [9, 8], [15, 8], [3, 12], [9, 12], [15, 12], [20, 6]];
 export function candidateActions(s: Readonly<NodeState>, defs: readonly LevelDef[], full: boolean): { name: string; args?: unknown[] }[] {
   const out: { name: string; args?: unknown[] }[] = [];
@@ -464,12 +593,13 @@ export function candidateActions(s: Readonly<NodeState>, defs: readonly LevelDef
   for (const p of placed.slice(0, full ? 40 : 6)) {
     out.push({ name: 'deletePart', args: [p.uid] }, { name: 'rotatePart', args: [p.uid] });
     const d = getDef(p.partId);
-    if (d) { const vals = allowedValues(d, def.bin.find((b) => b.partId === p.partId) ?? null); if (vals && vals.length > 1) { out.push({ name: 'setValue', args: [p.uid, vals[0]] }, { name: 'setValue', args: [p.uid, vals[vals.length - 1]] }); } }
+    // a new value on an aged part (chapter 9 `drift`) is the repair itself, the way a player swaps it, so it is not offered as a shortcut: the oracle tests cover each value
+    if (d && p.drift === undefined) { const vals = allowedValues(d, def.bin.find((b) => b.partId === p.partId) ?? null); if (vals && vals.length > 1) { for (const v of [vals[0]!, vals[vals.length - 1]!]) out.push({ name: 'setValue', args: [p.uid, v] }); } }
   }
   for (const w of tk.board.wires.filter((x) => !x.fixed).slice(0, full ? 40 : 6)) out.push({ name: 'deleteWire', args: [w.wid] });
   for (const b of def.bin) {
     const d = getDef(b.partId); if (!d) continue;
-    const vals = allowedValues(d, b), pick = vals ? [vals[0]!, vals[Math.floor(vals.length / 2)]!, vals[vals.length - 1]!].filter((v, i, a) => a.indexOf(v) === i) : [null];
+    const vals = allowedValues(d, b), pick = vals ? [vals[0]!, vals[Math.floor(vals.length / 2)]!, ...refValues(def, b.partId, vals), vals[vals.length - 1]!].filter((v, i, a) => a.indexOf(v) === i) : [null];
     for (const v of pick) for (const sp of SPOTS.slice(0, full ? SPOTS.length : 4)) out.push({ name: 'placePart', args: [b.partId, v, null, sp[0], sp[1], 0, false] });
   }
   // wires between the interesting pads (pins and connectors), L-shaped

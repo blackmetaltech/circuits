@@ -11,6 +11,16 @@ const CY := FOOT + H * 0.5   ## body centre height
 const Z0 := D * 0.5 + 0.002  ## front panel face
 const SCREEN_C := Vector3(-0.062, CY + 0.008, Z0 + 0.0036)
 
+## World corners of the cabinet (frame checks: where its top edge lands on screen; the probe lead is not part of it).
+func body_corners() -> Array:
+	var out: Array = []
+	for i in 8: out.append(to_global(Vector3(W * 0.5 * (1 if i & 1 else -1), (FOOT + H) * (1 if i & 2 else 0), D * 0.5 * (1 if i & 4 else -1))))
+	return out
+
+## World corners of the trace area's glass (frame checks: is the graticule on screen).
+func screen_corners() -> Array:
+	return [to_global(SCREEN_C + Vector3(-0.075, 0.045, 0)), to_global(SCREEN_C + Vector3(0.075, 0.045, 0)), to_global(SCREEN_C + Vector3(0.075, -0.045, 0)), to_global(SCREEN_C + Vector3(-0.075, -0.045, 0))]
+
 var _screen: Screen
 var _screen_quad: MeshInstance3D
 var _probe: Node3D
@@ -21,9 +31,18 @@ class Screen extends Control:
 	const GX0 := 20.0
 	const GY0 := 84.0   ## 0.5: the bars above and below the grid hold 62 px type (16 px on screen at 1280x800 in view 1)
 	const FS := 62
+	const STRIP_W := 380.0   ## one reading's room in the bottom strip (two per row of 800)
+	## the font size a bottom-strip reading is drawn at: FS, shrunk until the whole line ("max -607 mV") fits its half, so the unit is never cut off
+	func strip_fs(ln: String) -> int:
+		if _ui == null: _ui = load(Instruments3D.FONT_UI)
+		var fs := FS
+		while fs > 20 and _ui.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > STRIP_W: fs -= 2
+		return fs
 	const DIVW := 76.0
 	const DIVH := 39.0
 	var samples: Array = []
+	var samples2: Array = []   ## 0.7: channel 2 (D-tools-07), cyan, on its own volts per division
+	var vdiv2 := 5.0
 	var dt := 78e-6
 	var vdiv := 5.0
 	var tdiv := 0.002
@@ -42,6 +61,11 @@ class Screen extends Control:
 
 	func _init() -> void:
 		_mono = load(Instruments3D.FONT_MONO); _ui = load(Instruments3D.FONT_UI)
+
+	## The share of the graticule width the CH1 trace covers (the samples run 10 x time/div; audit A4).
+	func coverage() -> float:
+		if samples.size() < 2 or tdiv <= 0.0: return 0.0
+		return minf(1.0, float(samples.size() - 1) * dt / tdiv / 10.0)
 
 	func _gy() -> float: return GY0 + 6.0 * DIVH   ## ground level: 2 divisions above the bottom
 
@@ -88,6 +112,16 @@ class Screen extends Control:
 			var x := GX0 + float(i) * dt / tdiv * DIVW
 			if x > GX0 + 10 * DIVW: break
 			pts.append(Vector2(x, _vy(float(samples[i]))))
+		var pts2 := PackedVector2Array()
+		for i in samples2.size():
+			var x2 := GX0 + float(i) * dt / tdiv * DIVW
+			if x2 > GX0 + 10 * DIVW: break
+			pts2.append(Vector2(x2, clampf(_gy() - float(samples2[i]) / vdiv2 * DIVH, GY0 - 2.0, GY0 + 8.0 * DIVH + 2.0)))
+		if pts2.size() > 1:
+			var cy := Color(0.25, 0.8, 1.0)
+			draw_polyline(pts2, Color(cy.r, cy.g, cy.b, 0.10), 9.0, true)
+			draw_polyline(pts2, Color(cy.r, cy.g, cy.b, 0.24), 5.0, true)
+			draw_polyline(pts2, cy, 1.8, true)
 		if pts.size() > 1:
 			var yel := Color(1.0, 0.87, 0.14)
 			draw_polyline(pts, Color(yel.r, yel.g, yel.b, 0.10), 9.0, true)
@@ -117,11 +151,14 @@ class Screen extends Control:
 		draw_circle(Vector2(30, 39), 15, badge)
 		draw_string(_ui, Vector2(62, 61), _fmt_t(tdiv), HORIZONTAL_ALIGNMENT_LEFT, -1, FS, Color(0.86, 0.9, 0.92))
 		draw_string(_ui, Vector2(0, 61), "%s V/div" % _trim(vdiv), HORIZONTAL_ALIGNMENT_RIGHT, 786, FS, Color(1.0, 0.87, 0.14))
+		if not samples2.is_empty():   # CH2's scale under CH1's, in its trace colour
+			draw_string(_ui, Vector2(0, 61), "%s V/div" % _trim(vdiv2), HORIZONTAL_ALIGNMENT_RIGHT, 560, FS, Color(0.25, 0.8, 1.0))
 		# bottom strip: the first two measurements (max, min), as large as the bar above
 		draw_rect(Rect2(0, 402, 800, 78), Color(0.055, 0.065, 0.075))
 		draw_line(Vector2(0, 402), Vector2(800, 402), Color(0.25, 0.28, 0.3), 1.0)
 		for i in mini(lines.size(), 2):
-			draw_string(_ui, Vector2(14.0 + i * 400.0, 463), str(lines[i]), HORIZONTAL_ALIGNMENT_LEFT, 380, FS, Color(0.96, 0.9, 0.55) if i == 0 else Color(0.8, 0.9, 0.95))
+			var ln := str(lines[i]); var fs := strip_fs(ln)
+			draw_string(_ui, Vector2(14.0 + i * 400.0, 463), ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.96, 0.9, 0.55) if i == 0 else Color(0.8, 0.9, 0.95))
 
 func _init() -> void:
 	var body := MeshKit.mat(Color(0.115, 0.12, 0.128), 0.5, 0.0, {"normal": 0.12})
@@ -178,7 +215,7 @@ func _build_controls() -> void:
 	MeshKit.label(self, "1MΩ 16pF", 0.00005, Vector3(0.088, CY - 0.0705, Z0 + 0.0001), Color(0.5, 0.52, 0.55), false, Vector3.ZERO)
 
 func _build_probe() -> void:
-	_probe = Node3D.new(); _probe.position = Vector3(0.015, 0.0085, 0.175); _probe.rotation.y = 0.12; add_child(_probe)
+	_probe = Node3D.new(); _probe.position = Vector3(-0.055, 0.0085, 0.175); _probe.rotation.y = 0.12; add_child(_probe)   # 0.7: parked to the left, clear of the fan
 	var grey := MeshKit.mat(Color(0.2, 0.21, 0.23), 0.5, 0.0, {"normal": 0.1})
 	var dark := MeshKit.mat(Color(0.07, 0.07, 0.08), 0.6)
 	Instruments3D.cyl(_probe, 0.0085, 0.085, grey, Vector3(0.0, 0, 0), Vector3(0, 0, PI / 2), 28)
@@ -200,12 +237,40 @@ func _build_probe() -> void:
 	var bnc := Vector3(0.070, CY - 0.052, Z0 + 0.0128)
 	var rear_w := _probe.position + _probe.transform.basis * Vector3(0.055, 0, 0)
 	var cp := PackedVector3Array([bnc, bnc + Vector3(0, -0.004, 0.012), Vector3(0.085, 0.045, 0.1), Vector3(0.1, 0.010, 0.125), Vector3(0.105, 0.0035, 0.15), Vector3(0.1, 0.0035, 0.19), rear_w + Vector3(0.025, -0.005, 0.01), rear_w])
-	MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(cp, 0.025, 6), 0.0017, 8), MeshKit.mat(Color(0.05, 0.05, 0.055), 0.6, 0.0, {"normal": 0.0, "rough_tex": false}))
+	_parked_cable = MeshKit.add(self, MeshKit.tube(MeshKit.round_corners(cp, 0.025, 6), 0.0017, 8), MeshKit.mat(Color(0.05, 0.05, 0.055), 0.6, 0.0, {"normal": 0.0, "rough_tex": false}))
+	_parked_cable.set_meta(CableRoute.META_CABLE, true)
+	# 0.7 (W2): not one solid group: its ground lead and clip reach 12 cm out, and one box round them all covered the MCU board and its
+	# lead's start. Each part of the parked probe is its own solid (tubes per segment)
+	_probe.set_meta(CableRoute.META_PARTS, true)
 	Instruments3D.hit(_probe, "scope_probe", Vector3(0.12, 0.03, 0.035), Vector3(-0.04, 0.005, 0.02))
 
 ## World position of the hook tip of the parked probe.
+var _parked_cable: MeshInstance3D
+## 0.7: the CH1 probe is either parked on the bench or out on the board, never both (two cables went into one BNC).
+func set_parked(on: bool) -> void:
+	_probe.visible = on; _parked_cable.visible = on
+func parked_visible() -> bool: return _probe.visible
+## the parked probe's cable: [BNC end, its direction, the probe's tail, its direction] (world), for the bench's lead router
+func parked_ends() -> Array:
+	return [bnc_world(1), front_dir(), _probe.to_global(Vector3(0.055, 0, 0)), _probe.global_transform.basis.x.normalized()]
+func set_parked_line(line: PackedVector3Array, ctrl := -1) -> void:
+	var inv := global_transform.affine_inverse()
+	var loc := PackedVector3Array()
+	for p in line: loc.append(inv * p)
+	_parked_cable.mesh = MeshKit.tube(loc, 0.0017, 8)
+	_parked_cable.mesh.set_meta("rope", ctrl)
+
+## 0.7: where a probe cable leaves channel ch's BNC (world), and the BNC's outward direction.
+func bnc_world(ch: int) -> Vector3: return to_global(Vector3(0.070 + 0.036 * float(clampi(ch, 1, 2) - 1), CY - 0.052, Z0 + 0.014))
+func front_dir() -> Vector3: return global_transform.basis.z.normalized()
+
 func probe_tip_world() -> Vector3:
 	return _probe.to_global(_tip)
+
+func trace_coverage() -> float: return _screen.coverage()
+
+func set_samples2(v: Array, vdiv: float) -> void:
+	_screen.samples2 = v; _screen.vdiv2 = vdiv; _screen.queue_redraw()
 
 func set_samples(v: Array, dt: float, vdiv: float, tdiv: float) -> void:
 	_screen.samples = v; _screen.dt = dt; _screen.vdiv = vdiv; _screen.tdiv = tdiv; _screen.queue_redraw()

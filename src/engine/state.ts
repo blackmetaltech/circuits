@@ -61,6 +61,8 @@ export interface BenchResult {
   badSamples: Record<string, number[]>;
   /** What the bench measured for each level / metric spec (SI units): the numbers a customer's thank-you may quote. */
   measured?: Record<string, number>;
+  /** The bench condition id each `measured` value comes from (the worst case for that spec); only on a bench with more than one condition. */
+  measuredIn?: Record<string, string>;
   /** Minor units paid into the wallet by THIS pass (absent when nothing was paid). */
   pay?: number;
   /** Minor units of burnt-part replacements taken out of this pass's pay. */
@@ -152,6 +154,10 @@ export interface LiveState {
   dw?: Record<string, number>;
   /** A single-sweep ticket (chapter 3): a hash of everything the sweep depends on; when it changes the sweep starts again from power-on. */
   sweep?: string;
+  /** Chapter 9: the gadget probe over the last powered frame: [min, max, mean, fraction of the frame at or above the gadget level]. */
+  watch?: number[];
+  /** Chapter 9 (R-4): the second gadget probe (the good channel) over the last powered frame, same layout as `watch`. */
+  watch2?: number[];
 }
 
 export interface TicketState {
@@ -171,6 +177,8 @@ export interface TicketState {
   probed?: boolean;
   /** A part has smoked at least once on this ticket (live or bench): the coach keeps pointing at what limits the current after an undo, instead of back at the power switch. */
   burned?: boolean;
+  /** Arrived-burnt parts the player has swapped for a fresh one (replaceSmoked): an undo or redo of any other edit must not burn them again. */
+  freshened?: PartUid[];
   /** Minor units: replacement price of every part the player burned on this ticket (a repair's arrived-burnt parts are free), and how much of it has come out of the pay so far. */
   burnCost?: number;
   /** The player's own bench tests (the TEST key) that failed on this ticket: each takes a share of the waiting customer's tip (0.5; 0.6: money.ts). */
@@ -183,6 +191,12 @@ export interface TicketState {
   liveCond?: string;
   /** Chapter 4: the player has read the mains safety card of this ticket (it opens first, and cannot be skipped on the first view). */
   safetyRead?: boolean;
+  /** Chapter 9 (R-3): the voltage each charged part holds (uid -> V), simulated while unplugged; set again when the set is unplugged after a run. */
+  stored?: Record<PartUid, number>;
+  /** Chapter 9 (R-3): the discharge tool clipped from a pad to chassis (absent = in the drawer). */
+  tool?: { id: 'hv' | 'lead' | 'wire'; pad: Pad } | null;
+  /** Chapter 9 (R-3): the charged capacitors the meter has read below the safe voltage since the set was last plugged in. */
+  checked?: PartUid[];
 }
 
 export interface NodeProgress {
@@ -194,6 +208,8 @@ export interface NodeProgress {
   codexSeen: string[];
   /** Capped at FAILURE_LOG_CAP, oldest dropped. */
   failureLog: FailureRecord[];
+  /** H46: the half-built board of a job left in the middle (parts and wires), by ticket id; it comes back at the next open and is dropped then. */
+  parked?: Record<string, { parts: PlacedPart[]; wires: Wire[] }>;
 }
 
 export interface NodeState extends BaseState {

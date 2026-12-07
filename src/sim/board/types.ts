@@ -16,6 +16,9 @@ export interface PlacedPart {
   pos?: number;
   /** Fixed parts (level fixtures: loads, transformer, black boxes) cannot be moved, deleted or edited. */
   fixed?: boolean;
+  /** Chapter 9 (repairs): an aged part of the customer's board measures `drift` times its marked value (a carbon resistor that drifted high: 1.5;
+   *  an electrolytic that dried out: 0.05). The marking (`value`) is what the board shows; the circuit uses value x drift. A new part never has it. */
+  drift?: number;
 }
 
 export interface Wire {

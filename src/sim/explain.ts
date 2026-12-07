@@ -15,11 +15,23 @@ function capFirst(s: string): string { return s === '' ? s : s[0]!.toUpperCase()
 export function sig(x: number, n = 3): number {
   if (!Number.isFinite(x) || x === 0) return x;
   const a = Math.abs(x);
+  if (a < NOISE_FLOOR) return 0;   // H15: 2.87e-10 V is the solver's rounding, the reading is 0
   let up = 1, down = 1;
   while (a * up < pow10(n - 1)) up *= 10;
   while (a / down >= pow10(n)) down *= 10;
   const v = up > 1 ? Math.round(x * up) / up : Math.round(x / down) * down;
   return v;
+}
+/** Readings below this (volts, amps, watts, in their own unit) are solver noise and read as zero in every text. */
+export const NOISE_FLOOR = 1e-9;
+/** A number as the player reads it: never an exponent, never float noise (4 significant digits unless asked for more), noise-floor values as 0. */
+export function plainNumber(x: number, digits = 4): string {
+  if (!Number.isFinite(x)) return String(x);
+  if (Math.abs(x) < NOISE_FLOOR) return '0';
+  const r = sig(x, digits), a = Math.abs(r);
+  if (a >= 1e21) return String(r);
+  let d = 0; while (d < 20 && Math.abs(Number(r.toFixed(d)) - r) > a * 1e-12) d++;
+  return r.toFixed(d);
 }
 function pow10(k: number): number { let r = 1; for (let i = 0; i < k; i++) r *= 10; return r; }
 const PREFIXES: readonly (readonly [string, number])[] = [['G', 1e9], ['M', 1e6], ['k', 1e3], ['', 1], ['m', 1e-3], ['µ', 1e-6], ['n', 1e-9], ['p', 1e-12]];
@@ -49,13 +61,18 @@ const POWER_RATINGS = [0.125, 0.25, 0.5, 1, 2, 3, 5, 10, 25, 50, 100];
 const CAP_VOLTAGES = [6.3, 10, 16, 25, 35, 50, 63, 100, 160, 250, 400, 450];
 /** Margin asked of a replacement part (assumption: 30 % on voltage, 50 % on power). */
 export const VOLTAGE_MARGIN = 1.3, POWER_MARGIN = 1.5;
+/** The smallest E12 value at or above x (what to fit when x is the least resistance that keeps the current down). */
+const e12AtLeast = (x: number): number => { let dec = 1; while (dec * 10 <= x) dec *= 10; while (dec > x) dec /= 10; for (const k of [...E12, 10]) if (k * dec >= x * (1 - 1e-9)) return k * dec; return 10 * dec; };
 const firstAtLeast = (table: readonly number[], x: number): number => table.find((v) => v >= x) ?? table[table.length - 1];
 
 // ---------------------------------------------------------------- §7.3 templates
-export function explainResistorPower(a: { part: string; v: number; r: number; p: number; rated: number }): Explained {
+/** `values`: the resistances the ticket's shoebox offers for this part (0.7, Mina: "two 44 Ω" is not a part anyone can pick); the split uses the one nearest 2R, or the nearest E12 value. */
+export function explainResistorPower(a: { part: string; v: number; r: number; p: number; rated: number; values?: readonly number[] }): Explained {
+  const want = 2 * a.r, pool = a.values && a.values.length > 0 ? a.values : null;
+  const each = pool ? pool.reduce((x, y) => (Math.abs(dmath.log(y / want)) < Math.abs(dmath.log(x / want)) ? y : x)) : nearestE12(want);
   return { key: 'explain.resistor.power', vars: {
     ...pn(a.part), p: sig(a.p), rated: sig(a.rated), v: sig(a.v), i: sig(Math.sqrt(a.p / a.r)), r: si(a.r, 'Ω'), ratio: sig(a.p / a.rated, 2),
-    rNext: firstAtLeast(POWER_RATINGS, a.p * POWER_MARGIN), rEach: si(2 * a.r, 'Ω'), pEach: sig(a.p / 2),
+    rNext: firstAtLeast(POWER_RATINGS, a.p * POWER_MARGIN), rEach: si(each, 'Ω'), rPair: si(sig(each / 2, 3), 'Ω'), pEach: sig((a.p * (each / 2) / a.r) / 2),
   } };
 }
 /** What the loop around a burned LED holds, from the live board: its own numbers (source, resistors, how many LEDs) and how many times the player has already burned one here. */
@@ -65,6 +82,8 @@ export interface LedLoop {
   rRes?: number;
   /** How the player's name for the resistor(s): "the 100 Ω ¼ W resistor", "2 resistors". */
   rWhat?: string;
+  /** Resistors on the board that are not in the LED's loop (wired to nothing, or elsewhere), by name; undefined when none. */
+  rLoose?: string;
   /** LEDs on the board. */
   nLeds?: number;
   /** The LED's model, so a thermal burn (power known, current not) can be turned back into a current. */
@@ -87,11 +106,12 @@ export function explainLedOvercurrent(a: { part: string; i: number; iRated: numb
   const many = (L.nLeds ?? 1) > 1;
   const key = many ? 'explain.led.overcurrent.many'
     : rRes > 0 ? (again ? 'explain.led.overcurrent.res.again' : 'explain.led.overcurrent.res.first')
+    : L.rLoose ? (again ? 'explain.led.overcurrent.bare.again.loose' : 'explain.led.overcurrent.bare.first.loose')
     : (again ? 'explain.led.overcurrent.bare.again' : 'explain.led.overcurrent.bare.first');
   return { key, vars: {
     ...pn(a.part), i: sig(a.i), iRated: sig(a.iRated), iMA: sig(a.i * 1000), iRatedMA: sig(a.iRated * 1000), iWantMA: sig(iWant * 1000), rSource: sig(L.rSource, 2), rLed: sig(L.rLed, 2),
     vSupply: sig(L.vSupply), vForward: sig(L.vForward), vLeft: sig(L.vSupply - L.vForward), iWant: sig(iWant), rSeries: si(nearestE12((L.vSupply - L.vForward) / iWant), 'Ω'),
-    rRes: si(rRes, 'Ω'), rWhat: L.rWhat ?? 'a resistor',
+    rRes: si(rRes, 'Ω'), rWhat: L.rWhat ?? 'a resistor', rLoose: L.rLoose ?? '', RLoose: capFirst(L.rLoose ?? ''), rExact: si(sig((L.vSupply - L.vForward) / iWant, 3), 'Ω'), rUp: si(e12AtLeast((L.vSupply - L.vForward) / iWant), 'Ω'),
   } };
 }
 export function explainElecOvervoltage(a: { part: string; v: number; vRated: number }): Explained {
@@ -284,12 +304,30 @@ function explainChapter5(f: BenchFailure, ctx: ExplainContext): Explained | null
     const a = ctx.amp, ic = (b: number): number => ceCollectorCurrent({ r1: a.r1, r2: a.r2, re: a.re, vcc: a.vcc, beta: b }), icLo = ic(a.beta.low), icHi = ic(a.beta.high), icMid = ic(a.beta.mid);
     const vc = a.vcc - icMid * a.rc, gain = id === 'gain' ? value / 0.2 : NaN;
     const vars: Vars = { value: Number.isFinite(value) ? sig(value, 3) : 0, gain: Number.isFinite(gain) ? sig(gain, 3) : 0, cond: condText, icLo: sig(icLo * 1000, 3), icHi: sig(icHi * 1000, 3), icMid: sig(icMid * 1000, 3), betaLo: a.beta.low, betaHi: a.beta.high, rc: si(a.rc, 'Ω'), re: si(a.re, 'Ω'), vc: sig(vc, 3), vcc: a.vcc, rePrime: si(0.02585 / Math.max(icMid, 1e-9), 'Ω'), gainRe: sig((a.rc * a.rload / (a.rc + a.rload)) / (a.re + 0.02585 / Math.max(icMid, 1e-9)), 3), swing: sig(value, 3), ratio: sig(icHi / Math.max(icLo, 1e-12), 2) };
-    if (a.re < 1) return { key: 'explain.amp.noRe', vars };
-    if (a.r2 <= 0 || icHi / Math.max(icLo, 1e-12) > 1.5 || vc < 1.5 || vc > a.vcc - 0.5) return { key: again ? 'explain.amp.bias.again' : 'explain.amp.bias.first', vars };
+    // H17: name the leg most likely missing or wrong, in the order the signal travels; these texts carry no reading, so the gain and the distortion rows of one build give one line
+    const lo = num('lo'), dead = !Number.isFinite(value) || (id === 'gain' && Math.abs(value) < 0.05 * lo);
+    // H26: a swapped transistor (RC on the emitter pin, RE on the collector pin) and a coupling capacitor with its + leg on the signal side each have their own cause, read from the pins
+    const leg = a.cin === false ? 'noCin' : a.swapQ ? 'swapQ' : a.rc <= 0 ? 'noRc' : a.cout === false ? 'noCout' : a.r1 <= 0 ? 'noR1' : a.r2 <= 0 && (dead || id === 'thd') ? 'noR2' : a.cinRev ? 'capInRev' : a.coutRev ? 'capOutRev' : a.r1 > 0 && a.r2 > a.r1 ? 'swapped' : a.re < 1 ? 'noRe' : null;
+    const LEG_KEY = { noCin: 'explain.amp.noCin', noRc: 'explain.amp.noRc', noCout: 'explain.amp.noCout', noR1: 'explain.amp.noR1', noR2: 'explain.amp.noR2', swapped: 'explain.amp.swapped', noRe: 'explain.amp.noRe', swapQ: 'explain.amp.swapQ', capInRev: 'explain.amp.capInRev', capOutRev: 'explain.amp.capOutRev' } as const;
+    const dc = a.dc, fin = (x: number | undefined): x is number => x !== undefined && Number.isFinite(x);
+    const vbRead = dc && fin(dc.b) ? dc.b : (a.vcc * a.r2) / Math.max(a.r1 + a.r2, 1), vcRead = dc && fin(dc.c) ? dc.c : vc;
+    if (leg) return { key: LEG_KEY[leg], vars: { ...vars, r1: si(a.r1, 'Ω'), r2: si(a.r2, 'Ω'), vb: sig(vbRead, 3), vbe: sig(dc && fin(dc.b) && fin(dc.e) ? dc.b - dc.e : 0, 3), vbc: sig(dc && fin(dc.b) && fin(dc.c) ? dc.b - dc.c : 0, 3) } };
+    // H26: bias far off: the collector must rest well inside the rails (the reference sits at about 3.3 V of 9 V); name the resistor that sets it and what the node reads against what it should
+    const offLo = 2, offHi = a.vcc - 2, veRead = dc && fin(dc.e) ? dc.e : vbRead - 0.65, icRead = a.re > 0 ? Math.max(veRead, 0) / a.re : 0;
+    const vth = (a.vcc * a.r2) / Math.max(a.r1 + a.r2, 1), baseOff = vbRead < 0.8 || vbRead > 1.6 || vth < 0.8 || vth > 1.6;   // the divider's aim, and what the loaded base reads
+    if (a.r1 > 0 && a.r2 > 0 && a.rc > 0 && a.re > 0 && (vcRead < offLo || vcRead > offHi || baseOff)) {
+      const offKey = baseOff ? 'explain.amp.off.base' : vcRead > offHi ? (icRead >= 0.5e-3 ? 'explain.amp.off.rcSmall' : 'explain.amp.off.reBig') : icRead >= 2.2e-3 ? 'explain.amp.off.reSmall' : 'explain.amp.off.rcBig';
+      return { key: offKey, vars: { ...vars, r1: si(a.r1, 'Ω'), r2: si(a.r2, 'Ω'), vb: sig(vbRead, 3), vth: sig(vth, 3), vcR: sig(vcRead, 3), lo: offLo, hi: offHi, ic: sig(icRead * 1000, 3), drop: sig(icRead * a.rc, 3) } };
+    }
+    if (dead) return { key: 'explain.amp.dead', vars };
+    if (id === 'thd') return { key: 'explain.amp.thd', vars: { ...vars, thd: sig(value, 3) } };
+    if (a.r2 <= 0 || icHi / Math.max(icLo, 1e-12) > 1.5) return { key: again ? 'explain.amp.bias.again' : 'explain.amp.bias.first', vars };
     return { key: 'explain.amp.clip', vars };
   }
   if (mode === 'amplifierexam' && ctx.ce && (id === 'ic' || id === 'vce') && (f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan')) {
-    const c = ctx.ce, ib = (c.vcc - c.vbe) / c.rb, ic = c.beta * ib, vce = c.vcc - ic * c.rc;
+    const c = ctx.ce;
+    if (c.rb <= 0 || c.rc <= 0 || c.joined) return { key: c.joined ? 'explain.ceexam.joined' : 'explain.ceexam.wiring', vars: { which: c.rb <= 0 && c.rc <= 0 ? 'RB and RC are' : c.rb <= 0 ? 'RB is' : 'RC is' } };
+    const ib = (c.vcc - c.vbe) / c.rb, ic = c.beta * ib, vce = c.vcc - ic * c.rc;
     return { key: 'explain.ceexam.miss', vars: { rb: si(c.rb, 'Ω'), rc: si(c.rc, 'Ω'), ib: sig(ib * 1e6, 3), ic: sig(ic * 1000, 3), vce: sig(Math.max(vce, 0.2), 3), vcc: c.vcc, vbe: c.vbe, beta: c.beta } };
   }
   return null;
@@ -373,7 +411,7 @@ export interface MissCtx {
 }
 const sigm = (x: number, lo: number, hi: number): number => {
   const span = Math.abs(hi - lo), mid = Math.max(Math.abs(hi), Math.abs(lo), 1e-12);
-  return sig(x, span / mid < 0.01 ? 5 : 3);
+  return sig(x, span / mid < 0.01 ? 4 : 3);
 };
 export function explainLevelMiss(f: BenchFailure, ctx: MissCtx = {}): Explained | null {
   const v = f.vars, value = Number(v.value), lo = Number(v.lo), hi = Number(v.hi), probe = String(v.probe ?? '');
@@ -396,6 +434,9 @@ export function explainLevelMiss(f: BenchFailure, ctx: MissCtx = {}): Explained 
   const dead = q === 'i' && Math.abs(val) < 1e-6;
   if (dead) { vars.value = 0; return { key: kind === 'LED' ? 'bench.plain.i.zero.led' : 'bench.plain.i.zero', vars }; }
   const low = val < a;
+  // 0.7 (Mina): a value just outside the band must not print as the edge it missed ("14 mA, but it needs 14 to 20 mA"): add digits until it reads outside
+  const edge = (low ? a : Math.min(b, 1e5)) * k, x = val * k;
+  for (let d = 3; d <= 8 && (low ? Number(vars.value) >= edge : Number(vars.value) <= edge); d++) vars.value = sig(x, d);
   if (cond === 'tired' && q === 'i' && low && open === 'band') return { key: 'bench.plain.i.low.band.tired', vars };
   return { key: `bench.plain.${q}.${low ? 'low' : 'high'}.${open}`, vars };
 }
@@ -410,12 +451,20 @@ function explainStuck(f: BenchFailure, ctx: MissCtx = {}): Explained | null {
   if (what === undefined) return null;
   const unit = q === 'i' ? 'mA' : q === 'v' ? 'V' : 'W', k = q === 'i' ? 1000 : 1;
   const cond = String(v.cond ?? 'nominal');
+  // H2 (hand play, 4-2): a last reading that is already outside the band says so, with the number and the band, before it blames the wiring
+  const lo = Number(v.lo), hi = Number(v.hi);
+  if (v.lo !== undefined && v.hi !== undefined && Number.isFinite(lo) && Number.isFinite(hi) && (value < lo || value > hi)) {
+    const a = value < lo ? 'low' : 'high', span = (x: number): number => sig(x * k, 4);
+    return { key: hi >= 1e3 ? 'bench.stuck.out.atLeast' : lo <= 0 ? 'bench.stuck.out.atMost' : 'bench.stuck.out', vars: { what, value: sig(value * k, 3), lo: span(lo), hi: span(Math.min(hi, 1e5)), unit, side: a === 'low' ? 'under' : 'over', cond: cond === 'nominal' ? '' : ` in the ${cond} test` } };
+  }
   return { key: 'bench.stuck.last', vars: { what, value: sig(Math.abs(value) * k, 3), unit, cond: cond === 'nominal' ? '' : ` in the ${cond} test` } };
 }
 
 export interface ExplainContext {
   /** Part names and kinds for the plain-words bench failures (explainLevelMiss). */
   miss?: MissCtx;
+  /** Resistor part id -> the values the ticket's shoebox offers for its kind of part (so a suggestion names a part that exists). */
+  binValues?: Readonly<Record<string, readonly number[]>>;
   /** Resistance of each part id, ohms (to turn a power finding into V = sqrt(P R)). */
   resistance?: Readonly<Record<string, number>>;
   /** Part ids that are electrolytic capacitors. */
@@ -438,8 +487,12 @@ export interface ExplainContext {
   sw?: { loadName: string; rb: number; rpin: number; vpin: number; vfan: number; rfan: number; beta: number; icLimit: number; pRated: number; part: string };
   fet?: { part: string; vgs: number; vstrip: number; rstrip: number; vth: { minimum: number; typical: number; maximum: number }; theta: number; vleak: number; rpd: number };
   gate?: { nDiodes: number; rc: number; rl: number; vcc: number; vlow: number; hasPulldown: boolean };
-  amp?: { r1: number; r2: number; rc: number; re: number; vcc: number; rsrc: number; rload: number; beta: { low: number; mid: number; high: number } };
-  ce?: { rb: number; rc: number; beta: number; vcc: number; vbe: number };
+  amp?: { r1: number; r2: number; rc: number; re: number; vcc: number; rsrc: number; rload: number; beta: { low: number; mid: number; high: number }; cin?: boolean; cout?: boolean; cinRev?: boolean; coutRev?: boolean; swapQ?: boolean; dc?: { b: number; e: number; c: number } };
+  ce?: { rb: number; rc: number; beta: number; vcc: number; vbe: number; joined?: boolean };
+  /** Chapter 6: the op-amp and comparator channels on the board (as built) and the ticket's fixed figures. */
+  oa?: OaCtx;
+  /** Chapter 9: the repair ticket's gadget figures. */
+  rep?: RepCtx;
   /** How many failures the player already had on this ticket (the first burn teaches the cause, a repeat gives the worked formula). */
   prior?: number;
 }
@@ -456,17 +509,155 @@ function named(e: Explained, ctx: ExplainContext): Explained {
   const nameOf = ctx.miss.names[uid] ?? uid;
   return { key: e.key, vars: { ...e.vars, part: nameOf, Part: capFirst(nameOf) } };
 }
+/** Chapter 6: one op-amp (or comparator) channel as built. `rfMinus` / `rfPlus`: resistance from its OUT to its - / + input (0 = none); `rIn`: from the ticket's IN pad to its - input;
+ *  `capFb`: a capacitor from OUT to the - input; `pinPlus`: the + input's pin number; `gbw` (Hz) and `sr` (V/s) from the catalogue (0 for a comparator). */
+export interface OaChannel { part: string; pinPlus: number; rfMinus: number; rfPlus: number; rIn: number; rToGnd: number; capFb: boolean; gbw: number; sr: number }
+export interface OaCtx { ticket: string; amps: OaChannel[]; rs: number; pullup: boolean; heat?: [number, number][] }
+/** Chapter 6 failures in plain words, from what the bench measured and what is on the board. Null when the failure is not one of theirs. */
+function explainChapter6(f: BenchFailure, ctx: ExplainContext): Explained | null {
+  const o = ctx.oa; if (!o || ctx.miss?.mode !== 'opamp') return null;
+  const v = f.vars, id = String(v.id ?? ''), value = Number(v.value), cond = String(v.cond ?? '');
+  const miss = f.key === 'bench.level.fail' || f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan';
+  const latched = o.amps.find((a) => a.rfPlus > 0 && a.rfMinus === 0);
+  if (o.ticket === '6-1' && miss && (id === 'gain' || id === 'centre')) {
+    if (latched) return { key: 'explain.oa.latched', vars: { pin: latched.pinPlus } };
+    if (id === 'centre') return { key: 'explain.oa.stuck', vars: { v: sig(value) } };
+    if (value < 0.05) return { key: 'explain.oa.gainNone', vars: { value: sig(value) } };
+    return { key: 'explain.oa.gain', vars: { value: sig(value), gain: sig(value / 0.02), want: '47 (+-5 %)', rs: si(o.rs, 'Ω') } };
+  }
+  if (o.ticket === '6-2' && miss && /^out/.test(id)) {
+    const emf = Number(/([\d.]+) V/.exec(cond)?.[1] ?? NaN), ratio = value / emf, a = o.amps[0];
+    if (!Number.isFinite(ratio)) return null;
+    if (ratio < 0 && Math.abs(ratio) > 1.6) return { key: 'explain.oa.sign', vars: { value: sig(value), emf: sig(emf) } };
+    if (a && a.rIn > 0) return { key: 'explain.oa.loaded', vars: { value: sig(value), emf: sig(emf), pct: sig(Math.abs(ratio) * 50, 2), rs: si(o.rs, 'Ω'), rin: si(a.rIn, 'Ω') } };
+    return { key: 'explain.oa.ratio', vars: { value: sig(value), emf: sig(emf), ratio: sig(ratio) } };
+  }
+  if (o.ticket === '6-3' && f.key === 'bench.mask.fail') {
+    const fq = Number(v.f), lo = Number(v.lo), a = o.amps.filter((x) => x.rfMinus > 0 && x.gbw > 0).map((x) => ({ x, g: x.rfMinus / Math.max(x.rIn || x.rToGnd || 1, 1) })).sort((p, q) => q.g - p.g)[0];
+    if (fq >= 2000 && value < lo && a && a.g > 1) {
+      const bw = a.x.gbw / (1 + a.g), g2 = Math.sqrt(a.g);
+      return { key: 'explain.oa.gbw', vars: { f: sig(fq), value: sig(value), part: a.x.part, gbw: si(a.x.gbw, 'Hz'), gain: sig(a.g), bw: si(bw, 'Hz'), g2: sig(g2, 2), bw2: si(a.x.gbw / (1 + g2), 'Hz') } };
+    }
+    return { key: 'explain.oa.flat', vars: { f: sig(fq), value: sig(value), lo: sig(lo), hi: sig(Number(v.hi)) } };
+  }
+  if (o.ticket === '6-4' && miss && (id === 'swing' || id === 'thd')) {
+    const a = o.amps.find((x) => x.sr > 0 && x.sr < 3.14e6);
+    if (a) return { key: 'explain.oa.slew', vars: { part: a.part, slew: sig(a.sr / 1e6) } };
+    if (id === 'swing') return { key: 'explain.oa.gain', vars: { value: sig(value), gain: sig(value / 4), want: '5 (19 to 21 V peak to peak)', rs: si(o.rs, 'Ω') } };
+    return null;
+  }
+  if (o.ticket === '6-5' && miss) {
+    if (id === 'high') return { key: 'explain.oa.pullup', vars: { value: sig(value) } };
+    if (id === 'flips') return { key: value > 2 && !o.amps.some((x) => x.rfPlus > 0) ? 'explain.oa.chatter' : 'explain.oa.never', vars: { value: sig(value) } };
+    if ((id === 'off' || id === 'on') && o.heat && Number.isFinite(value)) {
+      const p = o.heat; let tc = p[p.length - 1]![1];
+      for (let k = 1; k < p.length; k++) if (value <= p[k]![0]) { const [t0, y0] = p[k - 1]!, [t1, y1] = p[k]!; tc = y0 + ((value - t0) / (t1 - t0)) * (y1 - y0); break; }
+      return { key: id === 'off' ? 'explain.oa.trip.off' : 'explain.oa.trip.on', vars: { tc: sig(tc) } };
+    }
+    return null;
+  }
+  if (o.ticket === '6-6' && miss && (id === 'vpp' || id === 'centre')) {
+    const drift = o.amps.some((x) => x.capFb && x.rfMinus === 0);
+    if (drift && id === 'centre') return { key: 'explain.oa.drift', vars: { v: sig(value) } };
+    if (drift) return null;
+    if (id === 'vpp') return { key: 'explain.oa.ramp', vars: { value: sig(value) } };
+    return null;
+  }
+  if (o.ticket === '6-7' && miss && /^v\d$/.test(id)) return { key: 'explain.oa.exam', vars: { value: sig(value), cond, want: sig((Number(v.lo) + Number(v.hi)) / 2) } };
+  return null;
+}
+/** Chapter 9: the repair tickets' gadget figures as the board stands (from the level data and the parts' models; the measured value comes with the failure).
+ *  tape: the motor's stall voltage (I0 Ra), ke (V per rpm) and nominal rpm, the transistor's Vbe at the motor current. cd: the laser's threshold and nominal current.
+ *  crt: the line stage's current, the reservoir capacitance as MARKED on the board, the mains frequency. */
+export interface RepCtx { kind: 'tape' | 'cd' | 'crt' | 'boombox' | 'handheld' | 'vcr' | 'pager'; vStall?: number; ke?: number; rpm?: number; vbe?: number; ith?: number; inom?: number; imax?: number; iLoad?: number; cMarked?: number; f?: number;
+  /** boombox: the player's coupling electrolytic (uid, marked and effective farads, as aged) and the speaker's ohms. */
+  cap?: { part: string; marked: number; eff: number }; rSpk?: number;
+  /** handheld: the contact spring as measured (ohms, aged), what a good one measures, the cells' internal resistance for this test and the cells' open voltage. */
+  spring?: { part: string; r: number; rGood: number }; rCells?: number; rCellsTired?: number; vCells?: number;
+  /** pager: the base resistor as measured (absent: none on the board), the drive pin's high level (the explainer uses the condition's own level: the cell and the pin fall together) and its output resistance, the base-emitter drop, the switch's beta. */
+  rb?: number; rbPart?: string; vDrive?: number; rPin?: number; beta?: number;
+  /** vcr: the fuse on the board (uid, rated amps; absent: none) and the transformer's rms volts. */
+  fuse?: { part: string; irated: number };
+}
+/** Chapter 9 failures in plain words, with the measured number turned into what the customer hears or sees. Null when the failure is not one of theirs. */
+function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
+  const r = ctx.rep; if (!r || ctx.miss?.mode !== 'repair') return null;
+  const v = f.vars, id = String(v.id ?? ''), value = Number(v.value), lo = Number(v.lo), hi = Number(v.hi), cond = String(v.cond ?? '');
+  if (r.kind === 'vcr') {   // R-6: a burnt part that is still on the board, a fuse that was bypassed or the wrong size, a dead rail
+    if (f.key === 'smoke.refused') {
+      const part = String(v.part ?? ''), k = ctx.miss?.kinds?.[part];
+      if (k === 'FUSE') return { key: 'explain.rep.vcr.fuse.burnt', vars: { ...pn(part) } };
+      if (k === 'D') return { key: 'explain.rep.vcr.diode.burnt', vars: { ...pn(part) } };
+    }
+    if (f.key === 'bench.safety.fail' || ((f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan') && id === 'fusecarry')) return { key: 'explain.rep.vcr.nofuse', vars: { lo: 0.3, hi: 1.5 } };
+  }
+  // R-5: a spring fitted with its legs unwired leaves the path from CELLS to VDD open; the island the bench found is the spring's own, not a missing GND (H30)
+  if (r.kind === 'handheld' && f.key === 'bench.floating') return { key: 'explain.rep.handheld.open', vars: r.spring ? pn(r.spring.part) : { part: '', Part: '' } };
+  const nodeNum = (re: RegExp): number => Number(re.exec(cond)?.[1] ?? NaN);
+  const miss = f.key === 'bench.level.fail' || f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan';
+  if (!miss || !Number.isFinite(value)) return null;
+  const condText = cond === '' || cond === 'nominal' || cond === 'battery' || cond === 'disc' ? '' : `, in the ${cond} test`;
+  if (r.kind === 'tape' && id === 'speed') {
+    const vs = r.vStall ?? 1, ke = r.ke ?? 1, nom = r.rpm ?? 1, rpm = Math.max(0, (value - vs) / ke);
+    const vars: Vars = { v: sig(value, 3), rpm: sig(rpm, 3), pct: sig((rpm / nom) * 100, 3), nom, lo: sig(lo, 3), hi: sig(hi, 3), vbe: sig(r.vbe ?? 0.76, 2), vb: sig(3 + (r.vbe ?? 0.76), 3) };
+    return { key: rpm <= 0 ? 'explain.rep.tape.stopped' : value < lo ? 'explain.rep.tape.slow' : 'explain.rep.tape.fast', vars };
+  }
+  if (r.kind === 'cd' && id === 'laser') {
+    const vars: Vars = { ma: value < 1e-6 ? 0 : sig(value * 1000, 3), lo: sig(lo * 1000, 3), hi: sig(hi * 1000, 3), ith: sig((r.ith ?? 0) * 1000, 3), inom: sig((r.inom ?? 0) * 1000, 3), imax: sig((r.imax ?? 0) * 1000, 3) };
+    return { key: value < 1e-3 ? 'explain.rep.cd.none' : value < (r.ith ?? 0) ? 'explain.rep.cd.dark' : value < lo ? 'explain.rep.cd.dim' : 'explain.rep.cd.hot', vars };
+  }
+  if (r.kind === 'crt' && id === 'ripple') {
+    const i = r.iLoad ?? 0, t = 1 / (2 * (r.f ?? 50)), q = i * t, cEff = value > 0 ? q / value : 0, cm = r.cMarked ?? 0;
+    const vars: Vars = { ripple: sig(value, 3), lim: sig(hi, 3), cond: condText, iMA: sig(i * 1000, 3), t: sig(t * 1000, 3), q: sig(q * 1e6, 3), cEff: si(cEff, 'F'), cMarked: cm > 0 ? si(cm, 'F') : '-', cNeed: si(q / hi, 'F') };
+    return { key: cm > 0 && cEff < 0.5 * cm ? 'explain.rep.crt.dried' : 'explain.rep.crt.small', vars };
+  }
+  if (r.kind === 'crt' && id === 'mean') return { key: 'explain.rep.crt.mean', vars: { value: sig(value, 3), lim: sig(lo, 3), cond: condText } };
+  if (r.kind === 'boombox' && id === 'level') {
+    const f0 = nodeNum(/([\d.]+) kHz/) * 1000 || nodeNum(/([\d.]+) Hz/), c = r.cap, rl = r.rSpk ?? 8;
+    const vars: Vars = { vpp: si(value, 'V'), lo: sig(lo, 3), hi: sig(hi, 3), cond: condText, f: si(f0, 'Hz'), rl };
+    if (c && Number.isFinite(f0) && c.eff > 0) {
+      const xc = 1 / (2 * Math.PI * f0 * c.eff);
+      Object.assign(vars, { ...pn(c.part), cm: si(c.marked, 'F'), ce: si(c.eff, 'F'), xc: sig(xc, 3), pct: sig((rl / dmath.hypot(rl, xc)) * 100, 3) });
+      if (value < lo) return { key: c.eff < 0.2 * c.marked ? 'explain.rep.boombox.open' : xc > rl / 2 ? 'explain.rep.boombox.small' : 'explain.rep.boombox.stage', vars };
+    }
+    return { key: value > hi ? 'explain.rep.boombox.loud' : 'explain.rep.boombox.stage', vars };
+  }
+  if (r.kind === 'handheld' && (id === 'reset' || id === 'screen' || id === 'contact')) {
+    const sp = r.spring, rc = sp?.r ?? 0, rcell = /tired/.test(cond) ? (r.rCellsTired ?? r.rCells ?? 0.292) : (r.rCells ?? 0.292), vc = r.vCells ?? 3, i = id === 'contact' ? value / Math.max(1e-9, rc) : (vc - value) / Math.max(1e-9, rcell + rc);
+    const vars: Vars = { ...(sp ? pn(sp.part) : { part: '', Part: '' }), v: sig(value, 3), lo: sig(lo, 3), vc: sig(vc, 3), rc: sig(rc, 3), rGood: sig(sp?.rGood ?? 0.05, 3), i: si(i, 'A'), dv: si(i * rc, 'V'), dvGood: si(i * (sp?.rGood ?? 0.05), 'V'), cond: condText };
+    if (id === 'contact') Object.assign(vars, { dv: si(value, 'V'), hi: sig(hi, 3) });
+    if (id === 'contact' && value < lo) return { key: 'explain.rep.handheld.bypass', vars };
+    if (value < 0.2 && id !== 'contact') return { key: 'explain.rep.handheld.dead', vars };   // the chip gets nothing at all: the cells are cut off from VDD
+    if (sp && rc >= 1) return { key: id === 'reset' ? 'explain.rep.handheld.reset' : id === 'contact' ? 'explain.rep.handheld.contact' : 'explain.rep.handheld.screen', vars };
+    return { key: 'explain.rep.handheld.other', vars };
+  }
+  if (r.kind === 'pager' && (id === 'out' || id === 'ripple' || id === 'drive')) {
+    const vin = nodeNum(/cell ([\d.]+) V/) || 1.5, ib = r.rb !== undefined ? Math.max(0, (vin - (r.vbe ?? 0.7)) / (r.rb + (r.rPin ?? 100))) : 0;
+    const vars: Vars = { ...(r.rbPart ? pn(r.rbPart) : { part: '', Part: '' }), v: sig(value, 3), lo: sig(lo, 3), hi: sig(hi, 3), vin: sig(vin, 3), cond: condText, ib: si(ib, 'A'), rb: r.rb !== undefined ? si(r.rb, 'Ω') : '-', need: sig(0.1 / (r.beta ?? 100) * 1000, 2) };
+    if (id === 'ripple') return { key: 'explain.rep.pager.ripple', vars };
+    if (id === 'drive') { Object.assign(vars, { ib: si(value, 'A'), lo: sig(lo * 1000, 2), hi: sig(hi * 1000, 2) }); return { key: value < lo && (r.rb ?? 0) > 0 && (r.rb ?? 0) < 2000 && value < 0.5 * lo ? 'explain.rep.pager.bypass' : 'explain.rep.pager.nobias', vars }; }
+    if (value < 1.7) return { key: r.rb === undefined ? 'explain.rep.pager.nobase' : ib * 1000 < 0.5 ? 'explain.rep.pager.nodrive' : 'explain.rep.pager.idle', vars };
+    return { key: value < lo ? 'explain.rep.pager.weak' : 'explain.rep.pager.high', vars };
+  }
+  if (r.kind === 'vcr' && (id === 'logic' || id === 'headroom') && value < 0.5) {
+    const fz = r.fuse;
+    return { key: fz && fz.irated < 0.9 ? 'explain.rep.vcr.smallfuse' : 'explain.rep.vcr.dead', vars: { ...(fz ? pn(fz.part) : { part: '', Part: '' }), v: sig(value, 3), a: fz ? sig(fz.irated, 2) : '-', cond: condText } };
+  }
+  return null;
+}
 function explainRaw(f: BenchFailure, ctx: ExplainContext): Explained {
   const v = f.vars, part = String(v.part ?? '');
   const num = (k: string): number => Number(v[k]);
+  const e9 = explainRepair(f, ctx); if (e9) return e9;
   const e4 = explainChapter4(f, ctx); if (e4) return e4;
   const e5 = explainChapter5(f, ctx); if (e5) return e5;
+  const e6 = explainChapter6(f, ctx); if (e6) return e6;
   switch (f.key) {
     case 'rating.resistor.power': case 'smoke.resistor': {
       const r = ctx.resistance?.[part];
       if (r === undefined) break;
       const p = num('value' in v ? 'value' : 'P'), rated = num('limit' in v ? 'limit' : 'Prated');
-      return explainResistorPower({ part, v: Math.sqrt(p * r), r, p, rated });
+      return explainResistorPower({ part, v: Math.sqrt(p * r), r, p, rated, values: ctx.binValues?.[part] });
     }
     case 'rating.cap.voltage': if (ctx.electrolytic?.includes(part)) {
       const vv = num('value'), lim = num('limit');

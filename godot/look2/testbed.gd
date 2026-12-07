@@ -29,7 +29,7 @@ const DEVICES := [
 				"do": [["delete", "res-cf"], ["wire", [4, 7], [8, 7]]]},
 		]},
 	# 0.6 (D-testbed-06): the phone charger stage that 0.5 cut, and two everyday devices loaded on a host ticket's bench
-	{"id": "charger", "ticket": "4-1", "safety": true, "name": "Phone charger stage", "what": "Mains through a transformer, a bridge of four diodes and a 1000 uF capacitor: smooth DC for the phone.",
+	{"id": "charger", "ticket": "4-1", "safety": true, "name": "Phone charger stage", "what": "Mains through a transformer, a bridge of four diodes and a 1000 µF capacitor: smooth DC for the phone.",
 		"breaks": [
 			{"id": "no_cap", "name": "Remove the smoothing capacitor", "what": "The bridge alone gives bumps at 100 Hz, not DC. Watch the scope.",
 				"do": [["delete", "cap-el"]]},
@@ -43,11 +43,11 @@ const DEVICES := [
 			{"id": "wiper_off", "name": "Wiper wire off", "what": "The base floats: the strip goes dark whatever the knob says.",
 				"do": [["unwire_at", [10, 8]]]},
 		]},
-	{"id": "relay_timer", "ticket": "1-3", "board": "relay_timer", "name": "Relay timer", "what": "4.7 k charges 220 uF; a transistor follows it; at 40 mA, about 2 s after power-on, the relay clicks and switches the heater on.",
+	{"id": "relay_timer", "ticket": "1-3", "board": "relay_timer", "name": "Relay timer", "what": "4.7 k charges 220 µF; a transistor follows it; at 40 mA, about 2 s after power-on, the relay clicks and switches the heater on.",
 		"breaks": [
 			{"id": "no_cap", "name": "Remove the capacitor", "what": "Nothing to charge: the relay clicks at once.",
 				"do": [["delete", "cap-el"]]},
-			{"id": "big_c", "name": "Swap 220 uF for 470 uF", "what": "About twice the capacitance, so about twice the wait: the relay clicks at about 4.2 s instead of 2 s.",
+			{"id": "big_c", "name": "Swap 220 µF for 470 µF", "what": "About twice the capacitance, so about twice the wait: the relay clicks at about 4.2 s instead of 2 s.",
 				"do": [["value_at", 6, 6, 0.00047]]},
 		]},
 ]
@@ -57,6 +57,19 @@ static func device(id: String) -> Dictionary:
 	return {}
 
 ## Open `id` on the free bench: the ticket's board in the sandbox, its reference fix built, power off, time running.
+## 0.7 (Sigrid, CRITIQUE-0.6): the device's own shell around its board, opened, lid set aside; no repair tag (nobody brought it in).
+static func _shell(wb, id: String, name: String) -> void:
+	if wb.board == null: return
+	if wb.case_node: wb.case_node.queue_free(); wb.case_node = null
+	var c := DeviceCase.new(); wb.board_root.add_child(c)
+	c.build(Vector2((wb.board.w + 3) * wb.P, (wb.board.h + 3) * wb.P), "tb-" + id, name, "the testbed")
+	c.global_position = wb.board.to_global(Vector3((wb.board.w - 1) * wb.P * 0.5, 0, (wb.board.h - 1) * wb.P * 0.5))
+	c.set_state("open", false)
+	if c.tag: c.tag.visible = false
+	if c.tag_string: c.tag_string.visible = false
+	c.front_brand("tb-" + id)
+	wb.case_node = c
+
 static func load_device(wb, id: String) -> bool:
 	var d := device(id)
 	if d.is_empty(): return false
@@ -67,6 +80,7 @@ static func load_device(wb, id: String) -> bool:
 	b.set_power(false)
 	if not b.open_ticket(str(d.ticket)): return false
 	wb._after_open()   # Sigrid (0.6): the host ticket's own board and connectors; the 3D bench kept 5-1's (a fan where 5-2's strip is, FAN and COLL labels)
+	_shell(wb, id, str(d.name))
 	var ok := true
 	if d.has("board"):
 		# a board that is not the ticket's own repair (src/data/testbed.ts through the testbedBoard query), on the host ticket's bench

@@ -2,6 +2,64 @@
 
 All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow publishes the section whose heading contains `[x.y.z]`.
 
+## [0.7.0] - 2026-12-08 · "New Look"
+The bench has a new look: leads lie like leads, every instrument and case is redrawn, and idea cards come before new ideas. Chapter 6 and seven repair jobs on old gadgets are in.
+
+### Added
+- Chapter 6, Op-Amp Alley, on the 3D bench: 6-1 Mic Preamp, 6-2 Sensor Buffer, 6-3 Studio Preamp, 6-4 Big Swing, 6-5 Thermostat, 6-6 Ramp and the exam 6-7 Summing Amp. Next job runs from 5-5 to 6-1 and on to 6-7. The engine gains op-amp and comparator models checked against datasheet tables, and a probe whose resistance follows the temperature.
+- Chapter 9, Repairs, seven jobs on old gadgets, each drawn around its own board. Each has one fault, a wrong fix that stays broken and says why, and a gadget that works again when the fix is right. In a campaign they open after chapter 6.
+  - R-1 cassette player plays slow: measure the motor and fix the part that sets its speed.
+  - R-2 CD player is dark: measure the laser current.
+  - R-3 television: read the safety card, discharge the tube and the filter capacitor, then fix it. The bench refuses anything unsafe and says why.
+  - R-4 boombox: the right speaker is silent. Trace the signal against the good left channel and find the open coupling capacitor. The cassette door and the speaker cones are drawn.
+  - R-5 handheld game: it plays, then dims and restarts when the sound comes on. The battery spring has corroded and drops volts under load; choose a steel or a gold spring.
+  - R-6 video recorder (mains): read the safety card; the set stays behind the isolation box. The fuse has opened, and a shorted bridge diode is the reason. A glass fuse shows a gap and soot when blown. The front display shows a clock when the set is fixed.
+  - R-7 pager: it stays silent. A boost converter makes its supply from a 1.5 V cell, and an open base resistor starves the switch. The message shows on its screen when it is fixed.
+- Idea cards before every job that brings in something new (46 cards for chapters 1 to 6, and cards for each repair). Each draws values from the solver and has a live demo. "How it works" (I, or LT on a pad) shows them again.
+- A stored charge in the engine: a capacitor keeps its volts after power-off until a discharge tool takes them away. Capacitor heat is current squared times ESR, so a good capacitor no longer smokes on inrush at 253 V.
+- The bench tool ladder: the thermal camera and the scope's second channel join the condition dial.
+- Ctrl+Shift+wheel on a part, or RT with LB or RB on a pad, steps its value by ten. Shift+wheel also works on a part in your hand.
+- The supply's AMPS display shows the supply's own current.
+- `make run SAVE=fresh` and `SAVE=continue` play on a separate save under build/fresh-data. `make run LEVEL=<id>` opens one job without touching a save. Makefile targets: run, test, flows, build, export, shots, clean, help.
+- Tests: look2_wires_flow (every lead, wire and cable sampled against every solid), look2_repairs_flow, look2_ch6_flow, look2_pins_flow, look2_ticket_flow, look2_play_fixes_flow, primer_flow, look2_wirepix_flow. `scripts/flows.sh` runs 34 flows.
+- The site has chapter 6 and a macOS download tile. The wiki has chapter 6 and the seven repair jobs, each with a picture from this build.
+
+### Changed
+- Leads are ropes. A lead settles under gravity on a worker thread, lies on the mat, crosses a case wall once at a guide and does not pass through an instrument, a case or a board. A lead you move keeps its old line until the new curve is laid. Jumpers on the board hop over parts.
+- The instruments, cases and mat are redrawn: scope, supply and meter with faceplates and engraved labels, a parts bin with printed tabs, a lamp over the work. Each job has its own case colour. The testbed devices each stand in their own open shell, with the name on the front wall.
+- The work view puts the board first: the open case is 38 to 41 % of the width, the scope's top line is in frame, the bin's tags clear the ticket. Key 1 shows the whole bench. Zoomed in so far that the bin leaves the screen, key 2 brings it back.
+- The camera: the wheel only zooms, one drag does one thing, a window resize keeps the text size, and the camera never ends up inside or behind an instrument.
+- The ticket scrolls instead of shrinking and stops above the parts bin. A failed check names the part, not the probe expression. A result shows under the checks. A distortion row reads in percent, a time row in seconds, a current in its own unit.
+- The title is a plate over the bench. The live auto-check is not a TEST: a failed auto run costs nothing off the tip and never switches the power on.
+- 4-4 and 6-6, your own bench, have a front panel of their own. Exam tickets carry a drawn card with every given on it.
+- The TIP120 model meets the datasheet's minimum gain.
+- A wheel over a placed part zooms; the part's value changes with Shift+wheel, so a zoom no longer changes a resistor unseen.
+- Opening the ticket that is already open starts it over; Jobs says so when it brings an unfinished board back.
+- Many job texts say what is on the board, in numbers the solver prints: 1-1's open line says which wire to take out, 1-3's joined net, the 5-4 and 5-5 causes, chapter 6 and the repairs.
+
+### Fixed
+- 2-2's distance answer locked on entry and could not be changed (H1).
+- 4-2 and 4-4: a valid build failed Test with "couldn't get a steady reading" on rounding noise (H2, H13).
+- 5-5 named a resistor of 568 kohm for an exam whose answer is 565 kohm (H14).
+- Raw numbers in failure text ("2.87e-10 V") and wrong units ("1.04 %" for seconds, "kuA", "uA") (H3, H12, H15).
+- Wires drawn in 1-3, 1-4 and 1-5 did not show in 3D (H4).
+- IC pin rings sat under the chip body and a click landed on the wrong hole (H18).
+- View keys were swallowed by an autofocused prediction field, and results hid below the ticket's fold (H22, H23).
+- The 6-7 exam printed no input values, so its predictions could not be worked out (H25).
+- R-5: the corroded spring could not be fixed, and the cause text blamed GND (H29, H30). R-4's live panel was green on a wrong fix (H32). R-6's Test did nothing before a reading, and a burnt fuse had no name in its tip (H39 to H43). R-7's panel said "Silent" after the pass and read 3.95 V instead of 3.29 V once the live clock passed 1 s (H31, H53). The meter's dash row shows when it has no reading (H54). A refusal shows inside the ticket (H52).
+- Schematic labels sit clear of symbols and of each other.
+- A fresh part fitted over one that arrived burnt turned burnt again through undo and redo.
+
+### Known gaps
+- No coach UI in the new look: the coach lines are not shown on any ticket (H51).
+- The meter's range knob can only be reached in view 5 (H55).
+- On R-5 and R-7 the "SERVICE TRAY" label is partly covered and the toolbar runs over the meter's buttons.
+- On R-6 the scope's ground lead sometimes logs "no clean curve" while you drag it.
+- Pad and touch were not hand-tested on the gadget jobs R-4 to R-7.
+- No sound pass: nobody has listened to the new sounds, the R-5 beeper included.
+- Chapters 7 and 8 are not built.
+- The look sweep scored 43 views at a mean of 7.0 in round 4; 4-4, 6-6 and 6-7 were under 7 then, and round 5 changed them without a new score.
+
 ## [0.6.0] - 2026-11-23 · "One Bench"
 All five chapters play on the 3D bench. The wallet buys something. The testbed has six devices.
 

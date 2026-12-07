@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://circuits.blackmetal.tech/assets/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The CIRCUITS workbench: a camera flash fixed and passed, the scope showing the charging curve">
+<meta property="og:image:alt" content="The CIRCUITS workbench: a pager repaired, its message on the screen, the board on its tray with the scope and meter">
 <meta property="og:url" content="https://circuits.blackmetal.tech/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://circuits.blackmetal.tech/assets/og.jpg">
@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="home">
-<header class="nav"><a class="logo" href="./">CIRCUITS</a><nav><a href="#job">How it plays</a><a href="#chapters">Chapters</a><a href="wiki/">Wiki</a><a href="#download" class="btn mini">Download</a></nav></header>
+<header class="nav"><a class="logo" href="./">CIRCUITS</a><nav><a href="#job">How it plays</a><a href="#chapters">Chapters</a><a href="#repairs">Repairs</a><a href="wiki/">Wiki</a><a href="#download" class="btn mini">Download</a></nav></header>
 
 <main>
 <section class="hero wrap" id="top">
@@ -32,7 +32,7 @@
     <h1>CIRCUITS</h1>
     <p class="tag-line">Fix broken electronics on your own bench.</p>
     <p class="lede">Customers bring broken devices. You open the case, measure, find the faulty part, fix it and hand it back. A circuit simulator sets every number you read.</p>
-    <p class="cta"><a class="btn go" id="dl-main" href="https://github.com/blackmetaltech/circuits/releases/latest"><b id="dl-main-label">Download v0.6.0</b><span id="dl-main-sub">Linux, Windows, macOS (untested) · free</span></a> <a class="btn" href="wiki/">Wiki</a></p>
+    <p class="cta"><a class="btn go" id="dl-main" href="https://github.com/blackmetaltech/circuits/releases/latest"><b id="dl-main-label">Download v0.7.0</b><span id="dl-main-sub">Linux, Windows, macOS (untested) · free</span></a> <a class="btn" href="wiki/">Wiki</a></p>
   </div>
   <figure class="screen hero-clip">
     <video autoplay muted loop playsinline preload="metadata" poster="assets/job-loop-poster.jpg" width="960" height="540" aria-label="One job on the bench: the camera flash arrives, the case opens, the timing capacitor is stepped from 22 to 100 microfarad, and the bench test passes">
@@ -50,9 +50,9 @@
     <ol class="steps">
       <li><figure class="screen"><img src="assets/step-arrives.jpg" alt="A camera flash sits closed on the bench next to its repair ticket" width="960" height="540" loading="lazy"></figure>
         <p><b>The device arrives.</b> Read the ticket. The customer waits at the counter.</p></li>
-      <li><figure class="screen"><img src="assets/step-measure.jpg" alt="The meter reads 3.35 V at the weather station's output" width="960" height="540" loading="lazy"></figure>
+      <li><figure class="screen"><img src="assets/step-measure.jpg" alt="The meter reads 2.76 V at the weather station's output, below the 3.3 V it should give" width="960" height="540" loading="lazy"></figure>
         <p><b>Open it and measure.</b> Put the meter or the scope on it before you change anything.</p></li>
-      <li><figure class="screen"><img src="assets/step-fix.jpg" alt="Close-up of the flash board after the capacitor was changed; the ticket is stamped passed" width="960" height="540" loading="lazy"></figure>
+      <li><figure class="screen"><img src="assets/step-fix.jpg" alt="Top view of the flash board in its open case after the timing capacitor was changed" width="960" height="540" loading="lazy"></figure>
         <p><b>Fix it.</b> Swap the wrong value, add the missing part, rewire. Then run the bench test.</p></li>
       <li><figure class="screen"><img src="assets/step-pass.jpg" alt="Top view after a pass: current beads on the wires and the ticket stamped passed" width="1280" height="720" loading="lazy"></figure>
         <p><b>Hand it back.</b> Pass first time and the customer tips. A burnt part comes out of your pay.</p></li>
@@ -86,33 +86,46 @@
 
 <section class="band" id="chapters">
   <div class="wrap">
-    <h2>Five chapters, 23 jobs</h2>
+    <h2>Six chapters, 30 jobs</h2>
     <p class="sub">Each chapter ends in an exam: predict the numbers first, then build it and let the bench measure.</p>
     <ol class="tickets">
-      <li class="tk"><img src="assets/ch1.jpg" alt="The pocket torch on the bench with the parts box" width="1280" height="720" loading="lazy">
+      <li class="tk"><img src="assets/ch1.jpg" alt="The pocket torch with its LED lit in the open case on the bench, the parts box at the left and the multimeter at the right" width="1280" height="720" loading="lazy">
         <div><p class="tk-no">Chapter 1</p><h3>First Light</h3><p>Ohm's law, LED current, power ratings and a tired battery.</p><p class="jobs">Torch · Tail-light · Hot Resistor · Tired Battery · Exam</p></div></li>
-      <li class="tk"><img src="assets/ch2.jpg" alt="The weather station board with the meter on its output" width="1280" height="720" loading="lazy">
+      <li class="tk"><img src="assets/ch2.jpg" alt="The weather station board in its white case, the scope and the meter behind it" width="1280" height="720" loading="lazy">
         <div><p class="tk-no">Chapter 2</p><h3>Divide &amp; Measure</h3><p>Dividers under load, a bridge balanced to zero, and a sealed box measured and copied.</p><p class="jobs">Sensor Reference · Cable Fault · Black Box · Exam</p></div></li>
-      <li class="tk"><img src="assets/ch3.jpg" alt="The camera flash board with the scope trace of its timer" width="1280" height="720" loading="lazy">
+      <li class="tk"><img src="assets/ch3.jpg" alt="The camera flash board in its case with the scope showing the charging curve of its timer" width="1280" height="720" loading="lazy">
         <div><p class="tk-no">Chapter 3</p><h3>Charge</h3><p>RC timing, a filter for a bouncing button, a relay's pull-in current and shared charge.</p><p class="jobs">Flash Timer · Debounce · Relay Pull-in · Exam</p></div></li>
-      <li class="tk"><img src="assets/ch4.jpg" alt="The wall adapter behind the simulated isolation transformer, with the safety card on the ticket" width="1280" height="720" loading="lazy">
+      <li class="tk"><img src="assets/ch4.jpg" alt="The wall adapter board in its case, with the simulated isolation transformer behind it on the right" width="1280" height="720" loading="lazy">
         <div><p class="tk-no">Chapter 4</p><h3>Mains &amp; Rectifiers</h3><p>Transformer, bridge and ripple behind a simulated isolated mains, Zener rails, regulator heat, an LM317.</p><p class="jobs">Wall Wart · Zener Shunt · Hot Regulator · Bench Supply · Exam</p></div></li>
       <li class="tk"><img src="assets/ch5.jpg" alt="The LED strip driver with a logic-level MOSFET" width="1280" height="720" loading="lazy">
         <div><p class="tk-no">Chapter 5</p><h3>Switches &amp; Gain</h3><p>A transistor switch and its flyback diode, a 3.3 V MOSFET gate, a NAND from parts, a one-transistor preamp.</p><p class="jobs">Fan Driver · 3.3 V Gate · Gate Builder · Synth Preamp · Exam</p></div></li>
+      <li class="tk"><img src="assets/ch6.jpg" alt="6-4 fixed and powered: the scope shows a 20 V peak-to-peak sine, the supply reads 15.00 V and 0.003 A, the op-amp board in its open case, LM741 and TL072 in the parts box" width="1280" height="720" loading="lazy">
+        <div><p class="tk-no">Chapter 6</p><h3>Op-Amp Alley</h3><p>Op-amps on ±12 V and ±15 V rails: gain set by two resistors, a buffer for a weak sensor, bandwidth, slew, a thermostat with hysteresis, an integrator.</p><p class="jobs">Mic Preamp · Sensor Buffer · Studio Preamp · Big Swing · Thermostat · Ramp · Exam</p></div></li>
     </ol>
     <h3 class="planned-head">Planned</h3>
     <p class="sub">Designed on paper and not built yet.</p>
     <ul class="planned">
-      <li><b>Chapter 6 · Op-Amp Alley</b><span>Amplifiers, comparators, an integrator.</span></li>
       <li><b>Chapter 7 · Tone &amp; Resonance</b><span>Filters, resonance and Q, a Bode plotter.</span></li>
       <li><b>Chapter 8 · Oscillate</b><span>A 555, an oscillator, a buck converter, a synth voice.</span></li>
     </ul>
   </div>
 </section>
 
-<section class="band dark" id="free">
+<section class="band dark" id="repairs">
+    <div class="wrap">
+      <h2>Repairs on old gadgets</h2>
+      <p class="sub">Seven jobs on things people still love, each with one fault: a cassette player, a CD player, a television, a boombox, a handheld game, a video recorder and a pager. Measure before you replace anything.</p>
+      <ol class="tickets repairs">
+        <li class="tk"><img src="assets/rep-R-4.jpg" alt="The boombox repair fixed: the open coupling capacitor replaced, both speakers play, the scope shows a clean sine" width="1280" height="720" loading="lazy"><div><p class="tk-no">R-4</p><h3>Boombox</h3><p>One speaker is silent. Trace the signal against the good channel to the open coupling capacitor.</p></div></li>
+        <li class="tk"><img src="assets/rep-R-5.jpg" alt="The handheld game repair fixed: the lit game screen above its board, with the new battery spring" width="1280" height="720" loading="lazy"><div><p class="tk-no">R-5</p><h3>Handheld game</h3><p>It dims and restarts when the sound comes on. A corroded battery spring drops volts under load.</p></div></li>
+        <li class="tk"><img src="assets/rep-R-6.jpg" alt="The video recorder repair fixed: the clock lit on the front panel, the board in front on its tray" width="1280" height="720" loading="lazy"><div><p class="tk-no">R-6</p><h3>Video recorder</h3><p>Mains behind a simulated isolation box. The fuse opened: find out why before you replace it.</p></div></li>
+        <li class="tk"><img src="assets/rep-R-7.jpg" alt="The pager repair fixed: the message on its screen and a lit lamp, the board and the scope beside it" width="1280" height="720" loading="lazy"><div><p class="tk-no">R-7</p><h3>Pager</h3><p>It stays silent. An open base resistor starves the switch of a boost converter.</p></div></li>
+      </ol>
+    </div>
+  </section>
+  <section class="band dark" id="free">
   <div class="wrap split rev">
-    <figure class="screen"><img src="assets/free.jpg" alt="The free bench: an open board with parts placed, the supply, scope and meter" width="1280" height="720" loading="lazy"></figure>
+    <figure class="screen"><img src="assets/free.jpg" alt="The free bench: an open board on the mat, the parts drawer, a fan, the supply, scope and meter" width="1280" height="720" loading="lazy"></figure>
     <div>
       <h2>The free bench</h2>
       <p class="sub">No ticket, no customer. Any part from the catalogue, the bench supply, the scope and the meter. Build what you like and keep it in one of three save slots.</p>
@@ -124,10 +137,11 @@
 <section class="band" id="download">
   <div class="wrap">
     <h2>Download</h2>
-    <p class="sub">Free. Unzip and play. Pre-alpha: five chapters and 23 jobs are built; chapters 6 to 8 are planned.</p>
+    <p class="sub">Free. Unzip and play. Pre-alpha: six chapters, 30 jobs and seven repair jobs are built; chapters 7 and 8 are planned.</p>
     <div class="platforms">
-      <a class="plat" id="dl-linux" href="https://github.com/blackmetaltech/circuits/releases/latest"><b>Linux</b><span>x86_64 · zip</span></a>
+      <a class="plat" id="dl-linux" href="https://github.com/blackmetaltech/circuits/releases/latest"><b>Linux</b><span>x86_64 · tar.gz</span></a>
       <a class="plat" id="dl-windows" href="https://github.com/blackmetaltech/circuits/releases/latest"><b>Windows</b><span>x64 · zip</span></a>
+      <a class="plat" id="dl-macos" href="https://github.com/blackmetaltech/circuits/releases/latest"><b>macOS</b><span>Apple silicon and Intel · zip · untested</span></a>
     </div>
     <p class="small">All builds and checksums: <a href="https://github.com/blackmetaltech/circuits/releases/latest">releases on GitHub</a>. <span id="dl-ver"></span></p>
   </div>

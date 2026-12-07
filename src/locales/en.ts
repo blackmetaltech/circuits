@@ -7,6 +7,9 @@ import { simEn } from './sim.en';
 import { ch3En } from './ch3.en';
 import { ch4En } from './ch4.en';
 import { ch5En } from './ch5.en';
+import { ch6En } from './ch6.en';
+import { repairsEn } from './repairs.en';
+import { primersEn } from './primers.en';
 
 export const en: Record<string, string> = {
   ...partsEn,
@@ -14,10 +17,14 @@ export const en: Record<string, string> = {
   ...ch3En,
   ...ch4En,
   ...ch5En,
+  ...ch6En,
+  ...repairsEn,
+  ...primersEn,
   // log lines
   'log.start': '{mentor} left you {stall} on {lane}. The bench is yours: open a ticket to begin.',
   // ticket actions
   'ticket.opened': 'Ticket {id} is open: {title}.',
+  'ticket.resumed': 'Your unfinished board is back.',
   'ticket.closed': 'Ticket {id} is closed. Back at the counter.',
   'ticket.needId': 'openTicket needs a ticket id, for example 0-0.',
   'ticket.unknown': "There is no ticket '{id}'. Tickets you can open: {known}.",
@@ -32,9 +39,12 @@ export const en: Record<string, string> = {
   'ticket.0-0.hint.equation': 'Ohm\'s law across the resistor: R = (battery {vBat} V - LED {vLed} V) / {iWant} A, about {r} ohm. Pick the closest value in the bin.',
   // chapter 1 "First Light" (tickets 1-1 .. 1-5): cards, specs, hints and Wren's coach steps
   'ticket.1-1.title': 'Torch',
-  'ticket.1-1.brief': "{customer}'s torch is dead and {customer} is ten. Put a red LED on the 9 V battery so it glows and never burns out. {mentor} says: an LED has no resistance of its own, so you must add some.",
+  'ticket.1-1.onboard': 'On the board: a 9 V battery.',
+  'ticket.1-2.onboard': 'On the board: a 9 V battery.',
+  'ticket.1-3.onboard': 'On the board: a 50 Ω heater, OUT to GND. The supply gives 12 V at IN.',
+  'ticket.1-1.brief': "{customer}'s torch is dead and {customer} is ten. Put a red LED on the 9 V battery so it glows and never burns out. {mentor} says: an LED does not limit its own current, so you must add a resistor that does.",
   'ticket.1-1.spec.led': 'LED current between 10 mA and 20 mA',
-  'ticket.1-1.hint.nudge': 'The LED needs something in series with it to limit its current.',
+  'ticket.1-1.hint.nudge': 'The LED needs something in the loop with it to limit its current.',
   'ticket.1-1.hint.equation': "Ohm's law across the resistor: R = (battery {vBat} V - LED {vLed} V) / {iWant} A, about {r} ohm. Pick the closest value in the bin.",
   'coach.1-1.s1': "{customer}'s torch: light the LED without burning it. Drag the LED from the shoebox onto the board.",
   'coach.1-1.s2': "An LED has a + leg (the longer one, marked A). Wire the battery + to it, and its other leg to GND.",
@@ -207,6 +217,10 @@ export const en: Record<string, string> = {
   'cond.reset': 'After a reset',
   'upgrade.dial.name': 'Condition dial',
   'upgrade.dial.what': 'Runs the live bench in any of the test conditions, so you can check before you test.',
+  'upgrade.camera.name': 'Thermal camera',
+  'upgrade.camera.what': 'Shows how hot each part runs, on every job. See it heat up before it burns.',
+  'upgrade.ch2.name': 'Scope channel 2',
+  'upgrade.ch2.what': 'A second scope clip. Input and output on one screen: gain, clipping, delay.',
   'upgrade.bought': 'Bought the {name} for {price}.',
   'err.upgrade.unknown': 'There is no upgrade called {id}.',
   'err.upgrade.owned': 'You already have the {name}.',
@@ -230,8 +244,8 @@ export const en: Record<string, string> = {
   'bench.pass': 'Bench passed for ticket {id}: {stars} {starWord}, cost {cost}.',
   'bench.fail': 'Bench failed for ticket {id}: {n} {problems}. Open the bench report to see what to fix.',
   'bench.conn.joined': '{conn} is wired straight to {other}, so nothing sits between them to test. Take that wire out and build the fix between {other} and {conn}.',
-  'bench.part.missing': 'The test "{id}" looks at {probe}, but that part is not on the board yet ({cond} test).',
-  'bench.predict.missing': 'You have not entered a prediction for "{id}" yet ({cond} test).',
+  'bench.part.missing': 'A check needs {probe}, and it is not on the board yet ({cond} test).',
+  'bench.predict.missing': 'You have not entered all your predictions yet ({cond} test).',
   'pay.explain': 'fee {fee} + {perStar} per new star',
   'bench.measureFirst.adc': "Measure it first: put the meter leads on OUT and GND and read what the ADC sees before you bench it. Then work out why it is not the 3.3 V the divider was drawn for.",
   'bench.measureFirst': "Measure it first: put the meter leads on the battery before you bench it. Read the open-circuit volts, then the volts with the load on. How far the voltage sags under load is the battery's own resistance, and finding that is the lesson here.",
@@ -254,6 +268,7 @@ export const en: Record<string, string> = {
   'pot.set': '{uid} wiper set to {alpha}.',
   'jockey.set': '{uid} jockey at {l} mm.',
   'part.placed': 'Placed {what}.',
+  'part.placed.loose': 'Its legs touch nothing yet: wire each leg.',
   'part.placed.polar': 'Placed {what}. An electrolytic has a polarity: the stripe marks the MINUS leg. It goes to the lower voltage (the GND side), never to the higher one, or the capacitor vents.',
   'part.moved': '{What} moved. Wires stay where they are: reconnect them if you need to.',
   'part.rotated': '{What} turned to {rot} degrees.',
@@ -271,6 +286,9 @@ export const en: Record<string, string> = {
   'wire.end.first': 'first',
   'wire.end.last': 'second',
   'part.moved.hanging': '{n} wire {ends} now {hang} in the air where the part used to be.',
+  'wire.short.supply': 'This joins {a} straight to {b}: a short across the supply.',
+  'wire.short.battery': 'This joins both ends of the {part}: a short across it.',
+  'wire.short.undo': 'Ctrl+Z takes it back.',
   'touch.pin': '{part} leg {label}',
   'touch.connector': 'the {connector} pad',
   'touch.wire': 'the end of another wire',

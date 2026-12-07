@@ -24,8 +24,8 @@ export const IN = defineRegion<NodeRegionData>({
   strings: {
     stall: 'Stall 14', lane: 'Signal Gully', mentor: 'Meera Aunty', cat: 'Rezzy',
     'customer.kid_torch': 'Priya', 'customer.cyclist': 'Arjun', 'customer.aquarium': 'Mr. Iyer', 'customer.toycar': 'Bunty', 'customer.weather': 'Kavya',
-    'customer.exam': 'The exam desk', 'customer.irrigation': 'Ravi', 'customer.wallwart': "Mrs. D'Souza", 'customer.radio': 'Abba', 'customer.maker': 'Anil', 'customer.strip': 'Meera', 'customer.robotics': 'Vikram', 'customer.musician': 'Lata',
-    'customer.cablecrew': 'Foreman Rao', 'customer.sensorshop': 'Sunil', 'customer.camera': 'Imran', 'customer.arcade': 'Dev', 'customer.printmaker': 'Jun', 'customer.ownbench': 'Your own bench',
+    'customer.exam': 'The exam desk', 'customer.cassette': 'Nani', 'customer.cdplayer': 'Arjun', 'customer.television': 'Mr. Pillai', 'customer.boombox': 'Kabir', 'customer.handheld': 'Meera', 'customer.videorecorder': 'Mr. Iyer', 'customer.pager': 'Dr. Nair', 'customer.irrigation': 'Ravi', 'customer.wallwart': "Mrs. D'Souza", 'customer.radio': 'Abba', 'customer.maker': 'Anil', 'customer.strip': 'Meera', 'customer.robotics': 'Vikram', 'customer.musician': 'Lata',
+    'customer.cablecrew': 'Foreman Rao', 'customer.sensorshop': 'Sunil', 'customer.camera': 'Imran', 'customer.arcade': 'Dev', 'customer.printmaker': 'Jun', 'customer.ownbench': 'Your own bench', 'customer.busker': 'Raju', 'customer.phlab': 'Dr. Menon', 'customer.studio': 'Studio Saaz', 'customer.fair': 'Anjali',
   },
   leakMarkers: ['₹', 'lakh', 'crore', 'Diwali', 'NCERT', 'JEE', 'bazaar', 'Lamington'],
 }, validateNodeData);

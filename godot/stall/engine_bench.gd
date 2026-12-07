@@ -38,9 +38,24 @@ const FLAVOUR := {
 	"5-3": {"gadget": "gate", "ask": "We need a NAND and have no chips.", "thanks": "A NAND from loose parts. Now we can build anything."},
 	"5-4": {"gadget": "synth", "ask": "My synth is too quiet.", "thanks": "Ten times louder and clean."},
 	"5-5": {"gadget": "exam", "ask": "Predict first, then probe.", "thanks": "The numbers agree!"},
+	"6-1": {"gadget": "mic", "ask": "My preamp is stuck and the mic is dead.", "thanks": "Loud and clean. Back to the corner."},
+	"6-2": {"gadget": "phmeter", "ask": "My pH meter reads a tenth of the truth.", "thanks": "It reads true again."},
+	"6-3": {"gadget": "preamp", "ask": "The preamp sounds dull. The treble is gone.", "thanks": "The cymbals are back."},
+	"6-4": {"gadget": "piezo", "ask": "The cleaner gets a small triangle, not a big sine.", "thanks": "It hums at full swing."},
+	"6-5": {"gadget": "incubator", "ask": "The heater relay chatters around 50 C.", "thanks": "One click each way. The eggs are fine."},
+	"6-6": {"gadget": "generator", "ask": "Your generator's triangle is stuck on the rail.", "thanks": "Triangles again."},
+	"6-7": {"gadget": "exam", "ask": "Predict first, then probe.", "thanks": "The numbers agree!"},
+	# chapter 9, Repairs (look2/repairs/)
+	"R-1": {"gadget": "tape", "ask": "My tape player drags. Everyone sings slow.", "thanks": "Right speed again. That is my song."},
+	"R-2": {"gadget": "cd", "ask": "I dropped it. Now it says no disc.", "thanks": "It spins and plays. Thank you."},
+	"R-3": {"gadget": "crt", "ask": "The picture shrinks and rolls, then it goes.", "thanks": "A steady picture. Like new."},
+	"R-4": {"gadget": "boombox", "ask": "The left plays. The right is silent.", "thanks": "Both sides play. Thank you."},
+	"R-5": {"gadget": "handheld", "ask": "It plays, then the sound comes on and it dims and restarts.", "thanks": "It plays right through the beeps."},
+	"R-6": {"gadget": "vcr", "ask": "It is completely dead. The fuse has opened.", "thanks": "The display is on and it runs."},
+	"R-7": {"gadget": "pager", "ask": "It does not beep when a message comes.", "thanks": "It beeps again."},
 }
-const CHAPTER_TICKETS := {1: ["1-1", "1-2", "1-3", "1-4", "1-5"], 2: ["2-1", "2-2", "2-3", "2-4"], 3: ["3-1", "3-2", "3-3", "3-4"], 4: ["4-1", "4-2", "4-3", "4-4", "4-5"], 5: ["5-1", "5-2", "5-3", "5-4", "5-5"]}
-const ALL_TICKETS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5"]
+const CHAPTER_TICKETS := {1: ["1-1", "1-2", "1-3", "1-4", "1-5"], 2: ["2-1", "2-2", "2-3", "2-4"], 3: ["3-1", "3-2", "3-3", "3-4"], 4: ["4-1", "4-2", "4-3", "4-4", "4-5"], 5: ["5-1", "5-2", "5-3", "5-4", "5-5"], 6: ["6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"], 9: ["R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"]}
+const ALL_TICKETS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"]
 ## The parts of chapter 2 that read better with a word under the value in the shoebox (presentation only).
 const PART_TAG := {"res-box": "box plug", "trimmer": "trimmer", "rheostat": "rheostat", "cap-cer": "ceramic", "cap-ideal": "exact", "1n4148": "diode", "zener-6v-ideal": "ideal Zener"}
 const DIAL_ENGINE := {"OFF": "off", "V": "dcv", "mA": "dca", "Ω": "ohm"}
@@ -52,7 +67,8 @@ var ticket: Dictionary = {}         ## scene-facing ticket (see _load_ticket)
 var card: Dictionary = {}           ## ticketCard()
 var parts: Array = []               ## placed parts, scene shape {uid, partId, value, label, kind, x, y, rot, flip, fixed, variant, tag, pins:[[x,y],..]}
 var wires: Array = []               ## [{wid, a, b, path}]
-var probes := {"red": null, "black": null, "ch1": null}
+var probes := {"red": null, "black": null, "ch1": null, "ch2": null}
+var scope2_q: Dictionary = {}       ## 0.7: the scope query for channel 2 (D-tools-07), {} when its clip is not on the board
 var dial := "V"                     ## OFF | V | mA | Ω
 var powered := false
 var locked := false                 ## the engine's live LOCK (band held, powered, nothing smoked)
@@ -126,9 +142,10 @@ func _live_worker() -> void:
 		var r: Dictionary = bridge._req({"fn": "act", "name": "advance", "args": [int(job.n)]})
 		var f: Dictionary = bridge._req({"fn": "q", "name": "liveFrame", "args": []})
 		var sc: Dictionary = bridge._req({"fn": "q", "name": "scope", "args": [1]})
+		var sc2: Dictionary = bridge._req({"fn": "q", "name": "scope", "args": [2]}) if bool(job.get("ch2", false)) else {}
 		var d: Dictionary = bridge._req({"fn": "q", "name": "dmm", "args": []})
 		_lmx.lock()
-		_done = {"epoch": int(job.epoch), "game": r.get("game", null), "frame": f.get("result", {}), "scope": sc.get("result", {}), "dmm": d.get("result", {})}
+		_done = {"epoch": int(job.epoch), "game": r.get("game", null), "frame": f.get("result", {}), "scope": sc.get("result", {}), "scope2": sc2.get("result", {}), "dmm": d.get("result", {})}
 		_busy = false
 		_lmx.unlock()
 
@@ -145,28 +162,31 @@ func _step_async(n: int) -> void:
 		bridge._cache.clear()
 		frame = got.frame if got.frame is Dictionary else {}
 		var sc = got.scope; scope_q = sc if sc is Dictionary else {}
+		var sc2 = got.get("scope2", {}); scope2_q = sc2 if sc2 is Dictionary else {}
 		var d = got.dmm; dmm_q = d if d is Dictionary else {}
 		_apply_live()
 		_rebuild_model()
 	if not busy:
-		_lmx.lock(); _job = {"n": n, "epoch": _epoch}; _busy = true; _lmx.unlock()
+		_lmx.lock(); _job = {"n": n, "epoch": _epoch, "ch2": probes.get("ch2", null) != null}; _busy = true; _lmx.unlock()
 		_sem.post()
 func _q(name: String, args: Array = []): return bridge.q(name, args)
 
 ## ------------------------------------------------------------------------------------------------------------------ tickets and progress
 
+var resumed := false   ## the last open_ticket brought back a board left unfinished (H46): the bench says so
 func open_ticket(id: String) -> bool:
 	var prev := str(ticket.get("id", ""))
-	_act("closeTicket")   # whatever the engine still has open (it may be one this side lost track of: a load, a failed open)
+	_act("closeTicket", [prev == id])   # whatever the engine still has open (it may be one this side lost track of: a load, a failed open). The same ticket again is a restart: its half-built board is not kept (H46); another one is left, and keeps its board
 	var r := _act("openTicket", [id])
 	if not r.get("ok", false):   # e.g. locked: keep the ticket that was open
 		push_warning("openTicket %s: %s" % [id, r.get("message", "")])
 		if prev != "" and _act("openTicket", [prev]).get("ok", false): _load_ticket()
 		else: ticket = {}
 		return false
+	resumed = str(r.get("message", "")).contains("unfinished board is back")
 	powered = false; locked = false; passed = false; smoked.clear(); temps.clear(); hold = 0.0; t = 0.0; _accum = 0.0; _was_lock = false
 	jockey_step_i = 1   # a new ticket starts at the 1 mm jockey step
-	probes = {"red": null, "black": null, "ch1": null}; dial = "OFF"; dmm_used = false; dmm_loaded = false
+	probes = {"red": null, "black": null, "ch1": null, "ch2": null}; scope2_q = {}; dial = "OFF"; dmm_used = false; dmm_loaded = false
 	frame = {}; last_result = {}; _bench_key = ""; _smoke_seen.clear(); _coach_max = 0
 	# a repair's parts that arrived burnt (0.4.0, Noor): the first frame that "sees" them smoked must not read as a fresh burn
 	# ("LED burnt: too much current") of a circuit the player wired right. Filled before _load_ticket, whose first frame already
@@ -218,10 +238,17 @@ func _load_ticket() -> void:
 	var tg: Dictionary = scope_q.get("target", {}) if scope_q.get("target", null) is Dictionary else {}
 	var supply := _supply_info()
 	var conns: Array = []
+	# chapter 6: a rail that is a bench supply's minus with ground as its plus is the negative rail (VN): it says "-", not "+"
+	var grounds := {}
+	for c in bench_q.get("connectors", []): if str(c.role) == "ground": grounds[str(c.id)] = true
+	var neg := {}
+	for sd in card.get("supplies", []): if str(sd.get("kind", "")) == "bench" and grounds.has(str(sd.get("plus", ""))): neg[str(sd.get("minus", ""))] = true
 	for c in bench_q.get("connectors", []):
 		var role := str(c.role)
-		conns.append({"id": str(c.id), "pad": [int(c.pad[0]), int(c.pad[1])], "role": "supply" if role in ["rail", "source"] else ("ground" if role == "ground" else role)})
-	ticket = {"id": id, "figure": card.get("figure", null), "pay_text": str(card.get("payText", "")), "star_rule": str(card.get("starRule", "")), "title": str(card.get("title", "")), "customer": str(card.get("customer", "")), "brief": str(card.get("brief", "")),
+		var r2 := "supply" if role in ["rail", "source"] else ("ground" if role == "ground" else role)
+		if role == "rail" and neg.has(str(c.id)): r2 = "negrail"
+		conns.append({"id": str(c.id), "pad": [int(c.pad[0]), int(c.pad[1])], "role": r2})
+	ticket = {"id": id, "figure": card.get("figure", null), "pay_text": str(card.get("payText", "")), "star_rule": str(card.get("starRule", "")), "on_board": str(card.get("onBoard", "")), "title": str(card.get("title", "")), "customer": str(card.get("customer", "")), "brief": str(card.get("brief", "")),
 		"gadget": str(fl.get("gadget", "exam")), "ask": str(fl.get("ask", "")), "thanks": str(fl.get("thanks", "")),
 		"price": int(card.get("fee", 0)), "price_text": str(card.get("feeText", "")), "eb": bool(card.get("eb", false)),
 		"specs": card.get("specs", []), "targets": card.get("targets", []), "conditions": card.get("conditions", []), "predictions": card.get("predictions", []),
@@ -329,9 +356,13 @@ func bin() -> Array:
 					label = "7805 bare" if sink == "" else "7805 +%s C/W" % sink
 				var tag := _watt_tag(float(va.ratings.P)) if (kind == "R" and va.ratings.has("P") and str(va.id) != "ideal" and not PART_TAG.has(str(fam.partId))) else str(PART_TAG.get(str(fam.partId), ""))
 				if kind == "CE": tag = _volt_tag(str(va.id))
+				if kind == "FUSE": tag = str(va.id).replace("A", " A")   # H41: the two fuse tiles read "Fuse"; the rating is what tells them apart
+				var note := ""
+				if kind == "R" and v == null and str(fam.get("valueText", "")) != "" and not PART_TAG.has(str(fam.partId)):   # a part with one fixed resistance (the battery spring contact): its own name, its variant and what it is marked
+					note = str(fam.valueText); tag = str(va.id) if (fam.variants as Array).size() > 1 else ""
 				if kind == "METER": kind = "GALVO"
 				var mx = fam.get("max", null)
-				out.append({"i": i, "partId": str(fam.partId), "value": v, "variant": str(va.id), "tag": tag, "label": label, "kind": kind, "footprint": str(fam.footprint),
+				out.append({"i": i, "partId": str(fam.partId), "value": v, "variant": str(va.id), "tag": tag, "note": note, "label": label, "kind": kind, "footprint": str(fam.footprint),
 					"price": int(va.get("price", 0)), "price_text": str(va.get("priceText", "")) if int(va.get("price", 0)) > 0 else "",
 					"left": (int(mx) - int(fam.get("placed", 0))) if mx != null else -1})
 				i += 1
@@ -400,7 +431,8 @@ func delete_part(uid: String) -> void:
 	var p := part_by(uid)
 	if p.is_empty() or p.fixed: return
 	var r := _act("deletePart", [uid]); _after_edit()
-	last_note = str(r.get("message", "")) if r.get("ok", false) else ""
+	if not r.get("ok", false): last_note = str(r.get("message", "")); return   # chapter 9: a refused delete says why (R-3's edit guard); it was silent
+	last_note = str(r.get("message", ""))
 	event.emit("deleted", {"uid": uid, "note": last_note, "wires": r.get("removedWires", [])})
 
 func add_wire(a: Array, b: Array) -> Dictionary:
@@ -474,15 +506,16 @@ func set_running(on: bool) -> void: _act("setRunning", [on])
 ## which: "red" | "black" (DMM leads) | "ch1" (the scope clip). Returns the engine's answer so the scene can show a teaching refusal.
 func set_probe(which: String, pad) -> Dictionary:
 	var r: Dictionary
-	if which == "ch1":
-		r = _act("attachProbe", [1, pad]) if pad != null else _act("detachProbe", [1])
+	if which == "ch1" or which == "ch2":
+		var c := 1 if which == "ch1" else 2
+		r = _act("attachProbe", [c, pad]) if pad != null else _act("detachProbe", [c])
 	else:
 		r = _act("dmmLead", [which, pad])
 	if r.get("ok", false): probes[which] = pad; _bench_key = ""   # something has been measured: a refused bench may try again by itself
 	else: probes[which] = null
-	dmm_used = dmm_used or (pad != null and which != "ch1")
+	dmm_used = dmm_used or (pad != null and not which.begins_with("ch"))
 	_refresh_board(); _refresh_live(); _rebuild_model()
-	if which != "ch1" and probes.red != null and probes.black != null and dial == "V" and powered: dmm_loaded = true
+	if not which.begins_with("ch") and probes.red != null and probes.black != null and dial == "V" and powered: dmm_loaded = true
 	return {"ok": bool(r.get("ok", false)), "msg": str(r.get("message", "")) if not r.get("ok", false) else ""}
 
 func set_dial(mode: String) -> void:
@@ -524,8 +557,9 @@ func answers_done() -> bool:
 	return true
 
 ## The formal bench check. A pass pays the ticket (event "paid"); a fail raises "bench_failed" with the engine's explanation of the player's own numbers.
-func run_bench() -> Dictionary:
-	var r := _act("runBench", [true])
+## `auto`: the live auto-check (the gauge held in band), not the player's TEST: a pass pays the tip, a fail costs nothing (D-money-06).
+func run_bench(auto := false) -> Dictionary:
+	var r := _act("runBench", ["auto" if auto else true])
 	if bool(r.get("autoPowered", false)):   # the power switch was off: the engine switched it on for the bench; the rocker, click and toast follow
 		powered = true; hold = 0.0; _accum = 0.0; smoked.clear(); _smoke_seen.clear()
 		_refresh_board(); _refresh_live(); _rebuild_model()
@@ -542,10 +576,10 @@ func run_bench() -> Dictionary:
 	else:
 		var why := str(r.get("message", ""))
 		var fl: Array = last_result.get("failures", [])
-		var pre := "The power switch was off, so I switched it on for the test.  " if bool(r.get("autoPowered", false)) else ""
+		var post := "  (The power was off; the test switched it on.)" if bool(r.get("autoPowered", false)) else ""   # 0.7 (Mina): the reason first, this note after
 		if not fl.is_empty(): why = str((fl[0] as Dictionary).get("text", why))
 		for p in last_result.get("predictions", []): if str(p.get("grade", "")) == "miss": why = "%s  (%s)" % [why, str(p.get("gradeText", ""))]
-		event.emit("bench_failed", {"text": pre + why, "result": last_result})
+		event.emit("bench_failed", {"text": why + post, "result": last_result})
 	return r
 
 func _board_key() -> String: return "%s|%d" % [str(bench_q.get("ticket", "")), int(bench_q.get("undoDepth", 0))]
@@ -582,8 +616,8 @@ func _refresh_board() -> void:
 	selectors = bench_q.get("selectors", []) if bench_q.get("selectors", null) is Array else []
 	var ins: Dictionary = bench_q.get("instruments", {})
 	var sc: Dictionary = ins.get("scope", {}) if ins.get("scope", null) is Dictionary else {}
-	probes.ch1 = null
-	for pr in sc.get("probes", []): if int(pr.ch) == 1: probes.ch1 = [int(pr.pad[0]), int(pr.pad[1])]
+	probes.ch1 = null; probes.ch2 = null
+	for pr in sc.get("probes", []): probes["ch%d" % int(pr.ch)] = [int(pr.pad[0]), int(pr.pad[1])]
 	var dm: Dictionary = ins.get("dmm", {}) if ins.get("dmm", null) is Dictionary else {}
 	probes.red = [int(dm.red[0]), int(dm.red[1])] if dm.get("red", null) is Array else null
 	probes.black = [int(dm.black[0]), int(dm.black[1])] if dm.get("black", null) is Array else null
@@ -626,8 +660,10 @@ func _scene_part(p: Dictionary) -> Dictionary:
 	elif pid == "cell-test": label = "test cell"
 	elif kind == "BAT" and (pid == "cell-2v" or pid == "cell-test"): pass
 	elif kind == "BAT": label = (("E%s  %s V" % [str(p.uid).substr(1), _g(float(p.value))]) if pid.begins_with("ideal-vsource") else ("%s V" % _g(float(p.value)))) if p.get("value", null) != null else NodeApi.BAT_LABEL.get(pid, "9 V")
+	elif kind == "R" and p.get("value", null) == null and str(p.get("valueText", "")) != "" and str(p.get("name", "")) != "": label = "%s (%s), marked %s" % [str(p.name), variant, str(p.valueText)]   # H29: the battery spring contact says what it is, not "2 W"
 	elif (kind == "R" or kind == "CE") and tag != "" and (_multi_rating(pid) or kind == "CE"): label = "%s %s" % [label, tag]
 	elif kind == "LED": label = "LED"
+	elif kind == "FUSE": label = "Fuse %s" % variant.replace("A", " A")   # H41, H40: the tip names the fuse and its rating
 	return {"uid": str(p.uid), "partId": pid, "value": p.get("value", null), "label": label, "tag": tag, "kind": kind, "x": int(p.x), "y": int(p.y), "rot": int(p.rot),
 		"flip": bool(p.get("flip", false)), "fixed": bool(p.get("fixed", false)), "variant": variant, "pins": pins, "pin_labels": pin_labels, "smoked": bool(p.get("smoked", false)), "name": str(p.get("name", "")),
 		"pos": p.get("pos", null), "pos_text": ("%.2f cm" % (float(p.pos) * 100.0)) if kind == "SLIDE" and p.get("pos", null) != null else ("50.00 cm" if kind == "SLIDE" else ""),
@@ -644,6 +680,8 @@ func _refresh_live() -> void:
 	else: frame = {}
 	var sc = _q("scope", [1])
 	scope_q = sc if sc is Dictionary else {}
+	var sc2 = _q("scope", [2]) if probes.get("ch2", null) != null else {}
+	scope2_q = sc2 if sc2 is Dictionary else {}
 	var d = _q("dmm")
 	dmm_q = d if d is Dictionary else {}
 	_apply_live()
@@ -807,7 +845,7 @@ func step(dt: float) -> void:
 	if locked and not passed:
 		hold += dt
 		# the formal check runs by itself once LOCK has held and every part is still cool: a part that is warming is left to play out (glow, then smoke) in real time
-		if auto_bench and hold >= LOCK_HOLD and not bool(ticket.get("eb", false)) and answers_done() and _bench_key != _board_key() and not _any_heating(): run_bench()
+		if auto_bench and hold >= LOCK_HOLD and not bool(ticket.get("eb", false)) and answers_done() and _bench_key != _board_key() and not _any_heating(): run_bench(true)
 	elif not locked: hold = 0.0
 
 func _any_heating() -> bool:
@@ -902,6 +940,7 @@ func _rebuild_model() -> void:
 	for p in parts: bd.parts.append(p)
 	for w in wires: bd.wires.append({"wid": w.wid, "path": w.path})
 	if probes.ch1 != null: bd.probes.append({"ch": 1, "pad": probes.ch1})
+	if probes.ch2 != null: bd.probes.append({"ch": 2, "pad": probes.ch2})
 	var sets: Array = []
 	for n in frame.get("nodes", []): sets.append({"v": float(n.v), "pads": n.pads})
 	var cur_w := {}; var cur_p := {}; var spd_w := {}; var spd_p := {}; var rat := {}; var temps_m := {}; var smoked_l: Array = []
@@ -990,10 +1029,37 @@ const REFS_CH5 := {
 	"5-4": {"parts": [["res-cf",68000,"0.25W",8,3,1],["res-cf",10000,"0.25W",8,9,1],["2n3904",null,"TO92",12,8,1],["res-cf",4700,"0.25W",12,3,1],["res-cf",390,"0.25W",12,11,1],["cap-el",0.00001,"16V",6,8,2],["cap-el",0.00001,"16V",14,8,0]], "wires": [[[2,1],[8,1],[8,3]],[[8,3],[12,3]],[[8,7],[8,9]],[[8,9],[12,9]],[[6,8],[6,7],[8,7]],[[2,8],[4,8]],[[12,7],[12,8]],[[12,8],[14,8]],[[16,8],[22,8]],[[12,10],[12,11]],[[12,15],[22,15],[22,14]],[[8,13],[8,15],[12,15]]], "clip": [22, 8]},
 	"5-5": {"parts": [["res-exact",565000,"ideal",4,4,0],["res-exact",3000,"ideal",11,2,1],["npn-textbook",null,"ideal",11,10,0]], "wires": [[[2,2],[2,4],[4,4]],[[2,2],[11,2]],[[8,4],[12,4],[12,10]],[[11,6],[11,8]],[[11,8],[11,10]],[[13,10],[13,14],[10,14]]], "pred": {"pib":20,"pic":2,"pvce":6,"pav":-232}},
 }
+## Chapter 6 (generated from src/data/levels/6-*.ts ref: the same parts and wires; clip = CH1 on OUT, or M on the exam).
+const REFS_CH6 := {
+	"6-1": {"parts": [["tl072",null,"DIP8",12,6,0],["res-cf",10000,"0.25W",5,7,0],["res-cf",470000,"0.25W",7,4,0]], "wires": [[[2,8],[4,8],[4,7],[5,7]],[[9,7],[12,7]],[[7,4],[7,6],[9,6],[9,7]],[[11,4],[12,4],[12,6]],[[11,4],[11,3],[22,3],[22,8]],[[12,8],[10,8],[10,13],[22,13],[22,14]],[[12,9],[12,11],[6,11],[6,14],[2,14]],[[15,6],[15,1],[2,1]]], "clip": [22, 8]},
+	"6-2": {"parts": [["tl072",null,"DIP8",12,6,0],["res-cf",10000,"0.25W",7,4,0],["res-cf",10000,"0.25W",5,10,0]], "wires": [[[2,8],[12,8]],[[12,7],[10,7]],[[7,4],[7,6],[10,6],[10,7]],[[10,7],[10,10],[9,10]],[[5,10],[4,10],[4,13],[22,13],[22,14]],[[11,4],[12,4],[12,6]],[[11,4],[11,3],[22,3],[22,8]],[[12,9],[12,11],[6,11],[6,14],[2,14]],[[15,6],[15,1],[2,1]]], "clip": [22, 8]},
+	"6-3": {"parts": [["lm358",null,"DIP8",12,6,0],["res-cf",10000,"0.25W",5,7,0],["res-cf",100000,"0.25W",7,4,0],["res-cf",10000,"0.25W",16,2,0],["res-cf",100000,"0.25W",16,11,0]], "wires": [[[2,8],[4,8],[4,7],[5,7]],[[9,7],[12,7]],[[7,4],[7,6],[9,6],[9,7]],[[11,4],[12,4],[12,6]],[[12,8],[10,8],[10,13],[22,13],[22,14]],[[12,9],[12,11],[6,11],[6,14],[2,14]],[[15,6],[15,1],[2,1]],[[11,4],[11,3],[16,3],[16,2]],[[20,2],[20,5],[17,5],[17,8],[16,8]],[[15,8],[16,8]],[[16,8],[16,11]],[[20,11],[20,8],[22,8]],[[15,7],[21,7],[21,8],[22,8]],[[15,9],[14,9],[14,12],[23,12],[23,14],[22,14]]], "clip": [22, 8]},
+	"6-4": {"parts": [["tl072",null,"DIP8",12,6,0],["res-cf",33000,"0.25W",7,4,0],["res-cf",8200,"0.25W",5,10,0]], "wires": [[[2,8],[12,8]],[[12,7],[10,7]],[[7,4],[7,6],[10,6],[10,7]],[[10,7],[10,10],[9,10]],[[5,10],[4,10],[4,13],[22,13],[22,14]],[[11,4],[12,4],[12,6]],[[11,4],[11,3],[22,3],[22,8]],[[12,9],[12,11],[6,11],[6,14],[2,14]],[[15,6],[15,1],[2,1]]], "clip": [22, 8]},
+	"6-5": {"parts": [["lm393",null,"DIP8",13,5,0],["res-cf",3600,"0.25W",5,9,1],["res-cf",10000,"0.25W",9,1,1],["res-cf",10000,"0.25W",9,9,1],["res-cf",4700,"0.25W",20,2,1],["res-cf",82000,"0.25W",14,10,0]], "wires": [[[3,8],[5,8],[5,9]],[[5,9],[7,9],[7,6],[13,6]],[[5,13],[5,14],[9,14]],[[9,13],[9,14]],[[9,14],[13,14]],[[13,14],[22,14]],[[13,8],[13,14]],[[9,1],[9,0]],[[9,5],[9,7]],[[9,9],[9,7]],[[9,7],[11,7]],[[11,7],[13,7]],[[16,5],[16,0]],[[16,0],[9,0]],[[9,0],[2,0],[2,1]],[[20,2],[20,0],[16,0]],[[13,5],[13,3],[18,3],[18,6],[20,6]],[[20,6],[20,8]],[[20,8],[22,8]],[[14,10],[11,10],[11,7]],[[18,10],[20,10],[20,8]]], "clip": [22, 8]},
+	"6-6": {"parts": [["tl072",null,"DIP8",12,6,0],["res-cf",11000,"0.25W",5,7,0],["cap-cer",2.2e-8,"50V",7,4,0],["res-cf",56000,"0.25W",7,2,0]], "wires": [[[2,8],[4,8],[4,7],[5,7]],[[9,7],[12,7]],[[7,4],[7,6],[9,6],[9,7]],[[11,4],[12,4]],[[12,4],[12,6]],[[11,4],[11,3],[22,3],[22,8]],[[12,8],[10,8],[10,13],[22,13],[22,14]],[[12,9],[12,11],[6,11],[6,14],[2,14]],[[15,6],[15,1],[2,1]],[[7,2],[6,2],[6,4],[7,4]],[[11,2],[12,2],[12,4]]], "clip": [22, 8]},
+	"6-7": {"parts": [["res-exact",10000,"ideal",8,1,0],["res-exact",5000,"ideal",8,3,0],["res-exact",20000,"ideal",8,5,0],["opamp-textbook",null,"ideal",14,6,0],["res-exact",10000,"ideal",13,12,0]], "wires": [[[2,2],[2,1],[8,1]],[[4,2],[5,2],[5,3],[8,3]],[[6,2],[7,2],[7,5],[8,5]],[[12,1],[13,1],[13,3]],[[12,3],[13,3]],[[13,3],[13,5]],[[12,5],[13,5]],[[13,5],[13,7]],[[13,7],[14,7]],[[13,7],[12,7],[12,12],[13,12]],[[17,12],[20,12],[20,8]],[[17,8],[20,8]],[[14,8],[11,8],[11,14],[10,14]],[[14,9],[14,10],[19,10],[19,15],[22,15]],[[17,7],[19,7],[19,2],[22,2]]], "clip": [20, 8], "pred": {"pv1":-4.75,"pv2":-9.5,"pv3":-14.25}},
+}
+
+## Chapter 9 (src/data/levels/R-*.ts `ref`): the customer's board with the fault put right (R-3 needs the set made safe first: RepairDesk / the flow).
+const REFS_CH9 := {
+	"R-1": {"parts": [["res-cf", 680, "0.25W", 8, 3, 1], ["res-cf", 1300, "0.25W", 8, 9, 1], ["2n2222a", null, "TO92", 14, 8, 0]],
+		"wires": [[[2, 2], [8, 2]], [[8, 2], [8, 3]], [[8, 2], [16, 2], [16, 8]], [[8, 7], [8, 9]], [[8, 7], [15, 7], [15, 8]], [[8, 13], [8, 14], [2, 14]], [[14, 8], [14, 10], [20, 10], [20, 8], [22, 8]]]},
+	"R-2": {"parts": [["res-cf", 5100, "0.25W", 10, 3, 1], ["res-cf", 3000, "0.25W", 10, 9, 1], ["2n3904", null, "TO92", 18, 10, 0], ["res-cf", 15, "0.25W", 20, 11, 1]],
+		"wires": [[[2, 2], [2, 3], [10, 3]], [[10, 7], [10, 9]], [[10, 7], [16, 7], [16, 11], [19, 11], [19, 10]], [[10, 13], [10, 14], [2, 14]], [[20, 10], [20, 11]], [[20, 15], [2, 15], [2, 14]], [[20, 8], [18, 8], [18, 10]]]},
+	"R-3": {"parts": [["cap-el-hv", 220e-6, "400V", 16, 4, 1]], "wires": [[[16, 2], [16, 4]], [[16, 6], [18, 6], [18, 14]]]},
+	"R-4": {"parts": [["res-cf", 680, "0.25W", 13, 1, 1], ["res-cf", 680, "0.25W", 13, 9, 1], ["1n4148", null, "DO35", 16, 2, 1], ["1n4148", null, "DO35", 16, 7, 1], ["2n3904", null, "TO92", 18, 1, 0], ["2n3906", null, "TO92", 18, 12, 0], ["res-cf", 1, "0.25W", 21, 2, 1], ["res-cf", 1, "0.25W", 21, 7, 1], ["cap-el", 0.001, "16V", 22, 5, 1]],
+		"wires": [[[13, 1], [13, 0]], [[13, 0], [18, 0]], [[18, 0], [18, 1]], [[13, 5], [14, 5], [14, 2], [16, 2]], [[16, 2], [19, 2], [19, 1]], [[16, 6], [16, 7]], [[16, 7], [18, 7]], [[13, 9], [14, 9], [14, 11], [16, 11]], [[16, 11], [19, 11], [19, 12]], [[20, 1], [21, 1], [21, 2]], [[20, 12], [21, 12], [21, 11]], [[21, 6], [21, 7]], [[21, 6], [22, 6], [22, 5]], [[21, 6], [20, 6]], [[22, 7], [22, 8]], [[22, 7], [23, 7]], [[13, 13], [13, 15]], [[13, 15], [18, 15]], [[18, 15], [18, 12]]]},
+	"R-5": {"parts": [["bat-spring", null, "steel", 11, 2, 0]],
+		"wires": [[[9, 2], [11, 2]], [[17, 2], [19, 2]]]},
+	"R-6": {"parts": [["fuse", null, "1A", 13, 2, 1], ["1n4007", null, "DO41", 15, 8, 3], ["1n4007", null, "DO41", 19, 8, 3], ["1n4007", null, "DO41", 15, 14, 3], ["1n4007", null, "DO41", 19, 14, 3], ["cap-el", 0.001, "25V", 21, 4, 1], ["lm7805", null, "TO220", 23, 1, 1]],
+		"wires": [[[13, 2], [12, 2]], [[15, 8], [13, 8]], [[15, 10], [15, 8]], [[19, 8], [19, 6], [12, 6]], [[19, 10], [19, 8]], [[19, 4], [15, 4]], [[21, 4], [19, 4]], [[20, 2], [21, 2], [21, 4]], [[23, 1], [20, 1], [20, 2]], [[22, 8], [22, 4], [21, 4]], [[19, 14], [15, 14]], [[22, 14], [19, 14]], [[23, 14], [22, 14]], [[21, 6], [21, 11], [22, 11], [22, 14]], [[2, 14], [15, 14]], [[23, 3], [14, 3], [14, 5], [21, 5], [21, 6]], [[23, 8], [23, 5]], [[20, 10], [20, 13], [23, 13], [23, 8]]]},
+	"R-7": {"parts": [["res-cf", 220, "0.25W", 9, 5, 1], ["2n2222a", null, "TO92", 8, 10, 0], ["ind-pwr", 0.000047, "0.5A", 4, 2, 0], ["1n5819", null, "DO41", 10, 2, 0], ["cap-el", 0.0000047, "10V", 17, 4, 1]],
+		"wires": [[[2, 2], [4, 2]], [[8, 2], [10, 2]], [[8, 2], [8, 4]], [[8, 4], [12, 4], [12, 10], [10, 10]], [[9, 5], [2, 5], [2, 9]], [[9, 9], [9, 10]], [[9, 9], [7, 9]], [[8, 10], [8, 14]], [[2, 14], [8, 14]], [[8, 14], [17, 14]], [[17, 6], [17, 14]], [[14, 2], [17, 2]], [[17, 2], [20, 2]], [[17, 2], [17, 4]]]},
+}
 
 ## Build the reference design for the open ticket straight through the engine (no UI). Returns true when every step was accepted.
 func build_ref(id: String) -> bool:
-	var R: Dictionary = REFS.get(id, REFS_CH2.get(id, REFS_CH3.get(id, REFS_CH4.get(id, REFS_CH5.get(id, {})))))
+	var R: Dictionary = REFS.get(id, REFS_CH2.get(id, REFS_CH3.get(id, REFS_CH4.get(id, REFS_CH5.get(id, REFS_CH6.get(id, REFS_CH9.get(id, {})))))))
 	if R.is_empty(): return false
 	var ok := true
 	clear_fault()
@@ -1014,11 +1080,24 @@ func clear_fault() -> void:
 	for p in _all_parts.duplicate(): if str(p.uid).begins_with("x"): _act("deletePart", [str(p.uid)])
 	_after_edit()
 
+## R-3: unplugged, the HV probe on the anode, the lead on the capacitor, the meter across it (the steps of the repair desk's CB_REPAIR_SAFE hook).
+func _make_set_safe() -> void:
+	set_power(false)
+	for st in [["hv", [14, 7]], ["lead", [16, 4]]]:
+		_act("discharge", [st[1], st[0]])
+		for i in 8: _act("advance", [1])
+		_act("discharge", [null])
+	set_dial("V"); set_probe("red", [16, 4]); set_probe("black", [16, 6])
+	for i in 4: _act("advance", [1])
+	dmm()
+	set_probe("red", null); set_probe("black", null)
+
 func unlock_through(id: String) -> void:
 	for tk in ALL_TICKETS:
 		if tk == id: break
 		if not open_ticket(tk): continue
 		if safety_pending(): read_safety()
+		if tk == "R-3": _make_set_safe()   # the television's edits are refused while it holds charge: the expert's discharge first, as the engine's dischargeActions
 		build_ref(tk); set_power(true)
 		for i in 3: step(FRAME_DT * 1.01)
 		_act("runBench")

@@ -21,14 +21,18 @@ import {
 import { q, snap125 } from './quant';
 import { MAX_WIRES, newScope, newTicketProgress, pushFailure, pushUndo, type BoardSnapshot, type NodeState, type TicketState } from './state';
 import { faultSmoked, levelDefOf, openTicketIn, refBoard, unmetAfter } from './tickets';
-import { DIAL, condLabel, hasDial, tipLeft, upgradePrice } from './money';
+import { DIAL, TOOLS, condLabel, hasDial, tipLeft, upgradePrice } from './money';
 import { benchTicket, evalHint, liveCfg, liveRig, probeOn, sweepKey } from './ticket-run';
 import { refuse, refuseKey, say } from './text';
-import { danglingEnds, padWhat, wireContacts } from './touch';
+import { danglingEnds, padWhat, shortAcross, wireContacts } from './touch';
+import { advanceUnplugged, captureStored, handsOff, meterCheck, padVolts, shortOut, volts } from './charge';
 import { capFirst, nameVars, partName } from './names';
+import { asArrived, measureFirstRefusal, noteReading } from './measure';
 
 type Defs = readonly LevelDef[];
 const SANDBOX_PARTS = 80, CAMPAIGN_PARTS = 40;
+/** Chapter 9 (R-3): the discharge tools' names. */
+const TOOL_KEY: Record<'hv' | 'lead' | 'wire', string> = { hv: 'charge.tool.hv', lead: 'charge.tool.lead', wire: 'charge.tool.wire' };
 
 // ---------------------------------------------------------------- argument and ticket helpers
 const str = (v: unknown, name: string): string => { if (typeof v !== 'string' || v === '') refuseKey('err.arg.str', { name }); return v as string; };
@@ -136,7 +140,7 @@ function describeEdit(tk: TicketState, e: BoardSnapshot): string {
  * power-on, and the player was billed US$1.53 for a part they never placed (Noor, 0.5). */
 function freshenAfterBurn(tk: TicketState, def: LevelDef): boolean {
   const onBoard = new Set(tk.board.parts.map((p) => p.uid));
-  const arrived = faultSmoked(def).filter((u) => onBoard.has(u));
+  const arrived = faultSmoked(def).filter((u) => onBoard.has(u) && !(tk.freshened ?? []).includes(u));   // a part the player swapped fresh is no longer the customer's burnt one
   const healed = tk.live.smoked.filter((u) => !arrived.includes(u));
   tk.live.smoked = tk.live.smoked.filter((u) => arrived.includes(u));
   for (const u of arrived) if (!tk.live.smoked.includes(u)) tk.live.smoked.push(u);
@@ -165,7 +169,15 @@ function partOf(tk: TicketState, uid: unknown, forEdit: boolean): PlacedPart {
 /** The player's name for a part, as {what} (mid-sentence) and {What} (sentence start). */
 const nm = (tk: TicketState, uid: string): Record<string, string> => { const what = partName(tk.board, uid); return { what, What: capFirst(what) }; };
 const touch = (tk: TicketState): void => { tk.lastBench = null; };
-const resetLive = (live: TicketState['live']): void => { live.x = []; live.hist = []; live.h = 0; live.be = 0; live.t = 0; live.issues = []; live.scope = { ch1: [], ch2: [], t0: 0, dt: 0 }; delete live.dw; delete live.sweep; };
+/** Chapter 9 (R-3): a set that may still bite is not touched (plugged in, charged, or not yet checked with the meter). */
+const handsOn = (tk: TicketState, def: LevelDef): void => { const h = handsOff(def, tk); if (h) refuseKey(h.key, h.vars); };
+/** Chapter 9 (R-3): an instrument lead on a node above the meter's range is refused (a 1000 V meter on a 25 kV anode is a flashover, not a reading). */
+function leadRange(tk: TicketState, def: LevelDef, pad: Pad, what: string): void {
+  const ch = def.charge; if (!ch) return;
+  const v = padVolts(def, tk, pad, tk.live.powered);
+  if (v !== null && Math.abs(v) > ch.meterMax) refuseKey('charge.meter.over', { v: volts(v), max: ch.meterMax, what });
+}
+const resetLive = (live: TicketState['live']): void => { live.x = []; live.hist = []; live.h = 0; live.be = 0; live.t = 0; live.issues = []; live.scope = { ch1: [], ch2: [], t0: 0, dt: 0 }; delete live.dw; delete live.sweep; delete live.watch; delete live.watch2; };
 
 function validPad(tk: TicketState, v: unknown, name: string): Pad {
   if (!Array.isArray(v) || v.length !== 2 || !Number.isInteger(v[0]) || !Number.isInteger(v[1])) refuseKey('err.arg.pad', { name });
@@ -209,7 +221,7 @@ function newWire(tk: TicketState, path: unknown, wid?: string): Wire {
 }
 
 /** The answer to a new wire: which pin / connector each end landed on, and a warning for an end that touches nothing. */
-function wireAdded(tk: TicketState, w: Wire): [string, Record<string, unknown>] {
+function wireAdded(tk: TicketState, w: Wire, def?: LevelDef): [string, Record<string, unknown>] {
   const ends = [w.path[0]!, w.path[w.path.length - 1]!] as Pad[], what = ends.map((e) => padWhat(tk.board, e, w.wid));
   const hang = danglingEnds(tk.board).filter((e) => e.wid === w.wid);
   let msg = say('wire.added', { wid: w.wid });
@@ -217,9 +229,11 @@ function wireAdded(tk: TicketState, w: Wire): [string, Record<string, unknown>] 
   else for (const h of hang) msg += ' ' + say('wire.dangling', { pad: `${h.pad[0]},${h.pad[1]}`, end: t(h.first ? 'wire.end.first' : 'wire.end.last') });
   // the board's honest rule, said every time it matters: only the two ends join; passing over or alongside never does
   const c = wireContacts(tk.board, w);
-  for (const j of c.joins) msg += ' ' + say('wire.joins', { wid: w.wid, other: j.wid, pad: `${j.pad[0]},${j.pad[1]}` });
+  // the sentence names no pad, so it is said once however many ends join (11-30: R-3's capacitor lead read it twice in a row)
+  const j0 = c.joins[0]; if (j0) msg += ' ' + say('wire.joins', { wid: w.wid, other: j0.wid, pad: `${j0.pad[0]},${j0.pad[1]}` });
   for (const x of c.crossings) msg += ' ' + say('wire.crosses', { wid: w.wid, other: x.wid, pad: `${x.pad[0]},${x.pad[1]}` });
   for (const x of c.alongside) msg += ' ' + say('wire.alongside', { wid: w.wid, other: x.wid, n: x.pads });
+  const sh = shortAcross(tk.board, def?.supplies ?? []); if (sh) msg += ' ' + sh + ' ' + say('wire.short.undo');
   return [msg, { wid: w.wid, crossings: c.crossings, alongside: c.alongside, joins: c.joins, landed: ends.map((e, i) => ({ pad: e, kind: what[i]!.kind, text: what[i]!.text })), dangling: hang.map((h) => h.pad) }];
 }
 
@@ -280,25 +294,36 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const missing = unmetAfter(def!, (a) => !!s.progress.tickets[a]?.passed);
       if (missing.length > 0 && !sandbox(s)) refuseKey('ticket.locked', { id: def!.id, needs: missing.map((m) => m.split('|').join(' or ')).join(', ') });
       openTicketIn(s, def!);
+      const kept = s.progress.parked?.[def!.id];
+      const tk = s.ticket as { board: { parts: unknown; wires: unknown } } | null;
+      if (kept && tk) { tk.board.parts = kept.parts; tk.board.wires = kept.wires; delete s.progress.parked![def!.id]; return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }) + ' ' + t('ticket.resumed')); }
       return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }));
     },
-    /** Close the open ticket and go back to the counter (the board is dropped; progress stays). */
-    closeTicket: (s) => {
+    /** Close the open ticket and go back to the counter (the board is dropped; progress stays). `restart` (true): the same ticket is about to be opened again from scratch (the front end's
+     *  "start this ticket", flows): its half-built board is not kept, and none kept earlier either. */
+    closeTicket: (s, restart?: unknown) => {
       need(s.ticket, t('ticket.noneOpen'));
-      const id = s.ticket.id; s.ticket = null;
+      const id = s.ticket.id, tk = s.ticket, def = levelDefOf(defs, id);
+      // H46: a board left half built is kept for the next visit (an untouched one, a passed job and the sandbox keep nothing)
+      if (restart === true) { if (s.progress.parked) delete s.progress.parked[id]; }
+      else if (def && !sandbox(s) && !s.progress.tickets[id]?.passed && !asArrived(def, tk)) (s.progress.parked ??= {})[id] = { parts: structuredClone(tk.board.parts), wires: structuredClone(tk.board.wires) };
+      s.ticket = null;
       return ok(t('ticket.closed', { id }));
     },
 
     // ---- board
     placePart: (s, partId: unknown, value: unknown, rating: unknown, x: unknown, y: unknown, rot: unknown, flip: unknown) => {
-      const { tk, def } = open(s, defs), before = copyBoard(tk);
+      const { tk, def } = open(s, defs), before = copyBoard(tk); handsOn(tk, def);
       const part = newPart(s, tk, def, { partId, value, rating, x, y, rot, flip });
       tk.board.parts.push(part); sortParts(tk.board); commit(tk, 'placePart', before);
       const d = getDef(part.partId)!;
-      return ok(say(d.kind === 'CE' ? 'part.placed.polar' : 'part.placed', { ...nm(tk, part.uid), name: t(d.nameKey) }), { uid: part.uid, value: part.value, variant: part.variant });
+      // 0.7 (Mina): a part dropped where none of its legs meets a wire end, a pad or another leg is not in any circuit yet: say so
+      const loose = buildConnectivity(tk.board, getDef).unconnectedPins.filter((u) => u.uid === part.uid).length;
+      const tail = loose > 0 && loose === d.pins.length ? ' ' + say('part.placed.loose') : '';
+      return ok(say(d.kind === 'CE' ? 'part.placed.polar' : 'part.placed', { ...nm(tk, part.uid), name: t(d.nameKey) }) + tail, { uid: part.uid, value: part.value, variant: part.variant });
     },
     movePart: (s, uid: unknown, x: unknown, y: unknown) => {
-      const { tk } = open(s, defs), p = partOf(tk, uid, true), before = copyBoard(tk);
+      const { tk, def } = open(s, defs); handsOn(tk, def); const p = partOf(tk, uid, true), before = copyBoard(tk);
       const nx = int(x, 'x'), ny = int(y, 'y');
       const spot = checkPartSpot(tk.board, getDef(p.partId)!, { x: nx, y: ny, rot: p.rot, flip: p.flip }, p.uid);
       if (spot) refuse(spot);
@@ -307,7 +332,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       return ok(say('part.moved', { ...nm(tk, p.uid), x: nx, y: ny }) + (hang > 0 ? ' ' + say('part.moved.hanging', { n: hang }) : ''));
     },
     rotatePart: (s, uid: unknown, flip?: unknown) => {
-      const { tk } = open(s, defs), p = partOf(tk, uid, true), before = copyBoard(tk);
+      const { tk, def } = open(s, defs); handsOn(tk, def); const p = partOf(tk, uid, true), before = copyBoard(tk);
       const rot = flip === true ? p.rot : (((p.rot + 1) % 4) as 0 | 1 | 2 | 3), fl = flip === true ? !p.flip : p.flip;
       const spot = checkPartSpot(tk.board, getDef(p.partId)!, { x: p.x, y: p.y, rot, flip: fl }, p.uid);
       if (spot) refuse(spot);
@@ -315,7 +340,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       return ok(say('part.rotated', { ...nm(tk, p.uid), rot: rot * 90 }));
     },
     deletePart: (s, uid: unknown) => {
-      const { tk } = open(s, defs), p = partOf(tk, uid, true), before = copyBoard(tk);
+      const { tk, def } = open(s, defs); handsOn(tk, def); const p = partOf(tk, uid, true), before = copyBoard(tk);
       const gone0 = nm(tk, p.uid);
       const legs = new Set(before.parts.filter((x) => x.uid === p.uid).flatMap((x) => { const d = getDef(x.partId); return d ? pinPads(x, d).map((q) => `${q[0]},${q[1]}`) : []; }));
       tk.board.parts = tk.board.parts.filter((x) => x.uid !== p.uid);
@@ -324,33 +349,35 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const gone = [...new Set(hanging)];
       tk.board.wires = tk.board.wires.filter((w) => !gone.includes(w.wid));
       tk.live.smoked = tk.live.smoked.filter((u) => u !== p.uid); delete tk.live.temps[p.uid];
+      if (tk.stored && p.uid in tk.stored) delete tk.stored[p.uid];   // chapter 9: it left the board below the safe voltage (handsOn)
       commit(tk, 'deletePart', before);
       return ok(say(gone.length > 0 ? 'part.deleted.wires' : 'part.deleted', { ...gone0, n: gone.length }), { removedWires: gone });
     },
     setValue: (s, uid: unknown, value: unknown) => {
-      const { tk, def } = open(s, defs), p = partOf(tk, uid, true), before = copyBoard(tk);
+      const { tk, def } = open(s, defs); handsOn(tk, def); const p = partOf(tk, uid, true), before = copyBoard(tk);
       const { d, entry } = binEntry(s, def, p.partId), allowed = allowedValues(d, entry);
       if (!allowed) refuseKey('err.value.none', { name: p.partId });
       const r = snapValue(d, allowed!, value); if (isProblem(r)) refuse(r); else p.value = r.value;
+      delete p.drift;   // chapter 9: a new value is a new part from the box: an aged part's drift goes with the old one
       commit(tk, 'setValue', before);
       return ok(say('part.valueSet', nm(tk, p.uid)), { value: p.value });
     },
     swapVariant: (s, uid: unknown, rating: unknown) => {
-      const { tk, def } = open(s, defs), p = partOf(tk, uid, true), before = copyBoard(tk);
+      const { tk, def } = open(s, defs); handsOn(tk, def); const p = partOf(tk, uid, true), before = copyBoard(tk);
       const { d, entry } = binEntry(s, def, p.partId), variants = allowedVariants(d, entry), r = str(rating, 'rating');
       if (!variants.includes(r)) refuseKey('err.variant.notAllowed', { name: p.partId, rating: r, allowed: variants.join(', ') });
-      p.variant = r; commit(tk, 'swapVariant', before);
+      p.variant = r; delete p.drift; commit(tk, 'swapVariant', before);
       return ok(say('part.swapped', { ...nm(tk, p.uid), rating: r }));
     },
     addWire: (s, path: unknown) => {
-      const { tk } = open(s, defs), before = copyBoard(tk);
+      const { tk, def } = open(s, defs), before = copyBoard(tk); handsOn(tk, def);
       const w = newWire(tk, path);
       tk.board.wires.push(w); sortWires(tk.board); commit(tk, 'addWire', before);
-      return ok(...wireAdded(tk, w));
+      return ok(...wireAdded(tk, w, def));
     },
     /** Pad-to-pad wire: the engine picks a clean orthogonal route (the click-drag of the UI). */
     wire: (s, a: unknown, b: unknown) => {
-      const { tk } = open(s, defs), before = copyBoard(tk);
+      const { tk, def } = open(s, defs), before = copyBoard(tk); handsOn(tk, def);
       const pa = validPad(tk, a, 'a'), pb = validPad(tk, b, 'b');
       if (pa[0] === pb[0] && pa[1] === pb[1]) refuseKey('err.wire.samePad');
       // the two refusals that no route can fix get their own plain words: the same two pads are already joined, or an end sits under another wire's middle
@@ -366,12 +393,12 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (!found) refuseKey('err.wire.noRoute', { a: `${pa[0]},${pa[1]}`, b: `${pb[0]},${pb[1]}` });
       const w = newWire(tk, found);
       tk.board.wires.push(w); sortWires(tk.board); commit(tk, 'wire', before);
-      const [msg, extra] = wireAdded(tk, w);
+      const [msg, extra] = wireAdded(tk, w, def);
       return ok(msg, { ...extra, path: w.path });
     },
     /** Remove a wire by id, or every wire that ends on a pad. */
     unwire: (s, target: unknown) => {
-      const { tk } = open(s, defs), before = copyBoard(tk);
+      const { tk, def } = open(s, defs), before = copyBoard(tk); handsOn(tk, def);
       if (typeof target === 'string') {
         if (!tk.board.wires.some((w) => w.wid === target)) refuseKey('err.wire.none', { wid: target, have: tk.board.wires.map((w) => w.wid).join(', ') || '-' });
         if (tk.board.wires.find((w) => w.wid === target)!.fixed) refuseKey('err.wire.fixed');
@@ -386,7 +413,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       return ok(say('wire.unwired', { n: ids.length, pad: `${p[0]},${p[1]}` }), { removed: ids });
     },
     deleteWire: (s, wid: unknown) => {
-      const { tk } = open(s, defs), id = str(wid, 'wid'), before = copyBoard(tk);
+      const { tk, def } = open(s, defs); handsOn(tk, def); const id = str(wid, 'wid'), before = copyBoard(tk);
       if (!tk.board.wires.some((w) => w.wid === id)) refuseKey('err.wire.none', { wid: id, have: tk.board.wires.map((w) => w.wid).join(', ') || '-' });
       if (tk.board.wires.find((w) => w.wid === id)!.fixed) refuseKey('err.wire.fixed');
       tk.board.wires = tk.board.wires.filter((w) => w.wid !== id); commit(tk, 'deleteWire', before);
@@ -400,8 +427,10 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const c = int(ch, 'ch'); if (c !== 1 && c !== 2) refuseKey('err.probe.channel', { ch: c });
       const p = validPad(tk, pad, 'pad');
       if (!nodeAt(tk, p)) refuseKey('err.probe.nothing', { pad: `${p[0]},${p[1]}` });
+      leadRange(tk, def, p, say('charge.what.scope'));
       tk.board.probes = tk.board.probes.filter((x) => x.ch !== c); tk.board.probes.push({ ch: c as 1 | 2, pad: p }); tk.board.probes.sort((a, b) => a.ch - b.ch);
-      tk.live.scope = { ch1: [], ch2: [], t0: 0, dt: 0 }; tk.probed = true;
+      tk.live.scope = { ch1: [], ch2: [], t0: 0, dt: 0 };
+      if (def.measureArrived) noteReading(def, tk); else tk.probed = true;
       return ok(say('probe.attached', { ch: c, what: padWhat(tk.board, p).text }));
     },
     detachProbe: (s, ch: unknown) => {
@@ -419,10 +448,12 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (list.length < 1 || list.length > 2) refuseKey('err.meter.pads', { mode: mode as string });
       const ps = list.map((p, i) => validPad(tk, p, `pads[${i}]`));
       for (const p of ps) if (!nodeAt(tk, p)) refuseKey('err.probe.nothing', { pad: `${p[0]},${p[1]}` });
+      { const o = open(s, defs); for (const p of ps) leadRange(tk, o.def, p, say('charge.what.meter')); }
       const conn = buildConnectivity(tk.board, getDef);
       if ((mode === 'dca' || mode === 'ohm') && ps.length < 2) refuseKey('err.meter.twoLeads', { mode: mode as string });
       if (ps.length === 2 && conn.nodeOfPad(ps[0]!) === conn.nodeOfPad(ps[1]!)) refuseKey('err.meter.sameNode', { mode: mode as string });
       tk.board.meter = { mode: mode as 'dcv' | 'dca' | 'ohm' | 'acv', pads: ps, red: ps[0] ?? null, black: ps[1] ?? null };
+      meterCheck(tk, open(s, defs).def); noteReading(open(s, defs).def, tk);
       return ok(say('meter.set', { mode: mode as string }));
     },
     /** Drag one DMM lead ('red' | 'black') onto a pad, or take it off the board (pad null). The first lead turns the dial from off to volts. */
@@ -431,10 +462,12 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (lead !== 'red' && lead !== 'black') refuseKey('err.meter.lead', { lead: String(lead) });
       const m = tk.board.meter, key = lead as 'red' | 'black';
       if (pad === null || pad === undefined) m[key] = null;
-      else { const p = validPad(tk, pad, 'pad'); if (!nodeAt(tk, p)) refuseKey('err.probe.nothing', { pad: `${p[0]},${p[1]}` }); m[key] = p; }
+      else { const p = validPad(tk, pad, 'pad'); if (!nodeAt(tk, p)) refuseKey('err.probe.nothing', { pad: `${p[0]},${p[1]}` }); leadRange(tk, open(s, defs).def, p, say('charge.what.meter')); m[key] = p; }
       m.pads = m.red && m.black ? [m.red, m.black] : [];
-      if (m.pads.length === 2) tk.probed = true;
+      const ld = open(s, defs).def;
+      if (m.pads.length === 2 && !ld.measureArrived) tk.probed = true;
       if (m.mode === 'off' && (m.red || m.black)) m.mode = 'dcv';
+      meterCheck(tk, ld); noteReading(ld, tk);
       return ok(say(m[key] ? 'meter.lead.set' : 'meter.lead.off', { lead: key, what: m[key] ? padWhat(tk.board, m[key]!).text : '-' }));
     },
     /** Turn the DMM dial: 'off' | 'dcv' (V) | 'dca' (mA) | 'ohm'. Leads stay where they are. */
@@ -443,6 +476,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const MODES = ['off', 'dcv', 'dca', 'ohm'];
       if (typeof mode !== 'string' || !MODES.includes(mode)) refuseKey('err.meter.dial', { mode: String(mode), modes: MODES.join(', ') });
       tk.board.meter.mode = mode as 'off' | 'dcv' | 'dca' | 'ohm';
+      meterCheck(tk, open(s, defs).def); noteReading(open(s, defs).def, tk);
       return ok(say('meter.dial', { mode: mode as string }));
     },
     setSupply: (s, v: unknown, ilim?: unknown) => {
@@ -512,9 +546,14 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const { tk, def } = open(s, defs);
       if (typeof on !== 'boolean') refuseKey('err.arg.bool', { name: 'on' });
       if (on === true && def.mains === true && !tk.safetyRead) refuseKey('safety.unread');
+      if (def.charge) {   // chapter 9 (R-3): never plug in with the discharge tool on; unplugging after a run leaves the capacitors charged
+        if (on === true && tk.tool) refuseKey('charge.tool.on');
+        if (on === true) tk.checked = [];
+        if (on === false && tk.live.powered) captureStored(tk, def);
+      }
       tk.live.powered = on as boolean; tk.instruments.supply.on = on as boolean; tk.instruments.gen.on = on as boolean;
-      delete tk.live.paused; resetLive(tk.live);
-      return ok(say(on ? 'power.on' : 'power.off'));
+      delete tk.live.paused; resetLive(tk.live); noteReading(def, tk);
+      return ok(say(on ? (def.charge ? 'power.on.plug' : 'power.on') : (def.charge ? 'power.off.unplug' : 'power.off')));
     },
     /** Chapter 4: move one of the ticket's live switches (the mains tolerance, the load) to position `index`. The live circuit starts again from power-on; the bench still runs every condition. */
     setSelector: (s, id: unknown, index: unknown) => {
@@ -525,10 +564,11 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       (tk.sel ??= {})[sid] = i; touch(tk); resetLive(tk.live);
       return ok(say('selector.set', { id: sid, label: t(sd!.options[i]!.labelKey) }), { id: sid, index: i });
     },
-    /** 0.6 (D-money-06): buy a bench upgrade with the wallet. Only the condition dial exists. */
+    /** 0.6 (D-money-06), 0.7 (D-tools-07): buy a bench tool with the wallet: the condition dial, the thermal camera, the scope's second channel. */
     buyUpgrade: (s, id: unknown) => {
-      const uid = str(id, 'id'), pack = REGIONS.get(s.region), name = say('upgrade.dial.name').toLowerCase();
-      if (uid !== DIAL) refuseKey('err.upgrade.unknown', { id: uid });
+      const uid = str(id, 'id'), pack = REGIONS.get(s.region), tool = TOOLS.find((x) => x.id === uid);
+      if (!tool) refuseKey('err.upgrade.unknown', { id: uid });
+      const name = say(tool!.nameKey).toLowerCase();
       if (s.progress.upgrades.includes(uid)) refuseKey('err.upgrade.owned', { name });
       const price = upgradePrice(s, uid);
       if (s.progress.wallet < price) refuseKey('err.upgrade.money', { name, price: formatMinor(price, pack), wallet: formatMinor(s.progress.wallet, pack) });
@@ -550,7 +590,27 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const { tk, def } = open(s, defs);
       if (def.mains !== true) refuseKey('err.safety.none', { id: def.id });
       tk.safetyRead = true; (s.progress.codexSeen.includes('mains-safety') || s.progress.codexSeen.push('mains-safety'));
+      if (def.charge) (s.progress.codexSeen.includes('crt-safety') || s.progress.codexSeen.push('crt-safety'));
       return ok(say('safety.read'));
+    },
+    /** Chapter 9 (R-3): clip a discharge tool from a pad to chassis ('hv' probe, 'lead', or a bare 'wire'), or take it off (pad null). Only with the set unplugged.
+     *  The tool then drains what that node holds, frame by frame (`advance`); a tool used above its rating is refused; a bare wire is allowed and explained. */
+    discharge: (s, pad: unknown, tool?: unknown) => {
+      const { tk, def } = open(s, defs), ch = def.charge;
+      if (!ch) refuseKey('charge.none', { id: def.id });
+      if (!tk.safetyRead && def.mains === true) refuseKey('safety.unread');
+      if (pad === null || pad === undefined) { if (!tk.tool) refuseKey('charge.tool.none'); delete tk.tool; return ok(say('charge.tool.off')); }
+      if (tk.live.powered) refuseKey('charge.refuse.plugged');
+      const id = str(tool, 'tool'), td = ch!.tools.find((x) => x.id === id);
+      if (!td) refuseKey('charge.tool.unknown', { tool: id, tools: ch!.tools.map((x) => x.id).join(', ') });
+      const p = validPad(tk, pad, 'pad');
+      if (!nodeAt(tk, p)) refuseKey('err.probe.nothing', { pad: `${p[0]},${p[1]}` });
+      const v = padVolts(def, tk, p) ?? 0;
+      if (Math.abs(v) > td!.vmax) refuseKey('charge.tool.over', { tool: say(TOOL_KEY[id as 'hv' | 'lead' | 'wire']), v: volts(v), vmax: td!.vmax });
+      tk.tool = { id: td!.id, pad: p };
+      const short = id === 'wire' ? shortOut(s, tk, def, p, v, td!.r) : null;
+      if (short) { s.log.push({ tick: s.tick, level: 'bad', text: say(short.key, short.vars) }); return ok(say(short.key, short.vars), { tool: id, pad: p, short: true }); }
+      return ok(say('charge.tool.on.ok', { tool: say(TOOL_KEY[id as 'hv' | 'lead' | 'wire']), v: volts(v), r: td!.r >= 1e6 ? `${sig(td!.r / 1e6, 3)} MΩ` : td!.r >= 1e3 ? `${sig(td!.r / 1e3, 3)} kΩ` : `${sig(td!.r, 3)} Ω` }), { tool: id, pad: p, short: false });
     },
     /** Run or pause the sim (the UI's run/pause button): while paused, `advance` does nothing. Powering on or off resumes. */
     setRunning: (s, on: unknown) => {
@@ -564,11 +624,15 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const n = frames === undefined ? 1 : int(frames, 'frames');
       if (n < 1 || n > 8) refuseKey('err.advance.frames', { frames: n });
       if (tk.live.paused) return ok(say('run.paused'), { frames: 0, smoked: [], status: tk.live.status, paused: true });
+      noteReading(def, tk);
       const live = tk.live, onBoard = new Set(tk.board.parts.map((p) => p.uid));
       if (def.trace) { const key = sweepKey(tk); if (live.sweep !== key) { resetLive(live); live.sweep = key; } }   // a changed circuit, probe or time knob starts the sweep again
       live.smoked = live.smoked.filter((u) => onBoard.has(u));
       for (const u of Object.keys(live.temps)) if (!onBoard.has(u)) delete live.temps[u];
-      const out = advanceLive(live, liveRig(tk, def), liveCfg(tk, def), n);
+      // chapter 9 (R-3): unplugged, the board's stored charge is simulated (and drained by whatever is across it)
+      if (def.charge && !live.powered) { advanceUnplugged(tk, def, n); return ok(say('live.advanced', { n, t: sig(live.t, 3) }), { frames: n, smoked: [], status: live.status }); }
+      const rig = liveRig(tk, def);
+      const out = advanceLive(live, rig, liveCfg(tk, def, rig), n);
       live.issues = out.issues.slice(0, 4).map((i) => ({ key: i.key, vars: { ...i.vars } }));
       const rec = (s.progress.tickets[tk.id] ??= newTicketProgress());
       for (const ev of out.events) {
@@ -583,13 +647,18 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (out.events.length > 0) return ok(say('live.smoked', { part: out.events.map((e) => partName(tk.board, e.part)).join(', '), text: say(out.events[0]!.key, nameVars(tk.board, out.events[0]!.vars)) }), { frames: out.frames, smoked: out.events.map((e) => e.part), status: live.status });
       return ok(say('live.advanced', { n: out.frames, t: sig(live.t, 3) }), { frames: out.frames, smoked: [], status: live.status });
     },
-    /** The formal test. `coached` = the player's own bench button: a ticket whose lesson is measuring (measureFirst) refuses until the meter or scope has been used. */
+    /** The formal test. `coached` = the player's own bench button: a ticket whose lesson is measuring (measureFirst) refuses until the meter or scope has been used.
+     *  `coached` = 'auto': the bench's live auto-check (the gauge held in band). It is not a TEST (D-money-06): a pass pays the tip as the player's TEST would and
+     *  measureFirst applies as to the button, but a failed auto run costs nothing off the tip and it never switches the power on. */
     runBench: (s, coached?: unknown) => {
+      const player = coached === true || coached === 'auto';
       const { tk, def } = open(s, defs);
       if (def.mains === true && !tk.safetyRead) refuseKey('safety.unread');
-      if (coached === true && def.measureFirst && !tk.probed) refuseKey(def.measureFirstKey ?? 'bench.measureFirst');
+      if (player && def.measureFirst && !tk.probed) refuseKey(measureFirstRefusal(def, tk));
       // the player's own bench button with the power switch OFF: switch it on (the click and the toast say so) rather than testing a dark bench
       const autoPower = coached === true && !tk.live.powered;
+      if (autoPower && def.charge && tk.tool) refuseKey('charge.tool.on');
+      if (autoPower && def.charge) { tk.checked = []; }
       if (autoPower) { tk.live.powered = true; tk.instruments.supply.on = true; tk.instruments.gen.on = true; delete tk.live.paused; resetLive(tk.live); }
       const { result, causes } = benchTicket(s, def);
       tk.lastBench = result;
@@ -608,7 +677,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
         // burnt parts come out of the pay (never below zero; what is left over comes out of a later star bonus)
         // the waiting customer's tip (0.5, stakes): a customer job (not an exam, not the sandbox), first pass, from the player's own TEST
         const prices = REGIONS.get(s.region).data.prices;
-        const tip = waiting(s, def) && first && coached === true ? tipLeft(s, def, tk) : 0;   // 0.6: a share of the fee (money.ts)
+        const tip = waiting(s, def) && first && player ? tipLeft(s, def, tk) : 0;   // 0.6: a share of the fee (money.ts)
         if (tip > 0) result.tip = tip;
         const burnt = Math.min(gross + tip, Math.max(0, (tk.burnCost ?? 0) - (tk.burnDeducted ?? 0))), pay = gross + tip - burnt;
         if (burnt > 0) { tk.burnDeducted = (tk.burnDeducted ?? 0) + burnt; result.burnt = burnt; }
@@ -618,22 +687,23 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
         if (rec.best === null || (result.metrics[head] ?? 0) < (rec.best[head] ?? 0)) rec.best = { ...result.metrics };
         const pack = REGIONS.get(s.region);
         s.log.push({ tick: s.tick, level: 'good', text: say('bench.pass', { id: tk.id, stars: result.stars, cost: formatMinor(result.metrics.cost, pack) }) });
-        return ok((autoPower ? say('bench.autoPower') + ' ' : '') + say('bench.pass', { id: tk.id, stars: result.stars, cost: formatMinor(result.metrics.cost, pack) }), { pass: true, stars: result.stars, metrics: result.metrics, pay: result.pay ?? 0, burnt: result.burnt ?? 0, tip: result.tip ?? 0, tipText: formatMinor(result.tip ?? 0, pack), autoPowered: autoPower });
+        return ok(say('bench.pass', { id: tk.id, stars: result.stars, cost: formatMinor(result.metrics.cost, pack) }) + (autoPower ? ' ' + say('bench.autoPower') : ''), { pass: true, stars: result.stars, metrics: result.metrics, pay: result.pay ?? 0, burnt: result.burnt ?? 0, tip: result.tip ?? 0, tipText: formatMinor(result.tip ?? 0, pack), autoPowered: autoPower });
       }
       if (coached === true && waiting(s, def) && !rec.passed) tk.failedTests = (tk.failedTests ?? 0) + 1;
-      return ok((autoPower ? say('bench.autoPower') + ' ' : '') + say('bench.fail', { id: tk.id, n: result.failures.length }), { pass: false, stars: 0, metrics: result.metrics, autoPowered: autoPower, failedTests: tk.failedTests ?? 0 });
+      // 0.7 (Mina): the result first, the power note after it
+      return ok(say('bench.fail', { id: tk.id, n: result.failures.length }) + (autoPower ? ' ' + say('bench.autoPower') : ''), { pass: false, stars: 0, metrics: result.metrics, autoPowered: autoPower, failedTests: tk.failedTests ?? 0 });
     },
 
     // ---- history
     undo: (s) => {
-      const { tk, def } = open(s, defs);
+      const { tk, def } = open(s, defs); handsOn(tk, def);
       const e = tk.undo.pop(); if (!e) refuseKey('err.undo.none');
       const what = describeEdit(tk, e!), inv = applyEntry(tk, e!); pushUndo(tk.redo, inv);
       const fresh = freshenAfterBurn(tk, def);
       return ok(say('undo.done', { what }) + (fresh ? ' ' + say('undo.fresh') : ''), { fresh });
     },
     redo: (s) => {
-      const { tk, def } = open(s, defs);
+      const { tk, def } = open(s, defs); handsOn(tk, def);
       const e = tk.redo.pop(); if (!e) refuseKey('err.redo.none');
       const what = describeEdit(tk, e!), inv = applyEntry(tk, e!); pushUndo(tk.undo, inv);
       const fresh = freshenAfterBurn(tk, def);
@@ -682,9 +752,10 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       return ok(say('retry.ready', { id: def.id }));
     },
     replaceSmoked: (s, uid: unknown) => {
-      const { tk } = open(s, defs), id = str(uid, 'uid');
+      const { tk, def } = open(s, defs); handsOn(tk, def); const id = str(uid, 'uid');
       if (!tk.board.parts.some((p) => p.uid === id)) refuseKey('err.part.none', { uid: id, have: tk.board.parts.map((x) => x.uid).join(', ') || '-' });
       if (!tk.live.smoked.includes(id)) refuseKey('err.smoked.none', nm(tk, id));
+      if (faultSmoked(def).includes(id) && !(tk.freshened ?? []).includes(id)) tk.freshened = [...(tk.freshened ?? []), id];
       tk.live.smoked = tk.live.smoked.filter((u) => u !== id); delete tk.live.temps[id]; if (tk.live.notes) delete tk.live.notes[id]; resetLive(tk.live); tk.lastBench = null;
       // the fresh part starts cold and the power goes OFF: it must not burn again until the player switches the power on
       tk.live.powered = false; tk.instruments.supply.on = false; tk.instruments.gen.on = false; delete tk.live.paused;
@@ -693,7 +764,7 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
 
     // ---- boards as data (solution-code actions; the code format itself is M2-3)
     loadBoard: (s, payload: unknown) => {
-      const { tk, def } = open(s, defs), before = copyBoard(tk);
+      const { tk, def } = open(s, defs), before = copyBoard(tk); handsOn(tk, def);
       if (typeof payload !== 'object' || payload === null) refuseKey('err.board.payload');
       const pl = payload as { parts?: unknown; wires?: unknown };
       if (!Array.isArray(pl.parts) || !Array.isArray(pl.wires)) refuseKey('err.board.payload');

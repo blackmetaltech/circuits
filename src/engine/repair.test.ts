@@ -9,7 +9,7 @@ import { partPrice } from './metrics';
 import { REGIONS } from '../regions';
 
 const def = (id: string) => LEVEL_DEFS.find((d) => d.id === id)!;
-const REPAIRS = ['1-1', '1-2', '1-3', '1-4', '2-1', '3-1', '3-3', '5-1'];   // 2-1 since 0.4.0 (D-bench-ch2 delivered): the weather station arrives with its unloaded divider; 3-1 and 3-3 since D-bench-ch23
+const REPAIRS = ['1-1', '1-2', '1-3', '1-4', '2-1', '3-1', '3-3', '5-1', '6-1', '6-2', '6-3', '6-4', '6-5', '6-6', 'R-1', 'R-2', 'R-3', 'R-4', 'R-5', 'R-6', 'R-7'];   // chapter 9 (Repairs) since layer 0.7   // chapter 6 since 0.7: every op-amp job arrives faulty   // 2-1 since 0.4.0 (D-bench-ch2 delivered): the weather station arrives with its unloaded divider; 3-1 and 3-3 since D-bench-ch23
 function open(id: string): Engine<NodeState> {
   const e = new Engine(GAME, { mode: 'learner' }); e.autosave = false;
   const st = structuredClone(e.state) as NodeState;
@@ -22,7 +22,7 @@ const ok = (e: Engine<NodeState>, name: string, ...args: unknown[]) => { const r
 const tk = (e: Engine<NodeState>) => (e.state as NodeState).ticket!;
 
 describe('repair tickets arrive faulty', () => {
-  it('exactly the eight repair tickets carry a faulty board; the exam and the other chapters do not', () => {
+  it('exactly the repair tickets carry a faulty board; the exam and the other chapters do not', () => {
     expect(LEVEL_DEFS.filter((d) => d.fault).map((d) => d.id)).toEqual(REPAIRS);
   });
   it.each(REPAIRS.map((id) => [id]))('%s: the board arrives as the customer left it, it fails the bench, and the ref replay from the arrival passes', (id) => {
@@ -31,6 +31,7 @@ describe('repair tickets arrive faulty', () => {
     expect(uids).toEqual(d.fault!.parts.map((_, i) => `x${i + 1}`));
     expect(tk(e).board.wires.filter((w) => !w.fixed).map((w) => w.wid)).toEqual(d.fault!.wires.map((_, i) => `xw${i + 1}`));
     expect(tk(e).live.smoked).toEqual(d.fault!.smoked.map((i) => `x${i + 1}`));
+    if (d.mains) ok(e, 'readSafety');                                       // R-3: a mains set; the card comes first
     ok(e, 'power', true); ok(e, 'advance', 4);
     expect(ok(e, 'runBench').pass).toBe(false);
     expect(tk(e).burnCost ?? 0).toBe(0);                                    // arrived burnt: not the player's bill
@@ -50,6 +51,17 @@ describe('repair tickets arrive faulty', () => {
     // an unrelated edit and its undo do not heal it either
     ok(e, 'power', false); ok(e, 'addWire', [[12, 10], [14, 10]]); ok(e, 'undo');
     expect(tk(e).live.smoked).toEqual(['x1']);
+  });
+  it('1-1 (QA 11-30): a LED the player replaced stays fresh through later undo and redo of other edits (it went back to burnt on any undo)', () => {
+    const e = open('1-1');
+    expect(tk(e).live.smoked).toEqual(['x1']);
+    ok(e, 'replaceSmoked', 'x1');
+    expect(tk(e).live.smoked).toEqual([]);
+    ok(e, 'addWire', [[12, 10], [14, 10]]);
+    ok(e, 'undo');
+    expect(tk(e).live.smoked).toEqual([]);                                  // the wire went; the fresh LED stays fresh
+    ok(e, 'redo');
+    expect(tk(e).live.smoked).toEqual([]);
   });
   it('3-1: the flash timer arrives with a 22 uF timing capacitor: the ready-light comes on after about 0.22 s, not 1 s, and the bench says so', () => {
     const e = open('3-1'); ok(e, 'power', true); ok(e, 'advance', 4);
