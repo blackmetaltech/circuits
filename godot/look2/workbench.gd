@@ -857,7 +857,7 @@ func _layout_for_ticket() -> void:
 	if fan: fan.visible = fan_job
 	if mcu: mcu.visible = fan_job
 	if scope: scope.position = Vector3(-0.05, 0, -0.25) if fan_job else Vector3(0.006, 0, -0.265); scope.rotation_degrees.y = 6.0 if fan_job else 0.0
-	if dmm: dmm.position = DMM_AT + (Vector3(-0.005, 0, -0.03) if repair_desk != null and repair_desk.right_bin() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO))
+	if dmm: dmm.position = DMM_AT + (Vector3(0.035, 0, -0.03) if repair_desk != null and repair_desk.right_bin() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO))
 	if fan: fan.position = Vector3(0.085, 0.003, -0.15)   # 0.7: on the mat (3 mm). D-bench-ch45: at 0.17 it stood in front of the bench supply's display
 	if iso_box == null and not backend.mains.is_empty(): iso_box = IsoBox.new(); add_child(iso_box); iso_box.set_meta(CableRoute.META_GROUP, true)
 	if iso_box:
@@ -2635,7 +2635,7 @@ const SORT_BOX_AT := Vector3(-0.154, 0.0, 0.127)   ## front left of the case, be
 const REPAIR_BIN_AT := Vector3(0.115, 0.0, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
 const REPAIR_BIN_YAW := -6.0
 const REPAIR_ISO_AT := Vector3(-0.14, 0.0, -0.01)## R-3: the isolation transformer left of the tray
-const REPAIR_ISO_VCR := Vector3(0.045, 0.0, -0.03)   ## R-6: nearer the tray and back, so the repair card on the left does not stand over it
+const REPAIR_ISO_VCR := Vector3(-0.15, 0.0, 0.180)   ## R-6: left of the tray, in front of it, below the repair card (12-07: further back it stood over the recorder's display and tape slot, and on the right it covered the bin's tags)
 const REPAIR_ISO_YAW := 30.0
 var sort_box: SortBox
 var tray_idx := {}          ## family key -> value index shown in its compartment

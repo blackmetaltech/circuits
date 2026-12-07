@@ -52,7 +52,8 @@ func show_concept(at := 0) -> void: wb.show_primers(0, at)
 ## dischargeActions: card, HV probe on the anode, lead on the capacitor, meter check); CB_REPAIR_TOOL=id,x,y clips a tool on a pad;
 ## CB_SCOPE=x,y clips the scope probe.
 func _shot_hooks() -> void:
-	if OS.get_environment("CB_REPAIR_FIX") == "1": _fix_hook(); return
+	if OS.get_environment("CB_REPAIR_FIX") == "1": _fix_hook(); _scope_hook(); return
+	if OS.get_environment("CB_REPAIR_SOUND") == "1" and gadget.kind == "handheld": wb.backend.set_selector("sound", 1)   # R-5's fault shows with the beeper on
 	if OS.get_environment("CB_REPAIR_SAFE") == "1" and is_crt():
 		read_card(); one_hand = true
 		for st in [["hv", [14, 7]], ["lead", [16, 4]]]:
@@ -78,6 +79,11 @@ func _shot_hooks() -> void:
 				for pth in paths: if not now.has(str(pth)): wb.backend._act("addWire", [pth])
 				wb.backend._after_edit()
 				break
+	_scope_hook()
+
+## CB_SCOPE=x,y clips the scope's probe on a pad. The scope draws only what its probe touches: with no probe it is a flat line, on the
+## ticket as it came and after the fix alike, so a shot of a job's result needs this to show the node the job is about.
+func _scope_hook() -> void:
 	var sc := OS.get_environment("CB_SCOPE").split(",")
 	if sc.size() == 2: wb.backend.set_probe("ch1", [int(sc[0]), int(sc[1])])
 
@@ -183,6 +189,30 @@ func _process(dt: float) -> void:
 	_ui_t += dt
 	if _ui_t > 0.2: _ui_t = 0.0; _refresh()
 
+## R-4: sound arcs over each speaker on the board that plays (amber, half see-through; three arcs, the outer wider than the cone)
+var _arcs: Dictionary = {}   ## part uid -> the arcs node
+const ARC_AMBER := Color(0.910, 0.627, 0.251)   # #E8A040
+const ARC_GLOW := Color(1.0, 0.50, 0.08)
+
+func _make_arcs(n: Part3D) -> Node3D:
+	var root := Node3D.new(); n.add_child(root); root.top_level = true   # upright in the world, facing the player, whatever the part's turn
+	var m := MeshKit.mat(Color(ARC_AMBER, 0.5), 0.5, 0.0, {"alpha": 0.5, "normal": 0.0, "rough_tex": false, "emission": ARC_GLOW, "emission_energy": 0.5})
+	for r in [0.0090, 0.0125, 0.0160]:   # the outer arc is wider than the cone's 20 mm
+		var pts := PackedVector3Array()
+		for i in 21:
+			var a := deg_to_rad(-62.0 + float(i) * 124.0 / 20.0)
+			pts.append(Vector3(sin(a) * r, 0.0 + cos(a) * r, 0.0))
+		MeshKit.add(root, MeshKit.tube(pts, 0.0006, 6), m)
+	return root
+
+## which speakers on the board show their arcs: [left, right] (what is visible on the bench, not what is wanted)
+func arcs_state() -> Array:
+	var out := [false, false]
+	for u in _arcs:
+		var a: Node3D = _arcs[u]
+		if is_instance_valid(a) and a.is_visible_in_tree() and wb.parts3d.has(u): out[1 if int((wb.parts3d[u] as Part3D).part.get("x", 0)) >= 12 else 0] = true
+	return out
+
 ## the motor's pulley turns with the rpm; the pickup's lens glows while the laser lases
 func _parts_live(dt: float) -> void:
 	var on := not gadget_q.is_empty()
@@ -195,6 +225,12 @@ func _parts_live(dt: float) -> void:
 			var right := int(n.part.get("x", 0)) >= 12
 			var a := clampf(float(gadget_q.get("value" if right else "extra", 0.0)) / 1.2, 0.0, 1.4) if on and gadget.kind == "boombox" else 0.0
 			(n.anim.cone as Node3D).position.y = 0.0038 + sin(Time.get_ticks_msec() * 0.044) * 0.0010 * a
+			if gadget.kind == "boombox":
+				if not _arcs.has(u) or not is_instance_valid(_arcs[u]): _arcs[u] = _make_arcs(n)
+				var arcs: Node3D = _arcs[u]
+				arcs.visible = a > 0.5
+				# top_level keeps the part's turn at the moment it is set: upright and facing the player is set each frame, with a slow pulse
+				arcs.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (1.0 + 0.05 * sin(Time.get_ticks_msec() * 0.008))), (n.anim.cone as Node3D).global_position + Vector3(0, 0.0095, 0))
 		if n.anim.has("glow"):
 			var mw := float(gadget_q.get("extra", 0.0)) if on and gadget.kind == "cd" else 0.0
 			(n.anim.glow as StandardMaterial3D).emission_energy_multiplier = clampf(mw / 5.0, 0.0, 1.4) * 2.0

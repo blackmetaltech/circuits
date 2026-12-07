@@ -568,6 +568,23 @@ func _r3() -> void:
 	await _frames(10)
 	ok(wb.ticket_id == "R-4", "Next job after R-3 opens R-4 (%s)" % wb.ticket_id)
 
+## ------------------------------------------------------------------------------------------------ "it works" indicators (art read 12-07)
+
+func _e(m: StandardMaterial3D) -> float: return m.emission_energy_multiplier if m != null and m.emission_enabled else 0.0
+func _pix_on(gd: RepairGadget) -> int:
+	var n := 0
+	for px in gd.pix: if (px as MeshInstance3D).is_visible_in_tree(): n += 1
+	return n
+## the fuse on the board: "open" (broken element in the glass), "intact" (whole wire) or "" (no fuse on the board)
+func _fuse_state() -> String:
+	for u in wb.parts3d:
+		var n: Part3D = wb.parts3d[u]
+		if str(n.part.get("partId", "")) != "fuse": continue
+		var o: Node3D = n.anim.get("fuse_open", null); var w: Node3D = n.anim.get("fuse_ok", null)
+		if o == null or w == null: return "?"
+		return "open" if o.visible and not w.visible else ("intact" if w.visible and not o.visible else "both")
+	return ""
+
 ## ------------------------------------------------------------------------------------------------ R-4
 
 func _bar(name: String) -> float:
@@ -586,6 +603,7 @@ func _r4() -> void:
 	ok(not _g().is_empty() and not bool(_g().works) and float(_g().value) < 0.1 and float(_g().extra) > 1.1 and str(_g().note).contains("silent"), "R-4 closed and playing: the right side is silent, %s V against %s V on the left (%s)" % [str(_g().get("value", "")), str(_g().get("extra", "")), str(_g().get("note", ""))])
 	await _step(0.3)
 	ok(float(gd.shown.get("cone_l", 0.0)) > 0.8 and float(gd.shown.get("cone_r", 1.0)) < 0.1, "R-4 as it came: the left cone moves (%.2f), the right one stands still (%.2f)" % [float(gd.shown.get("cone_l", 0.0)), float(gd.shown.get("cone_r", 1.0))])
+	ok(_e(gd.lamps[0]) > 2.9 and _e(gd.lamps[1]) < 0.1 and bool(gd.shown.get("led_l", false)) and not bool(gd.shown.get("led_r", true)), "R-4 as it came: the L lamp is green and bright (%.1f), the R lamp is dark (%.1f)" % [_e(gd.lamps[0]), _e(gd.lamps[1])])
 	await _card("R-4", "playing, one side quiet")
 	ok(_bar("LevelLeft") > 1.0 and _bar("LevelRight") >= 0.0 and _bar("LevelRight") < 0.1, "R-4: the card's level bars show the left channel up (%.2f) and the right one down (%.2f)" % [_bar("LevelLeft"), _bar("LevelRight")])
 	await _open("R-4")
@@ -604,6 +622,7 @@ func _r4() -> void:
 	ok(absf(sr - 0.04) < 0.05, "R-4: the meter on SPKR reads %.3f V (oracle 0.04 V)" % sr)
 	_leads_off()
 	ok(absf(float(_g().value) - 0.078) < 0.01 and absf(float(_g().extra) - 1.2) < 0.1, "R-4: the bench's scope numbers: SPKR %.3f V peak to peak (oracle 0.078), SPKL %.2f V (oracle 1.2)" % [float(_g().value), float(_g().extra)])
+	ok(wb.repair_desk.arcs_state() == [true, false], "R-4 open as it came: sound arcs over the left speaker only on the board %s" % str(wb.repair_desk.arcs_state()))
 	# wrong fix 1: a fresh resistor in the stage: the dried capacitor stays
 	await _power(false)
 	ok(_swap(_uid_at("res-cf", 13, 1), _item("res-cf", 680, "0.25W", "R"), 13, 1, 1), "R-4: a fresh 680 ohm goes into the stage")
@@ -622,6 +641,7 @@ func _r4() -> void:
 	ok(bool(wb.backend.set_value(cap, 1000e-6).get("ok", false)), "R-4: a fresh 1000 uF 16 V capacitor goes in")
 	await _power(true); await _step(1.5)
 	ok(bool(_g().works) and float(_g().value) >= 0.9 and float(_g().value) <= 1.5 and absf(float(_g().ratio) - 1.0) < 0.15, "R-4 right fix: the right side swings %s V, the engine says it works (ratio %s)" % [str(_g().get("value", "")), str(_g().get("ratio", ""))])
+	ok(_e(gd.lamps[0]) > 2.9 and _e(gd.lamps[1]) > 2.9 and wb.repair_desk.arcs_state() == [true, true], "R-4 right fix: both lamps are green and bright (%.1f, %.1f) and both speakers show sound arcs %s" % [_e(gd.lamps[0]), _e(gd.lamps[1]), str(wb.repair_desk.arcs_state())])
 	ok(float(gd.shown.cone_r) > 0.7 and absf(float(gd.shown.cone_r) - float(gd.shown.cone_l)) < 0.15, "R-4 right fix: both cones move with equal swing (left %.2f, right %.2f)" % [float(gd.shown.cone_l), float(gd.shown.cone_r)])
 	if not wb.backend.passed: wb.run_test(); await _frames(5)
 	ok(wb.backend.passed, "R-4: the bench passes (%s)" % wb.note.left(70))
@@ -669,7 +689,7 @@ func _r5() -> void:
 	await _arrive("R-5", "handheld")
 	var gd: RepairGadget = wb.case_node
 	await _concept("R-5", ["series_drop", "where_lost"])
-	await _size("R-5", Vector3(0.07, 0.025, 0.12), Vector3(0.10, 0.04, 0.16))
+	await _size("R-5", Vector3(0.13, 0.025, 0.06), Vector3(0.17, 0.04, 0.09))   # a wide landscape body (12-07 redesign)
 	await _views("R-5", false)
 	ok(gd.pix.size() > 20 and gd.glass_mat != null and gd.door != null, "R-5: the LCD sprite (%d pixels), its glass and the back half are there" % gd.pix.size())
 	await _card("R-5", "as it came")
@@ -678,6 +698,7 @@ func _r5() -> void:
 	await _sound(true)
 	ok(not bool(_g().works) and absf(float(_g().value) - 2.34) < 0.05 and absf(float(_g().extra) - 2.30) < 0.05, "R-5 sound on: average %s V, lowest %s V (oracle 2.34 and 2.30), it fails" % [str(_g().get("value", "")), str(_g().get("extra", ""))])
 	ok(str(gd.shown.get("lcd", "")) in ["reset", "dim"] and float(gd.shown.get("lcd_bright", 1.0)) < 0.8, "R-5 sound on: the picture dims or resets (%s, light %.2f)" % [str(gd.shown.get("lcd", "")), float(gd.shown.get("lcd_bright", 1.0))])
+	ok(_pix_on(gd) == 0 and (absf(_e(gd.glass_mat) - 0.9 * 0.25) < 0.05 or (str(gd.shown.get("lcd", "")) == "reset" and _e(gd.glass_mat) < 0.05)) and not bool(gd.shown.get("note", true)), "R-5 sound on, failing: the screen is dim (%.2f) and shows no picture (%d pixels)" % [_e(gd.glass_mat), _pix_on(gd)])
 	await _card("R-5", "sound on, failing")
 	await _open("R-5"); await _frames(40)
 	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.05, "R-5 open: the back half is out beside the game, the cells and the spring contact up")
@@ -704,6 +725,7 @@ func _r5() -> void:
 	await _power(true); await _sound(true); await _step(1.0)
 	ok(bool(_g().works) and absf(float(_g().value) - 2.94) < 0.05, "R-5 right fix: average %s V with the sound on, the engine says it works" % str(_g().get("value", "")))
 	ok(str(gd.shown.get("lcd", "")) == "on" and float(gd.shown.lcd_bright) > 0.95, "R-5 right fix: the picture holds at full light through the beeps")
+	ok(_pix_on(gd) > 20 and _e(gd.glass_mat) > 0.85 and bool(gd.shown.get("note", false)), "R-5 right fix: the screen is bright (%.2f), with the picture (%d pixels) and the note sign" % [_e(gd.glass_mat), _pix_on(gd)])
 	if not wb.backend.passed: wb.run_test(); await _frames(5)
 	ok(wb.backend.passed, "R-5: the bench passes (%s)" % wb.note.left(70))
 	ok(ResultCheck.mismatches(wb).is_empty(), "R-5: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
@@ -741,6 +763,8 @@ func _r6() -> void:
 	await _power(true); await _step(1.0)
 	ok(not _g().is_empty() and not bool(_g().works) and float(_g().value) < 0.5, "R-6 as it came: the 5 V rail reads %s V, dead (%s)" % [str(_g().get("value", "")), str(_g().get("note", ""))])
 	ok(str(gd.shown.get("display", "x")) == "" and not bool(gd.shown.get("led", true)), "R-6 as it came: the display is dark and the tape lamp is off")
+	ok(gd.lcd.text == "" and not bool(gd.shown.get("display_lit", true)), "R-6 as it came: no clock digits on the front display")
+	ok(_fuse_state() == "open", "R-6 as it came: the fuse on the board shows its broken element (%s)" % _fuse_state())
 	var raw: float = await _meter([20, 2], [2, 14])
 	ok(absf(raw) < 0.6, "R-6: the meter on RAW reads %.2f V (oracle about 0 V)" % raw)
 	_leads_off(); await _power(false)
@@ -771,6 +795,8 @@ func _r6() -> void:
 	await _power(true); await _step(1.5)
 	ok(bool(_g().works) and absf(float(_g().value) - 5.0) < 0.15, "R-6 right fix: the 5 V rail reads %s V, the engine says it works" % str(_g().get("value", "")))
 	ok(str(gd.shown.get("display", "")).begins_with("12") and bool(gd.shown.get("led", false)), "R-6 right fix: the display shows the clock (%s) and the tape lamp is on" % str(gd.shown.get("display", "")))
+	ok(gd.lcd.text == "12:00" and bool(gd.shown.get("display_lit", false)) and gd.lcd.modulate.g > 1.5, "R-6 right fix: the front display shows a lit 12:00 (%s, light %.1f)" % [gd.lcd.text, gd.lcd.modulate.g])
+	ok(_fuse_state() == "intact", "R-6 right fix: the new fuse on the board has a whole element (%s)" % _fuse_state())
 	if not wb.backend.passed: wb.run_test(); await _frames(5)
 	ok(wb.backend.passed, "R-6: the bench passes (%s)" % wb.note.left(70))
 	ok(ResultCheck.mismatches(wb).is_empty(), "R-6: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
@@ -795,6 +821,7 @@ func _r7() -> void:
 	await _power(true); await _step(1.0)
 	ok(not _g().is_empty() and not bool(_g().works) and absf(float(_g().value) - 1.23) < 0.05, "R-7 as it came: OUT is %s V, the pager is silent (%s)" % [str(_g().get("value", "")), str(_g().get("note", ""))])
 	ok(str(gd.shown.get("lcd", "x")) == "" and not bool(gd.shown.get("wobble", true)), "R-7 as it came: the LCD is blank and the body does not move")
+	ok(_e(gd.glass_mat) < 0.05 and _e(gd.led_mat) < 0.05, "R-7 as it came: the LCD has no backlight (%.2f) and the red lamp is off (%.1f)" % [_e(gd.glass_mat), _e(gd.led_mat)])
 	await _card("R-7", "silent")
 	await _open("R-7"); await _frames(40)
 	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.05, "R-7 open: the back half is off, the cell, coil and board in sight")
@@ -815,7 +842,8 @@ func _r7() -> void:
 	ok(bool(wb.backend.set_value(rbu, 220.0).get("ok", false)), "R-7: a fresh 220 ohm goes in")
 	await _power(true); await _step(1.5)
 	ok(bool(_g().works) and absf(float(_g().value) - 3.30) < 0.1, "R-7 right fix: OUT is %s V, the engine says it beeps" % str(_g().get("value", "")))
-	ok(str(gd.shown.get("lcd", "")) == "NEW MESSAGE" and bool(gd.shown.get("wobble", false)), "R-7 right fix: the LCD shows the message (%s) and the body shakes" % str(gd.shown.get("lcd", "")))
+	ok(str(gd.shown.get("lcd", "")) == "MSG 1" and bool(gd.shown.get("wobble", false)), "R-7 right fix: the LCD shows the message (%s) and the body shakes" % str(gd.shown.get("lcd", "")))
+	ok(absf(_e(gd.glass_mat) - 1.5) < 0.1 and _e(gd.led_mat) > 2.9, "R-7 right fix: the LCD is backlit (%.2f) and the red lamp is on (%.1f)" % [_e(gd.glass_mat), _e(gd.led_mat)])
 	if not wb.backend.passed: wb.run_test()
 	for _w in 900:   # the bench settles 30 ms per step on this job: a Test takes seconds, not frames
 		if wb.backend.passed: break
