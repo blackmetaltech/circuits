@@ -290,7 +290,10 @@ export function tranAdvance(ws: TranWork, st: TranState, k: number, cb?: (s: Ste
     const method: TranMethod = st.method === 'BE' ? 'BE' : st.method === 'TRAP' ? 'TRAP' : st.be > 0 ? 'BE' : 'TRAP';
     for (;;) {
       const nb = Math.min(nextBreakpoint(ws, st.t), st.tStop);
-      const land = nb - st.t <= st.h + BP_EPS * st.h0;
+      // The landing window is absolute (BP_EPS x h0: 1 fs for h0 = 1 us), but the clock is a double: from t = 1 s on, t + 1 us loses 8e-17 s to rounding on every step, 15 steps between two edges
+      // add up to more than the window, the step stops short of the edge and nextBreakpoint (which forgets an edge within 1 ps) never lets the clock catch up. Slivers of 1e-13 s followed
+      // at every edge and the output of R-7's pager jumped from 3.29 V to 3.95 V at t = 1.000 s (H53). The window grows with the clock: 1e3 ulp, still far under h0 and the 1 ps rule.
+      const land = nb - st.t <= st.h + Math.max(BP_EPS * st.h0, 1e3 * Number.EPSILON * st.t);
       const hs = land ? nb - st.t : st.h, tNew = land ? nb : st.t + hs;
       let r = newton(ws, st.gmin, tNew, rampAt(st.ramp, tNew), method, hs, xs, true);
       st.stats.newtonIters += r.iters;

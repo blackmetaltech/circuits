@@ -61,6 +61,26 @@ describe('H31 R-7: the live pager panel and the Test use one band and agree afte
   });
 });
 
+describe('H53 R-7: the live panel agrees with the Test after a base resistor is changed while powered (it read 3.94 V, too high, from 1 s of running on)', () => {
+  const t = (e: Engine<NodeState>) => (e.state as NodeState).ticket!;
+  const run = (e: Engine<NodeState>, steps: number) => { for (let i = 0; i < steps; i++) ok(e, 'advance', 8); return q(e, 'gadget'); };
+  it('the hand steps: 220 ohm on, leads on OUT and GND, 330 ohm while powered; the panel holds the Test reading at once and again after more than a second of running', () => {
+    const e = open('R-7'); const rb = q(e, 'board').parts.find((p: any) => p.partId === 'res-cf' && !p.fixed);
+    ok(e, 'power', true); ok(e, 'setMeter', 'dcv', [[22, 2], [2, 14]]); run(e, 4);
+    expect(run(e, 2).works).toBe(false);   // 220 ohm base: silent, OUT 1.23 V
+    ok(e, 'setValue', rb.uid, 330);
+    const g1 = run(e, 4); expect(g1.works, g1.note).toBe(true);
+    // the first second of the run is cheap to cover; to reach 1 s of live time without simulating it, jump the clock (the drive is periodic, so the state at 0.99 s is the state now)
+    t(e).live.t = 0.99;
+    const out = g1.value;
+    for (let i = 0; i < 8; i++) { const g = run(e, 4); expect(g.works, `after ${i}: ${g.note}`).toBe(true); expect(g.value, `after ${i}`).toBeCloseTo(out, 1); }
+    ok(e, 'runBench'); expect(q(e, 'benchResult').pass).toBe(true);
+    const cold = open('R-7'); const rb2 = q(cold, 'board').parts.find((p: any) => p.partId === 'res-cf' && !p.fixed);
+    ok(cold, 'setValue', rb2.uid, 330); ok(cold, 'power', true); const gc = run(cold, 6);
+    expect(gc.value).toBeCloseTo(out, 1);   // power cycle and the edit made under power read the same
+  });
+});
+
 describe('H32 R-4: the live panel reads one tone and the Test plays two; the panel line says so', () => {
   it('the panel reads 1 kHz (green with 220 µF at 1.2 V) while the Test fails at 100 Hz (0.98 V): the gadget band is the Test band, so the line can name the tone', () => {
     const e = open('R-4'); const cap = q(e, 'board').parts.find((p: any) => p.partId === 'cap-el' && !p.fixed);
