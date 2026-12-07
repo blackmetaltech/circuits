@@ -295,8 +295,12 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (missing.length > 0 && !sandbox(s)) refuseKey('ticket.locked', { id: def!.id, needs: missing.map((m) => m.split('|').join(' or ')).join(', ') });
       openTicketIn(s, def!);
       const kept = s.progress.parked?.[def!.id];
-      const tk = s.ticket as { board: { parts: unknown; wires: unknown } } | null;
-      if (kept && tk) { tk.board.parts = kept.parts; tk.board.wires = kept.wires; delete s.progress.parked![def!.id]; return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }) + ' ' + t('ticket.resumed')); }
+      const tk = s.ticket as { board: { parts: unknown; wires: unknown }; predictions: Record<string, number> } | null;
+      if (kept && tk) {
+        if (kept.predictions) tk.predictions = kept.predictions;   // C1: the numbers locked before leaving are still locked
+        delete s.progress.parked![def!.id];
+        if (kept.edited !== false) { tk.board.parts = kept.parts; tk.board.wires = kept.wires; return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }) + ' ' + t('ticket.resumed')); }
+      }
       return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }));
     },
     /** Close the open ticket and go back to the counter (the board is dropped; progress stays). `restart` (true): the same ticket is about to be opened again from scratch (the front end's
@@ -306,7 +310,11 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       const id = s.ticket.id, tk = s.ticket, def = levelDefOf(defs, id);
       // H46: a board left half built is kept for the next visit (an untouched one, a passed job and the sandbox keep nothing)
       if (restart === true) { if (s.progress.parked) delete s.progress.parked[id]; }
-      else if (def && !sandbox(s) && !s.progress.tickets[id]?.passed && !asArrived(def, tk)) (s.progress.parked ??= {})[id] = { parts: structuredClone(tk.board.parts), wires: structuredClone(tk.board.wires) };
+      else if (def && !sandbox(s) && !s.progress.tickets[id]?.passed) {
+        // C1: an exam's locked predictions are kept even when the board is as it arrived (they were lost on quit to the title)
+        const edited = !asArrived(def, tk), preds = Object.keys(tk.predictions ?? {}).length > 0;
+        if (edited || preds) (s.progress.parked ??= {})[id] = { parts: structuredClone(tk.board.parts), wires: structuredClone(tk.board.wires), ...(preds ? { predictions: structuredClone(tk.predictions) } : {}), edited };
+      }
       s.ticket = null;
       return ok(t('ticket.closed', { id }));
     },

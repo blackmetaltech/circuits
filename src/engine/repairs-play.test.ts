@@ -124,3 +124,30 @@ describe('H46: leaving a job in the middle keeps the half-built board for the ne
     expect(q(e, 'board').parts.some((p: any) => p.uid === 'x1')).toBe(true);   // and a restart of an edited board parks nothing
   });
 });
+
+describe('C1 (first-timer 12-08): locked predictions survive leaving a job and coming back', () => {
+  const exams = LEVEL_DEFS.filter((d) => d.eb === true || (d.answers ?? []).length > 0);
+  it('there are exams to check', () => { expect(exams.length).toBeGreaterThanOrEqual(6); });
+  for (const d of exams) {
+    it(`${d.id}: the numbers locked before leaving are still locked when the job is opened again, on an untouched board too`, () => {
+      const e = open(d.id);
+      const ids = [...d.bench.specs.filter((x) => x.kind === 'predict').map((x) => x.id), ...(d.answers ?? []).map((a) => a.id)];
+      ids.forEach((id, i) => ok(e, 'predict', id, 1.5 + i));
+      ok(e, 'closeTicket');
+      ok(e, 'openTicket', d.id);
+      const st = (e.state as NodeState).ticket!.predictions;
+      expect(Object.keys(st).sort()).toEqual([...ids].sort());
+      expect(st[ids[0]!]).toBe(1.5);
+      const card = q(e, 'ticketCard'); const shown = [...(card.predictions ?? []), ...(card.answers ?? [])];
+      expect(shown.length).toBe(ids.length); expect(shown.every((p: any) => p.entered !== null && p.entered !== undefined)).toBe(true);
+      expect(shown.every((p: any) => p.entered !== null && p.entered !== undefined && p.entered !== 0 || p.entered === 0 && false)).toBe(true);
+    });
+  }
+  it('a restart forgets them, and a retry (sit the exam again) is not undone by a reopen', () => {
+    const e = open('1-5');
+    ok(e, 'predict', 'pva', 2); ok(e, 'closeTicket', true); ok(e, 'openTicket', '1-5');
+    expect(Object.keys((e.state as NodeState).ticket!.predictions)).toEqual([]);
+    ok(e, 'predict', 'pva', 2); ok(e, 'retryExam'); ok(e, 'closeTicket'); ok(e, 'openTicket', '1-5');
+    expect(Object.keys((e.state as NodeState).ticket!.predictions)).toEqual([]);
+  });
+});

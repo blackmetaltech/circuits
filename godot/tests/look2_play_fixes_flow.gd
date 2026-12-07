@@ -145,6 +145,23 @@ func _r5_tiles() -> void:
 	for p in wb.backend.parts: if str(p.partId) == "bat-spring": sp = p
 	ok(not sp.is_empty() and str(sp.label).contains("marked 0.05 Ω") and not str(sp.label).ends_with(", 0.05 Ω"), "R-5: the corroded spring is tipped with what is marked on it, not as 0.05 Ω outright (%s)" % str(sp.get("label", "")))
 
+## C1 (first-timer 12-08): the numbers locked on exam 1-5 are still locked after Menu and Jobs again
+func _c1(tag: String) -> void:
+	await _skip_cards()
+	wb.start_job("1-5"); await _frames(8)
+	await _skip_cards()
+	wb.open_case(); await create_timer(1.2).timeout; await _frames(5)
+	ok(not wb.backend.predictions_done(), "%s: 1-5 opens with nothing locked" % tag)
+	for pr in wb.backend.ticket.get("predictions", []): wb.backend.predict(str(pr.id), 1.25)
+	ok(wb.backend.predictions_done(), "%s: 1-5 numbers locked" % tag)
+	wb.back_to_title(); await _frames(5)
+	wb.start_job("1-5"); await _frames(8)
+	await _skip_cards()
+	ok(wb.ticket_id == "1-5" and wb.backend.predictions_done(), "%s: 1-5 again: the locked numbers are still locked" % tag)
+	var vals := []
+	for pr in wb.backend.ticket.get("predictions", []): vals.append(pr.get("entered", null))
+	ok(vals.size() == 2 and vals.all(func(v): return v != null and absf(float(v) - 1.25) < 1e-6), "%s: with the numbers entered (%s)" % [tag, str(vals)])
+
 func _main() -> void:
 	await _frames(10)
 	# campaign: a saved game with R-6 open
@@ -154,11 +171,21 @@ func _main() -> void:
 	wb._campaign = false
 	wb.start_job("R-6"); await _frames(8)
 	await _h46("campaign")
+	OS.unset_environment("CB_NOSAVE"); OS.unset_environment("CB_L2_TICKET")
+	await _fresh()
+	wb.backend.new_game(); wb.backend.unlock_through("1-5"); wb.backend.save_game()   # 1-5 is open, not passed (unlock_through marks the jobs before it)
+	wb._campaign = false
+	await _c1("campaign")
 	# LEVEL run: CB_L2_TICKET, nothing saved
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_L2_TICKET", "R-6")
 	await _fresh()
 	wb.start_job("R-6"); await _frames(8)
 	await _h46("LEVEL run")
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_L2_TICKET", "1-5")
+	await _fresh()
+	await _c1("LEVEL run")
+	OS.set_environment("CB_L2_TICKET", "R-6")
+	await _fresh()
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]: await _h52(sz.x, sz.y)
 	await _h54()
 	await _r5_tiles()

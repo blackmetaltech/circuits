@@ -209,7 +209,7 @@ export interface NodeProgress {
   /** Capped at FAILURE_LOG_CAP, oldest dropped. */
   failureLog: FailureRecord[];
   /** H46: the half-built board of a job left in the middle (parts and wires), by ticket id; it comes back at the next open and is dropped then. */
-  parked?: Record<string, { parts: PlacedPart[]; wires: Wire[] }>;
+  parked?: Record<string, { parts: PlacedPart[]; wires: Wire[]; /** C1: the numbers an exam had locked in; `edited` is false when only these are kept and the board is as it arrived. */ predictions?: Record<string, number>; edited?: boolean }>;
 }
 
 export interface NodeState extends BaseState {
