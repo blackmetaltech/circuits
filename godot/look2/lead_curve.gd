@@ -120,6 +120,25 @@ static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gr
 			if best.is_empty() or rank < best_rank: best = res; best_rank = rank
 			if rank == 0: break
 		if best_rank == 0: break
+	# W2 (12-07): no clean curve, not even faired: the same loop with the strict pull (an end in a wall's growth never lets the route through
+	# the wall: R-6's ground lead climbed over the regulator's tab). Kept only when it ends clean or ranks better, so a lead that is clean
+	# today never changes. Bounded: at most heads x VARIANTS more tries and one more fair, for such leads only.
+	if best_rank == 1:   # only a shape fault is left: fair the curve (5.)
+		var fb := fair(best.line, r, grid, own, priors, str(best.why).begins_with("shape: floats"))
+		if not fb.is_empty(): best = {"line": fb, "why": ""}; best_rank = 0
+	if best_rank > 0:
+		var sbest := {}; var srank := 99
+		for d0 in heads:
+			for vi in VARIANTS.size():
+				var res := _try(a, d0, b, db, r, grid, own, priors, ph, stiff, VARIANTS[vi], name, 0, true)
+				var rank := 0 if str(res.why) == "" else (3 if str(res.why).begins_with("hit") else (2 if str(res.why).begins_with("lead") else 1))
+				if rank < srank: sbest = res; srank = rank
+				if rank == 0: break
+			if srank == 0: break
+		if srank == 1:
+			var fs := fair(sbest.line, r, grid, own, priors, str(sbest.why).begins_with("shape: floats"))
+			if not fs.is_empty(): sbest = {"line": fs, "why": ""}; srank = 0
+		if srank < best_rank: best = sbest; best_rank = srank
 	da = Vector3.DOWN if hang else da
 	# last resort, only when no variant has a route at all (R-3, 4-1: the isolation box's outlet sits inside the meter's box): the instrument an
 	# end plugs into may be crossed at a high cost per cell, so the lead leaves it the shortest way and then lies like any other (it is
@@ -131,9 +150,7 @@ static func build(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gr
 			var v2: Array = (VARIANTS[vi] as Array).duplicate(); v2.append(40.0)
 			var res2 := _try(a, da, b, db, r, grid, own, priors, ph, stiff, v2, name)
 			if str(res2.why) != "hit: no route": best = res2; break
-	if best_rank == 1:   # only a shape fault is left: fair the curve (5.)
-		var fr := fair(best.line, r, grid, own, priors, str(best.why).begins_with("shape: floats"))
-		if not fr.is_empty(): best = {"line": fr, "why": ""}; best_rank = 0
+	# (a curve with only a shape fault left was faired above (5.), before the strict loop)
 	if best_rank == 0 and not PREFS:
 		var alt := _preferred(a, heads, b, db, r, grid, own, priors, ph, stiff, name, best.line)
 		if not alt.is_empty(): best = alt
@@ -247,7 +264,7 @@ static func _short(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, g
 
 ## ------------------------------------------------------------------------------------------------ one variant
 
-static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, ph: Dictionary, stiff: float, v: Array, name := "", pref := 0) -> Dictionary:
+static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, ph: Dictionary, stiff: float, v: Array, name := "", pref := 0, strict := false) -> Dictionary:
 	var chord := Vector2(b.x - a.x, b.z - a.z)
 	var to_b := chord.normalized() if chord.length() > 1e-5 else Vector2(1, 0)
 	# a short lead (a probe's ground lead) has a short window and a gentler slope (the same bound on its bend)
@@ -270,7 +287,7 @@ static func _try(a: Vector3, da: Vector3, b: Vector3, db: Vector3, r: float, gri
 	# along the route's first metres, replaces the samples it covers
 	var T0 := Vector2(a.x, a.z) if bool(ea.free) else Vector2(ea.o.x, ea.o.z)
 	var T1 := Vector2(b.x, b.z) if bool(eb.free) else Vector2(eb.o.x, eb.o.z)
-	var plan := _plan(T0, ea.u, bool(ea.free), T1, eb.u, bool(eb.free), a, b, r, grid, own, priors, v, rp, rp_min, short, pref)
+	var plan := _plan(T0, ea.u, bool(ea.free), T1, eb.u, bool(eb.free), a, b, r, grid, own, priors, v, rp, rp_min, short, pref, strict)
 	if plan.is_empty(): return {"line": _straight(a, b), "why": "hit: no route"}
 	var P: PackedVector2Array = plan.pts
 	if bool(ea.free):
@@ -417,7 +434,7 @@ static func _cell(p: Vector2) -> Vector2i: return Vector2i(floori((p.x - BX0) / 
 static func _cpos(c: Vector2i) -> Vector2: return Vector2(BX0 + (float(c.x) + 0.5) * CELL, BZ0 + (float(c.y) + 0.5) * CELL)
 
 ## {pts: plan samples every DS from the A piece's end to the B piece's end, squeezed: a turn had to be tighter than R_PLAN_MIN} or {}
-static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector2, free1: bool, a: Vector3, b: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, v: Array, rp: float, rp_min: float, short: bool, pref := 0) -> Dictionary:
+static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector2, free1: bool, a: Vector3, b: Vector3, r: float, grid: Dictionary, own: Array, priors: Array, v: Array, rp: float, rp_min: float, short: bool, pref := 0, strict := false) -> Dictionary:
 	if short:   # a short lead: no grid (its two ends face each other); a straight run, rounded into its two end headings
 		var V := PackedVector2Array([P0])
 		var lead := minf(rp, P0.distance_to(P1) * 0.3)
@@ -428,14 +445,14 @@ static func _plan(P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector
 		return {"pts": _resample2(f.pts, DS), "squeezed": false}
 	var rect := _mat_rect(a, b, r)
 	var ras := _raster(grid, own, priors, r, rect, P0, P1, v, u0 if not free0 else Vector2.ZERO, u1 if not free1 else Vector2.ZERO, pref)
-	var got := _astar(ras, P0, u0, free0, P1, u1, free1, rp)
+	var got := _astar(ras, P0, u0, free0, P1, u1, free1, rp, strict)
 	if got.is_empty(): return {}
 	var V3: PackedVector2Array = got
 	var f2 := _fillet(V3, rp, 0.012)
 	return {"pts": _resample2(f2.pts, DS), "squeezed": bool(f2.squeezed)}
 
 ## the control polygon of the plan route over a raster (A*, pulled tight, simplified), or [] when the grid has no way through
-static func _astar(ras: Dictionary, P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector2, free1: bool, rp: float) -> PackedVector2Array:
+static func _astar(ras: Dictionary, P0: Vector2, u0: Vector2, free0: bool, P1: Vector2, u1: Vector2, free1: bool, rp: float, strict := false) -> PackedVector2Array:
 	var lead0 := rp   # the straight out of an end piece with a heading of its own: a 90 degree turn fits after it
 	var Q0 := P0 + u0 * lead0 if not free0 else P0
 	var Q1 := P1 + u1 * lead0 if not free1 else P1
@@ -453,8 +470,18 @@ static func _astar(ras: Dictionary, P0: Vector2, u0: Vector2, free0: bool, P1: V
 		if side2.dot(Q0 - Q1) < 0.0: side2 = -side2
 		var Wq := Q1 + side2 * (2.0 * rp)
 		if _free_line(ras, Q1, Wq): post = [Wq, Q1]; c1 = _cell(Wq)
-	var ag := AStarGrid2D.new()
 	var cr: Rect2i = ras.cr
+	if not cr.has_point(c0) or not cr.has_point(c1): return PackedVector2Array()
+	# the route's own start and end cells are open (an end may sit in a wall's growth). W2 (12-07), `strict`: they are opened in the raster
+	# too, not only in the A* grid. The pull costs its lines over the raster; with a wall cell at the start every running total is INF, so
+	# any line passes and the route can be pulled straight through a wall (R-6: a probe's collar 6 mm from the regulator's tab, the ground
+	# lead went through the tab). Not strict is the baseline (build() tries strict only when the baseline has no clean curve): leads that
+	# start in a wall's growth and are clean today (R-4's probe cable beside the meter) keep their curves.
+	if strict:
+		for c in [c0, c1]:
+			if W[c.y * BNX + c.x] < 0.0: W[c.y * BNX + c.x] = 1.0
+		ras.w = W
+	var ag := AStarGrid2D.new()
 	ag.region = cr
 	ag.cell_size = Vector2(1, 1)
 	ag.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -466,15 +493,14 @@ static func _astar(ras: Dictionary, P0: Vector2, u0: Vector2, free0: bool, P1: V
 			var w := W[z * BNX + x]
 			if w < 0.0: ag.set_point_solid(Vector2i(x, z), true)
 			elif w != 1.0: ag.set_point_weight_scale(Vector2i(x, z), w)
-	if not cr.has_point(c0) or not cr.has_point(c1): return PackedVector2Array()
-	for c in [c0, c1]: ag.set_point_solid(c, false)   # the route's own start and end cells are open (an end may sit in a wall's growth)
+	for c in [c0, c1]: ag.set_point_solid(c, false)   # (open in the A* grid either way)
 	var path := ag.get_id_path(c0, c1)
 	if path.is_empty(): return PackedVector2Array()
 	var cp := PackedVector2Array()
 	for c in path: cp.append(_cpos(c))
 	cp[0] = pre[1] if not pre.is_empty() else Q0
 	cp[cp.size() - 1] = post[0] if not post.is_empty() else Q1
-	var pulled := _simplify(ras, _pull(ras, cp), rp)
+	var pulled := _simplify(ras, _pull(ras, cp, strict), rp)
 	# a free end (a clip or a pin pointing up) has no heading of its own: a waypoint crowding it is dropped where the straight line past it
 	# costs about the same (else the first turn would be squeezed against the end)
 	if free0:
@@ -628,7 +654,7 @@ static func _line_cost(ras: Dictionary, p: Vector2, q: Vector2) -> float:
 	return c
 
 ## The cell path pulled tight: from each kept point, the furthest point of the path that a straight line reaches at no more cost.
-static func _pull(ras: Dictionary, cp: PackedVector2Array) -> PackedVector2Array:
+static func _pull(ras: Dictionary, cp: PackedVector2Array, strict := false) -> PackedVector2Array:
 	var m := cp.size()
 	var acc := PackedFloat32Array(); acc.resize(m)
 	for i in range(1, m): acc[i] = acc[i - 1] + _line_cost(ras, cp[i - 1], cp[i])
@@ -639,7 +665,7 @@ static func _pull(ras: Dictionary, cp: PackedVector2Array) -> PackedVector2Array
 		var j := i + 2
 		while j < m:
 			var lc := _line_cost(ras, cp[i], cp[j])
-			if lc <= acc[j] - acc[i] + CELL * 0.25: best = j
+			if (not strict or lc < INF) and lc <= acc[j] - acc[i] + CELL * 0.25: best = j   # strict: never a line through a wall (W2)
 			elif j - best > 10: break
 			j += 1
 		out.append(cp[best])
