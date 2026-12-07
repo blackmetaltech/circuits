@@ -541,6 +541,7 @@ func _job_card() -> void:
 		if not bench.last_failure.is_empty(): _ink(v, str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
 		_ink(v, "Key 2 returns to the work view.", 15, Color(0.30, 0.28, 0.25), f_sans)
 		return
+	if not done and not bench.case_closed() and not bench.handed and not bench.backend.safety_pending(): _coach_line(v)   # right under the heading: an exam's long card never pushes it out of view
 	if done:
 		pass   # the result card: stamp, the checks with their values, one pay line (below); the customer's words and the problem text are not repeated
 	elif bool(t.get("eb", false)) and not bench.case_closed():
@@ -563,7 +564,7 @@ func _job_card() -> void:
 	var short := _canvas_h() < 1000.0   # 1280x800 and smaller: the ticket must stop above the bench panels
 	if bench.backend.passed:
 		# the way out first, where it can never sit under the bench panels (Noor: hidden behind Bench Control at 1280x800)
-		var st2 := Stamp.new(); st2.font = f_engr; st2.custom_minimum_size = Vector2(0, 56 if short else 80); st2.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(st2)
+		var st2 := Stamp.new(); st2.font = f_engr; st2.custom_minimum_size = Vector2(0, 56 if short else 80); st2.mouse_filter = Control.MOUSE_FILTER_IGNORE; st2.name = "PassStamp"; v.add_child(st2)
 		_key(v, "Close up and hand back", func(): bench.hand_back(), "H", true)
 		if bench.note != "": _ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)   # the one pay line, above the checks so it is never scrolled away
 		_marked(v)
@@ -602,6 +603,27 @@ func _job_card() -> void:
 		# a burn is a rush order: say what it costs, on the ticket, the moment it happens
 		_ink(v, "Each burnt part is a rush order: the part plus %s courier, out of your pay." % str(bench.backend.bench_q.get("rushFeeText", "")), 15, RED_INK, f_sans)
 	_predict_slip(v, t)
+## 0.7.1 (H47, H51): Wren's current step on the ticket, the way the classic stall's slip showed it: one line, the step that is active now, and
+## the same rule (an active step, a job on the bench, not once it has passed). The engine's words are used as they are, cut to two sentences, except
+## where they name the classic stall's things: a repair that arrives with a burnt part has nothing to undo, and the parts are in the sorting box.
+const COACH_NEW := {
+	"1-1|undo-smoke": "The LED burned: no resistor limits the current. Right-click the straight wire to the LED to take it out, then fit a resistor from the sorting box (lower left).",
+}
+func _coach_line(v: VBoxContainer) -> void:
+	var b = bench.backend
+	if b.passed or not b.ENGINE: return
+	var cv: Dictionary = b.coach_view()
+	var ci := int(cv.get("cur", -1))
+	if ci < 0: return
+	var st: Dictionary = cv.steps[ci]
+	var txt := str(st.text)
+	var key := "%s|%s" % [bench.ticket_id, str(st.get("id", ""))]
+	if COACH_NEW.has(key) and not b.arrived_burnt.is_empty(): txt = str(COACH_NEW[key])
+	if txt.strip_edges() == "": return
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); row.name = "CoachRow"; v.add_child(row)
+	var tg := _ink(row, "Coach", 16, RED_INK, f_type, false); tg.name = "CoachTag"; tg.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var ln := _ink(row, _two_sentences(txt), 17, INK, f_sans); ln.name = "CoachLine"; ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
 ## The failure, right under the checks (audit A3: it sat under the stakes lines and ran down over the parts bin).
 func _failure(v: VBoxContainer, short: bool) -> void:
 	var f: Dictionary = bench.last_failure

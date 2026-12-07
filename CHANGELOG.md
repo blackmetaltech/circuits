@@ -2,6 +2,13 @@
 
 All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow publishes the section whose heading contains `[x.y.z]`.
 
+## [Unreleased]
+
+### Added
+- The ticket shows Wren's current coach line: a small "Coach" tag and one line, the step that is active now, updating as the step changes. It is there for jobs, repairs and exams, and not once the job has passed, with the case shut, or in the scope and device views. R-6 shows its capacitor warning step.
+- Job 1-1: the first line now says to take out the straight wire and fit a resistor from the sorting box (it said to undo a part that arrived burnt). Taking the resistor from the bin lights the two holes it belongs in, and the note says what to take out first if the wire still runs through them.
+- Test: look2_coach_flow; look2_ticket_flow and look2_play_fixes_flow check that the coach line, the refusal messages and the PASSED stamp stay inside the visible ticket at 1280x800 and 1920x1080.
+
 ## [0.7.0] - 2026-12-08 · "New Look"
 The bench has a new look: leads lie like leads, every instrument and case is redrawn, and idea cards come before new ideas. Chapter 6 and seven repair jobs on old gadgets are in.
 

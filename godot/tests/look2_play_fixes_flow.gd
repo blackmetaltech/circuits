@@ -83,6 +83,8 @@ func _h52(w: int, h: int) -> void:
 	ok(wb.note.begins_with("Measure it first"), "R-6 %s: Test before a reading is refused with the measure-first rule (%s)" % [tag, wb.note.left(40)])
 	var m := _msg_in_view("Measure it first")
 	ok(m == "", "R-6 %s: the refusal is whole inside the visible ticket (%s)" % [tag, m])
+	var cl := wb.find_child("CoachLine", true, false) as Label   # 0.7.1: the coach line is on the ticket and does not push the refusal out of view
+	ok(cl != null and cl.text != "", "R-6 %s: the coach line is on the ticket with the refusal, and the refusal above is still whole in view (the line scrolls up when the box is short)" % tag)
 	await _open_job("R-7", w, h)
 	var tile := {}
 	for it in wb.drawer(): if str(it.partId) == "res-cf": tile = it; break
@@ -91,6 +93,8 @@ func _h52(w: int, h: int) -> void:
 	ok(wb.note.contains("holds at most 5 parts"), "R-7 %s: a tile dropped on a full board is refused (%s)" % [tag, wb.note.left(50)])
 	m = _msg_in_view("holds at most 5 parts")
 	ok(m == "", "R-7 %s: the 5-part message is whole inside the visible ticket (%s)" % [tag, m])
+	cl = wb.find_child("CoachLine", true, false) as Label
+	ok(cl != null and cl.text != "", "R-7 %s: the coach line is on the ticket with the 5-part message, which is still whole in view" % tag)
 	# and with a failure already on the ticket: Test (refused first), then the same drop
 	wb.run_test(); await _frames(8); await create_timer(0.4).timeout; await _frames(5)
 	wb.pick_part(tile); await _frames(2)

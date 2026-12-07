@@ -2298,7 +2298,10 @@ func set_tool(t: String) -> void:
 	# BUGS R13: the hover highlight is only kept up in select mode; a part lit before a tool was picked stayed "lit" under it, and the
 	# next Esc then blocked that stale part, so the part's readout and Shift+wheel were dead until a second Esc
 	if t != "select" and not _pick_hl.is_empty(): _set_pick_hl({})
-	if t != "place": _clear_ghost()
+	if t != "place":
+		_clear_ghost()
+		if _first_marks and board: board.set_marks([])
+		_first_marks = false
 	wire_from = Vector2i(-1, -1); _wire_click = false; _clear_wire_preview()   # any tool change (W again, Esc) drops a half-drawn wire
 	_refresh_targets()
 	changed.emit()
@@ -2324,7 +2327,23 @@ func pick_part(item: Dictionary) -> void:
 	var many := false
 	for f in tray_families(): if _fam_key(f) == str(item.partId) + "|" + str(item.variant) and f.items.size() > 1: many = true
 	note = "%s in hand: click a hole on the board to put it down. R turns it, %sEsc puts it back." % [str(item.get("label", "Part")).get_slice("  ", 0), "Shift+wheel changes its value (Ctrl+Shift: x10), " if many else ""]
+	_first_holes(item)
 	_tray_press = true
+
+## 0.7.1 (CRITIQUE-0.6: first-timers hunted for where the first part goes): where a job's first part of a kind belongs. The part is put down by its
+## first leg, so the first hole is the one to click; the second is where the other leg lands. They are lit while the part is in hand, until it is put down.
+const FIRST_HOLES := {"1-1": {"res-cf": [[2, 5], [6, 5]]}}
+var _first_marks := false
+func _first_holes(item: Dictionary) -> void:
+	var holes: Array = FIRST_HOLES.get(ticket_id, {}).get(str(item.partId), [])
+	for p in backend.parts: if not bool(p.get("fixed", false)) and str(p.partId) == str(item.partId): holes = []
+	if holes.is_empty():
+		if _first_marks and board: board.set_marks([])
+		_first_marks = false; return
+	if board: board.set_marks(holes); _first_marks = true
+	var why: String = backend.can_place(item, int(holes[0][0]), int(holes[0][1]), 0)   # a wire still runs through them: say what to take out first
+	if why != "": note += " The lit holes are where it goes. %s Right-click that wire to take it out first." % why
+	else: note += " Click the lit hole nearest the battery wire: its other leg lands on the second lit hole."
 
 func _clear_ghost() -> void:
 	if ghost: ghost.queue_free(); ghost = null

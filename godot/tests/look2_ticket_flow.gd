@@ -160,6 +160,22 @@ func _why(t: String, w: int, h: int, drop_idx: int) -> void:
 		var r := l.get_global_rect()
 		ok(r.position.y >= view.position.y - 1.0 and r.end.y <= view.end.y + 1.0, "%s: the %s text is whole inside the visible part (text %d..%d, box %d..%d)" % [tag, pair[0], int(r.position.y), int(r.end.y), int(view.position.y), int(view.end.y)])
 
+## 0.7.1: a passed job shows the PASSED stamp and the way out inside the visible ticket, and no coach line (the stall hid its slip once the job was fixed)
+func _passed(t: String, w: int, h: int) -> void:
+	root.size = Vector2i(w, h); await _frames(4)
+	await _open(t); await _lines(t)
+	wb.run_test(); await _frames(10); await create_timer(0.8).timeout; await _frames(10)
+	var tag := "%s %dx%d" % [t, w, h]
+	ok(wb.backend.passed, "%s: the reference build passes" % tag)
+	var sc := _scroll(); var st := wb.find_child("PassStamp", true, false) as Control
+	ok(st != null and sc != null, "%s: the PASSED stamp is on the ticket" % tag)
+	if st == null or sc == null: return
+	var view := sc.get_global_rect(); var r := st.get_global_rect()
+	ok(r.position.y >= view.position.y - 1.0 and r.end.y <= view.end.y + 1.0, "%s: the stamp is whole inside the visible part (%d..%d, box %d..%d)" % [tag, int(r.position.y), int(r.end.y), int(view.position.y), int(view.end.y)])
+	var hb := sc.find_children("*", "Button", true, false).filter(func(b): return (b as Button).text == "Close up and hand back")
+	ok(hb.size() == 1 and (hb[0] as Control).get_global_rect().end.y <= view.end.y + 1.0, "%s: and so is the way out" % tag)
+	ok(wb.find_child("CoachLine", true, false) == null, "%s: no coach line on a passed ticket" % tag)
+
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	wb = Workbench.new(); root.add_child(wb)
@@ -172,6 +188,8 @@ func _main() -> void:
 	for t in ["4-4", "5-4"]: await _results(t)
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
 		for t in ["1-5", "2-4", "3-4", "4-5", "5-5", "6-7"]: await _exam(t, sz.x, sz.y)
+	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
+		for t in ["1-1"]: await _passed(t, sz.x, sz.y)
 	for t in ["5-5", "6-7"]: await _retry(t)
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
 		for i in [3, 4, 5]: await _why("5-4", sz.x, sz.y, i)
