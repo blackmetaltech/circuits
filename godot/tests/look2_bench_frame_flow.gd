@@ -24,6 +24,37 @@ func _chip_shown(wb: Workbench) -> bool:
 	ui._refresh_live()
 	return ui._tip_plate != null and ui._tip_plate.visible and (ui._tip_label as Label).text.begins_with("Meter  ")
 
+## The camera at the job's work pose for `asp` (as the flow's frame loop sets it).
+func _pose(wb: Workbench, asp: float) -> void:
+	var wp: Array = wb.work_pose(asp)
+	if wb.repair_desk: wp = wb.repair_desk.view_pose(wp)
+	wb.tgt = wp[0]; wb.yaw = wp[1]; wb.pitch = wp[2]; wb.dist = wp[3]; wb.g_tgt = wb.tgt; wb.g_yaw = wb.yaw; wb.g_pitch = wb.pitch; wb.g_dist = wb.dist; wb._update_camera(1.0)
+
+## 12-07 art read: on the gadget jobs (R-4 to R-7) no meter lead crosses a bin tag (it was wiping out "Resistor 2 W", "220 ohm" and "2N2222").
+## The leads are settled first; three places for the leads: the job's first two connectors, and every pad that holds a part pin (red there, black on the
+## job's first connector), so a lead that is fine only for one pad does not pass.
+func _leads_clear(wb: Workbench, t: String) -> void:
+	var mcs: Array = wb.backend.ticket.board.connectors
+	var pins: Array = []
+	for p in wb.backend.parts:
+		for q in p.pins: pins.append([int(q[0]), int(q[1])])
+	pins.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var sets: Array = []
+	if mcs.size() >= 2: sets.append(["connectors", mcs[0].pad, mcs[1].pad])
+	if pins.size() >= 2:
+		sets.append(["left pin", pins[0], pins[pins.size() / 2]])
+		sets.append(["right pin", pins[pins.size() - 1], pins[pins.size() / 2]])
+	wb.backend.set_dial("V")
+	for st in sets:
+		var r1: Dictionary = wb.backend.set_probe("red", st[1]); var r2: Dictionary = wb.backend.set_probe("black", st[2])
+		for i in 600:
+			await process_frame
+			if i > 4 and wb.ropes_busy() == 0: break
+		for asp: float in [1920.0 / 1080.0, 1.6]:
+			_pose(wb, asp); root.size = Vector2i(1920, int(1920.0 / asp)); await process_frame
+			var bad := BenchFrame.leads_over_tags(wb, asp)
+			ok(bool(r1.get("ok", false)) and bool(r2.get("ok", false)) and bad.is_empty(), "%s %.2f: the meter's leads (%s) cross no bin tag %s" % [t, asp, st[0], str(bad)])
+
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	var wb := Workbench.new(); root.add_child(wb)
@@ -75,6 +106,7 @@ func _initialize() -> void:
 			ok(br.position.x >= 0.0 and br.end.x <= 1900.0 and br.end.y <= h - 110.0 and not (br.position.x < 480.0 and br.position.y < 450.0), "%s: the board is inside the frame, clear of the ticket (x %d-%d, y %d-%d)" % [tag, br.position.x, br.end.x, br.position.y, br.end.y])
 			ok(br.size.x >= (270.0 if tv else 340.0) and (pr.size == Vector2.ZERO or br.grow(2.0).encloses(pr)), "%s: board %d px wide (%d %% of the frame width); the circuit is %d %% of the board" % [tag, br.size.x, br.size.x / 19.2, pr.get_area() * 100.0 / br.get_area()])
 			if asp > 1.7: aims[t] = wb.g_tgt
+		if t in ["R-4", "R-5", "R-6", "R-7"]: await _leads_clear(wb, t)
 	var xs := {}
 	for t in aims: xs[snappedf((aims[t] as Vector3).x - wb.board_centre().x, 0.002)] = true
 	ok(xs.size() >= 3, "the aim is per job: %d different aim points across %d jobs" % [xs.size(), aims.size()])

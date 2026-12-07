@@ -86,6 +86,26 @@ static func tag_rects(wb: Workbench, asp: float) -> Array:
 	for c in wb.sort_box.tag_corners(): out.append(rect_of(wb.cam, c, asp))
 	return out
 
+## 12-07 (art read): which of the meter's leads ("red", "black") cross a bin tag on screen. The lead's settled line (what the rope last published)
+## is projected and walked in 2 px steps; a lead that has no line yet (no probe placed) crosses nothing. Names of the leads that do; empty is clear.
+static func leads_over_tags(wb: Workbench, asp: float) -> Array:
+	var out: Array = []
+	var tags := tag_rects(wb, asp)
+	for k in ["red", "black"]:
+		var line: PackedVector3Array = wb._last_line.get(k, PackedVector3Array())
+		var hit := false
+		for i in range(line.size() - 1):
+			var a := FrameCheck.point(wb.cam, line[i], asp); var b := FrameCheck.point(wb.cam, line[i + 1], asp)
+			var n := maxi(1, int(a.distance_to(b) / 2.0))
+			for j in n + 1:
+				var q := a.lerp(b, float(j) / n)
+				for r: Rect2 in tags:
+					if r.has_point(q): hit = true; break
+				if hit: break
+			if hit: break
+		if hit: out.append(k)
+	return out
+
 ## Em height (canvas px, 1920 wide) of each bin tag's text at the camera's pose.
 static func tag_px(wb: Workbench, asp: float) -> Array:
 	var out: Array = []

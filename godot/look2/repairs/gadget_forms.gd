@@ -51,7 +51,12 @@ static func boombox(g: RepairGadget) -> void:
 	MeshKit.add(b, MeshKit.rounded_box(Vector3(0.100, 0.004, 0.062), 0.001), MeshKit.mat(Color(0.25, 0.25, 0.27), 0.5), Vector3(0, top + 0.002, -0.006))
 	for s in [-1, 1]: PartsLab._cyl(b, 0.0075, 0.0016, MeshKit.m("silk"), Vector3(s * 0.020, top + 0.0045, -0.006), Vector3.ZERO, 20)
 	g.door = Node3D.new(); b.add_child(g.door); g.door.position = Vector3(0, top + 0.007, -0.039)
-	MeshKit.add(g.door, MeshKit.rounded_box(Vector3(0.112, 0.003, 0.066), 0.0012), MeshKit.mat(Color(0.17, 0.18, 0.21), 0.3, 0.0, {"normal": 0.0, "rough_tex": false}), Vector3(0, 0, 0.033))   # opaque: the scope's label no longer shows through it
+	MeshKit.add(g.door, MeshKit.rounded_box(Vector3(0.112, 0.003, 0.066), 0.0012), plastic, Vector3(0, 0, 0.033))   # opaque, in the body's own plastic (it was a pale slab): the scope's label no longer shows through it
+	# the cassette door: lifted, its underside faces the player: a smoked window slot with the cassette's two hubs seen through it
+	var smoke := MeshKit.mat(Color(0.03, 0.03, 0.035), 0.3, 0.0, {"normal": 0.0, "rough_tex": false})
+	MeshKit.add(g.door, MeshKit.rounded_box(Vector3(0.080, 0.0008, 0.030), 0.0006), smoke, Vector3(0, -0.0017, 0.033))
+	for s in [-1, 1]: PartsLab._cyl(g.door, 0.0072, 0.0008, MeshKit.m("silk"), Vector3(s * 0.022, -0.0023, 0.033), Vector3.ZERO, 20)
+	for s in [-1, 1]: PartsLab._cyl(g.door, 0.0030, 0.0009, smoke, Vector3(s * 0.022, -0.0025, 0.033), Vector3.ZERO, 12)
 	g._door_closed = g.door.transform
 	g._door_open = g.door.transform * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-75.0)), Vector3.ZERO)
 	# keys along the front of the top, a volume knob, the carry handle, the antenna
