@@ -2601,7 +2601,7 @@ func _pick_item(mp: Vector2) -> Dictionary:
 			for i in maxi(1, pins.size() - 1):
 				var a := Vector2(float(pins[i][0]), float(pins[i][1])); var b := Vector2(float(pins[mini(i + 1, pins.size() - 1)][0]), float(pins[mini(i + 1, pins.size() - 1)][1]))
 				var d := q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b))
-				if d < bd: bd = d; best = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
+				if d < bd: bd = d; best = {"kind": "part", "id": str(p.uid), "label": _part_label(p)}
 		# chapter 9 hand play (R-3): a right-click on the tall filter capacitor's can removed a wire beside it, because the can is wider
 		# than 0.7 pad round its legs and taller than the test heights. A ray through the part's drawn body takes the part.
 		# H33 (R-4): the same ray also passes a low part standing behind the can, and that part's legs won on distance: the body the ray hits first wins.
@@ -2613,7 +2613,7 @@ func _pick_item(mp: Vector2) -> Dictionary:
 				if hp != null:
 					var tq := o.distance_to(hp)
 					body_t[str(p.uid)] = tq
-					if bb.size.y > 0.006 and (tall_t < 0.0 or tq < tall_t): tall_t = tq; tall = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
+					if bb.size.y > 0.006 and (tall_t < 0.0 or tq < tall_t): tall_t = tq; tall = {"kind": "part", "id": str(p.uid), "label": _part_label(p)}
 	if not tall.is_empty() and str(best.get("id", "")) != str(tall.id):
 		if best.is_empty() or not body_t.has(str(best.get("id", ""))) or float(body_t[str(best.id)]) >= tall_t - 0.001:
 			best = tall; bd = minf(bd, 0.3)
@@ -2630,6 +2630,11 @@ func _pick_item(mp: Vector2) -> Dictionary:
 				var d2 := q.distance_to(Geometry2D.get_closest_point_to_segment(q, Vector2(float(path[i][0]), float(path[i][1])), Vector2(float(path[i + 1][0]), float(path[i + 1][1]))))
 				if d2 < bd: bd = d2; best = {"kind": "wire", "id": str(w.wid)}
 	return best
+
+## What a tip calls a part: its label, else its name, else its id (a transistor has no value, so its label is empty: the tip said ": right-click removes it", H35).
+func _part_label(p: Dictionary) -> String:
+	for k in ["label", "name"]: if str(p.get(k, "")) != "": return str(p.get(k))
+	return str(p.partId)
 
 var _pick_hl := {}
 var _pick_hl_ms := 0

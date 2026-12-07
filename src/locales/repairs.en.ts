@@ -226,7 +226,7 @@ export const repairsEn: Record<string, string> = {
   'primer.ohms_off.text': 'With the set unplugged the meter on ohms pushes {ma} mA through the part. A good diode reads about {good} Ω one way, and open the other. A part that reads low both ways is a short, and one that reads open both ways is open. On a board the other parts add paths and the readings come out lower and rougher, but a short still stands out.',
   'primer.ohms_off.formula': 'R = V / I',
   'primer.inductor_energy.title': 'A coil stores energy as current',
-  'primer.inductor_energy.text': 'Switch {vin} V across a {l} µH coil. The current climbs steadily: {i} mA after {t} µs. At that moment the coil holds {e} µJ, and it will give it back when the current is cut.',
+  'primer.inductor_energy.text': 'Switch {vin} V across a {l} µH coil. The current climbs steadily. The volts times the time, divided by the inductance, give {ideal} mA after {t} µs. The resistance of the coil and the switch take a little, so the run gives {i} mA. At that moment the coil holds {e} µJ, and it will give it back when the current is cut.',
   'primer.axis.us': 'time (µs)',
   'primer.axis.coilMa': 'coil current (mA)',
   'primer.boost.title': 'A switch, a coil and a diode make a higher voltage',

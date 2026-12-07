@@ -961,11 +961,22 @@ func _r7() -> void:
 	ok(str(gd.shown.get("lcd", "x")) == "" and not bool(gd.shown.get("wobble", true)), "R-7 as it came: the LCD is blank and the body does not move")
 	ok(gd.led_halo != null and not gd.led_halo.visible, "R-7 as it came: no glow round the red lamp")
 	ok(_e(gd.glass_mat) < 0.05 and _e(gd.led_mat) < 0.05, "R-7 as it came: the LCD has no backlight (%.2f) and the red lamp is off (%.1f)" % [_e(gd.glass_mat), _e(gd.led_mat)])
+	var st7a: Array = wb.repair_desk._status()
+	ok(not str(st7a[1]).contains("0.0000") and str(st7a[1]).contains("ripple ") and str(st7a[1]).contains("V;"), "R-7 as it came (H35): the ripple is printed with a unit prefix, not as 0.000004 V (%s)" % str(st7a[1]).right(80))
 	await _card("R-7", "silent")
 	await _open("R-7"); await _frames(40)
 	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.05, "R-7 open: the back half is off, the cell, coil and board in sight")
 	await _views("R-7", true)
 	await _card_clear("R-7", "open")
+	# H35: a part with no value (the transistor) has an empty label; the tip must still name it
+	var tipped35 := []
+	for p in wb.backend.parts:
+		if bool(p.get("fixed", false)) or str(p.get("label", "x")) != "": continue   # the parts with an empty label (no value): transistor, diode
+		var mid35 := (_px(int(p.pins[0][0]), int(p.pins[0][1])) + _px(int(p.pins[p.pins.size() - 1][0]), int(p.pins[p.pins.size() - 1][1]))) * 0.5
+		wb._set_pick_hl({}); wb._set_pick_hl(wb._pick_item(mid35))
+		tipped35.append(wb.hover_tip.left(40))
+	ok(not tipped35.is_empty() and tipped35.all(func(t): return not str(t).begins_with(":") and str(t) != ""), "R-7 (H35): the tip on a part with an empty label names it %s" % str(tipped35))
+	ok(wb._part_label({"partId": "2n2222a", "label": "", "name": "NPN transistor"}) == "NPN transistor" and wb._part_label({"partId": "x", "label": ""}) == "x", "R-7 (H35): an empty label falls back to the part's name, then its id")
 	var vo: float = await _meter([22, 2], [2, 14])
 	ok(absf(vo - 1.23) < 0.05, "R-7: the meter on OUT reads %.3f V (oracle 1.23 V)" % vo)
 	_leads_off(); await _power(false)

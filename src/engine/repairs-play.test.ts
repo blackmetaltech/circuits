@@ -4,6 +4,7 @@ import { Engine } from '@core/kit';
 import { GAME } from '../game';
 import { LEVEL_DEFS } from '../data/levels';
 import { newTicketProgress, type NodeState } from './state';
+import { PRIMER_DEMO, primerOf } from './primer';
 
 function open(id: string): Engine<NodeState> {
   const e = new Engine(GAME, { mode: 'learner' }); e.autosave = false;
@@ -68,5 +69,13 @@ describe('H32 R-4: the live panel reads one tone and the Test plays two; the pan
     const b = bench(e); expect(b.pass).toBe(false); expect(texts(b).length).toBe(1); expect(texts(b)[0]).toMatch(/100 Hz test/);
     const d = LEVEL_DEFS.find((x) => x.id === 'R-4')!; expect(d.gadget!.lo).toBe((d.bench.specs.find((s: any) => s.id === 'level') as any).lo);
     expect(d.bench.conditions.map((c: any) => c.id)).toEqual(['1 kHz', '100 Hz']); expect(d.supplies.find((s: any) => s.id === 'srcr')!.f).toBe(1000);   // the live tone
+  });
+});
+
+describe('H36 R-7 idea card: the coil text agrees with V x t / L', () => {
+  it('gives the ideal current V t / L and the solver current, and says why they differ', () => {
+    const s = primerOf(LEVEL_DEFS, 'R-7')!.steps.find((x) => x.pic === 'inductor_energy')!;
+    const b = PRIMER_DEMO.boost, ideal = (b.vin * b.tOn[2]!) / b.l * 1000;   // 72.7 mA
+    expect(s.text).toContain(`${ideal.toFixed(1)} mA`); expect(s.text).toMatch(/69\.\d mA/); expect(s.text).toMatch(/resistance of the coil/);
   });
 });

@@ -434,7 +434,7 @@ func _status() -> Array:
 		"handheld": nums = "It needs at least 2.4 V at the lowest and 2.6 V on average."
 		"vcr": nums = "The 5 V rail reads %s V; the set needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
 		# H31: one band, the ticket's (2.0 to 3.6 V; 3.6 printed to one digit read "4"), and the cell the reading is for
-		"pager": nums = "Output %s V on the %s cell, ripple %s V; the chip needs %s to %s V." % [EngineBench._g(float(g.value), 3), _cell_text(), EngineBench._g(float(g.get("extra", 0.0)), 2), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
+		"pager": nums = "Output %s V on the %s cell, ripple %s; the chip needs %s to %s V." % [EngineBench._g(float(g.value), 3), _cell_text(), NodeApi.format_value(float(g.get("extra", 0.0)), "BAT"), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
 	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"],
 		"boombox": ["Both speakers play", "One side is quiet"], "handheld": ["Plays steadily", "Dims and restarts"], "vcr": ["Display lights", "Dead"], "pager": ["Beeps on a message", "Silent"]}
 	var hk: Array = head.get(gadget.kind, ["Works", "Does not work"])
