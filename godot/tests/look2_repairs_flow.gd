@@ -762,6 +762,7 @@ func _r5() -> void:
 	ok(not wb.backend.passed and said.to_lower().contains("spring"), "R-5 wrong fix (a jumper): the bench still fails, and names the spring (%s)" % said.left(140))
 	await _power(false)
 	wb.undo(); await _frames(3)
+	await _r5_by_hand()
 	# right fix: a gold spring
 	await _power(false)
 	var rv: Dictionary = wb.backend._act("swapVariant", ["x1", "gold"])
@@ -781,6 +782,52 @@ func _r5() -> void:
 	if nb5: nb5.pressed.emit()
 	await _frames(10)
 	ok(wb.ticket_id == "R-6", "Next job after R-5 opens R-6 (%s)" % wb.ticket_id)
+
+## H29 (hand play 12-07): R-5 played the way a player does it, with the pointer: right-click the spring off, pick the spring contact from the bin, put it down
+## where the old one was, wire its two legs to the stubs left behind, Test. The tile and the placed part must name the part and say 0.05 ohm.
+func _px(x: int, y: int) -> Vector2: return wb.cam.unproject_position(wb.board.pad_world(x, y))
+
+func _r5_by_hand() -> void:
+	await _power(false)
+	var n0: int = wb.backend.parts.size(); var w0: int = wb.backend.wires.size()
+	var mid := _px(14, 2)
+	wb._set_pick_hl(wb._pick_item(mid)); await _frames(2)
+	ok(wb.hover_tip.begins_with("Battery spring contact"), "R-5 by hand: the pointer on the old spring names it (%s)" % wb.hover_tip)
+	wb._right_click(mid); await _frames(3)
+	ok(wb.backend.parts.size() == n0 - 1 and wb.note.contains("2 wires"), "R-5 by hand: right-click removes the spring and says its two wires went too (%s)" % wb.note.left(90))
+	var tile := {}
+	var names := []
+	for fam in wb.tray_families():
+		names.append(str(fam.name))
+		if str(fam.items[0].partId) == "bat-spring" and str(fam.items[0].variant) == "steel": tile = fam.items[0]
+	ok(not tile.is_empty() and "Battery spring contact steel" in names and "Battery spring contact gold" in names and not names.any(func(n): return str(n).begins_with("Resistor")), "R-5 by hand: the bin has two tiles named for the spring, steel and gold, and no 'Resistor 2 W' (%s)" % str(names))
+	ok(str(tile.get("note", "")) == "0.05 Ω", "R-5 by hand: the tile says what it is, %s" % str(tile.get("note", "")))
+	wb.pick_part(tile); await _frames(2)
+	ok(wb.note.begins_with("Battery spring contact in hand"), "R-5 by hand: picking it says what is in hand (%s)" % wb.note.left(60))
+	ok(wb.ray_pad(_px(11, 2)) == Vector2i(11, 2), "R-5 by hand: the pointer finds the hole the old spring stood on")
+	wb._left(true, _px(11, 2)); await _frames(3)
+	ok(wb.backend.parts.size() == n0 and wb.note.to_lower().contains("wire each leg"), "R-5 by hand: the spring is put down in the same place, and the note says to wire each leg (%s)" % wb.note.left(80))
+	var uid := _uid_at("bat-spring", 11, 2)
+	var pl := {}
+	for p in wb.backend.parts: if str(p.uid) == uid: pl = p
+	ok(uid != "" and str(pl.get("label", "")) == "Battery spring contact (steel), 0.05 Ω", "R-5 by hand: the placed part is labelled with its name and 0.05 Ω, not '2 W' (%s)" % str(pl.get("label", "")))
+	await _power(true); await _sound(true)
+	wb.run_test(); await _frames(5)
+	var open_txt := "%s %s" % [wb.note, str(wb.last_failure)]
+	ok(not wb.backend.passed and open_txt.contains("CELLS") and open_txt.contains("VDD") and not open_txt.contains("GND pad"), "R-5 by hand: tested before wiring, it names the open CELLS to VDD path, not GND (%s)" % open_txt.left(120))
+	await _power(false)
+	wb.set_tool("wire")
+	for pr in [[Vector2i(9, 2), Vector2i(11, 2)], [Vector2i(17, 2), Vector2i(19, 2)]]:
+		wb._left(true, _px(pr[0].x, pr[0].y)); wb._left(false, _px(pr[0].x, pr[0].y)); await _frames(1)
+		wb._left(true, _px(pr[1].x, pr[1].y)); wb._left(false, _px(pr[1].x, pr[1].y)); await _frames(2)
+	wb.set_tool("select")
+	ok(wb.backend.wires.size() == w0, "R-5 by hand: the two legs are wired again (%d wires, started with %d)" % [wb.backend.wires.size(), w0])
+	await _power(true); await _sound(true)
+	wb.run_test(); await _frames(5)
+	ok(wb.backend.passed, "R-5 by hand: Test passes with the fresh spring (%s)" % wb.note.left(70))
+	await _power(false)
+	for k in 4: wb.undo(); await _frames(2)
+	ok(_uid_at("bat-spring", 11, 2) == "x1" and wb.backend.wires.size() == w0, "R-5 by hand: undo brings the old spring and its wires back")
 
 ## ------------------------------------------------------------------------------------------------ R-6
 

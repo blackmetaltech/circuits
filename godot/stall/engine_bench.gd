@@ -354,9 +354,12 @@ func bin() -> Array:
 					label = "7805 bare" if sink == "" else "7805 +%s C/W" % sink
 				var tag := _watt_tag(float(va.ratings.P)) if (kind == "R" and va.ratings.has("P") and str(va.id) != "ideal" and not PART_TAG.has(str(fam.partId))) else str(PART_TAG.get(str(fam.partId), ""))
 				if kind == "CE": tag = _volt_tag(str(va.id))
+				var note := ""
+				if kind == "R" and v == null and str(fam.get("valueText", "")) != "" and not PART_TAG.has(str(fam.partId)):   # a part with one fixed resistance (the battery spring contact): its own name, its variant and what it is marked
+					note = str(fam.valueText); tag = str(va.id) if (fam.variants as Array).size() > 1 else ""
 				if kind == "METER": kind = "GALVO"
 				var mx = fam.get("max", null)
-				out.append({"i": i, "partId": str(fam.partId), "value": v, "variant": str(va.id), "tag": tag, "label": label, "kind": kind, "footprint": str(fam.footprint),
+				out.append({"i": i, "partId": str(fam.partId), "value": v, "variant": str(va.id), "tag": tag, "note": note, "label": label, "kind": kind, "footprint": str(fam.footprint),
 					"price": int(va.get("price", 0)), "price_text": str(va.get("priceText", "")) if int(va.get("price", 0)) > 0 else "",
 					"left": (int(mx) - int(fam.get("placed", 0))) if mx != null else -1})
 				i += 1
@@ -654,6 +657,7 @@ func _scene_part(p: Dictionary) -> Dictionary:
 	elif pid == "cell-test": label = "test cell"
 	elif kind == "BAT" and (pid == "cell-2v" or pid == "cell-test"): pass
 	elif kind == "BAT": label = (("E%s  %s V" % [str(p.uid).substr(1), _g(float(p.value))]) if pid.begins_with("ideal-vsource") else ("%s V" % _g(float(p.value)))) if p.get("value", null) != null else NodeApi.BAT_LABEL.get(pid, "9 V")
+	elif kind == "R" and p.get("value", null) == null and str(p.get("valueText", "")) != "" and str(p.get("name", "")) != "": label = "%s (%s), %s" % [str(p.name), variant, str(p.valueText)]   # H29: the battery spring contact says what it is, not "2 W"
 	elif (kind == "R" or kind == "CE") and tag != "" and (_multi_rating(pid) or kind == "CE"): label = "%s %s" % [label, tag]
 	elif kind == "LED": label = "LED"
 	return {"uid": str(p.uid), "partId": pid, "value": p.get("value", null), "label": label, "tag": tag, "kind": kind, "x": int(p.x), "y": int(p.y), "rot": int(p.rot),

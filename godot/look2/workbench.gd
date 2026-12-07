@@ -931,6 +931,7 @@ func tray_families() -> Array:
 func _fam_name(it: Dictionary) -> String:
 	if str(it.kind) == "R":
 		if str(it.partId) == "trimmer": return "Trimmer"
+		if str(it.get("note", "")) != "": return (str(it.label) + ((" " + str(it.tag)) if str(it.get("tag", "")) != "" else ""))   # H29: a fixed-resistance part keeps its own name
 		var t := str(it.get("tag", "")).replace("Resistor", "").strip_edges()
 		return "Resistor" + ((" " + t) if t != "" else "")
 	var l := str(it.label)
@@ -2422,7 +2423,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var hid := ray_hit(mm.position) if _drag == "" else ""
 		var tsl := _tray_slot_hit(hid)
 		if not tsl.is_empty():
-			var t2 := "%s %s, %s each: click picks it%s" % [str(tsl.fam.name), str(tsl.item.label).get_slice("  ", 0) if tsl.item.get("value", null) != null else "", str(tsl.item.get("price_text", "")), ", wheel here changes the value" if (tsl.fam.items as Array).size() > 1 else ""]
+			var t2 := "%s %s, %s each: click picks it%s" % [str(tsl.fam.name), str(tsl.item.label).get_slice("  ", 0) if tsl.item.get("value", null) != null else str(tsl.item.get("note", "")), str(tsl.item.get("price_text", "")), ", wheel here changes the value" if (tsl.fam.items as Array).size() > 1 else ""]
 			if t2 != hover_tip: hover_tip = t2; changed.emit()
 		elif hid == "slidewire":
 			var t5 := "JOCKEY %.1f mm: drag on the wire, wheel steps %s mm (Shift 0.1, Ctrl 10), J changes the step" % [backend.jockey_mm(), String.num(backend.jockey_step_mm())]

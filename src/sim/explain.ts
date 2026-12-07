@@ -591,6 +591,8 @@ function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
     }
     if (f.key === 'bench.safety.fail' || ((f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan') && id === 'fusecarry')) return { key: 'explain.rep.vcr.nofuse', vars: { lo: 0.3, hi: 1.5 } };
   }
+  // R-5: a spring fitted with its legs unwired leaves the path from CELLS to VDD open; the island the bench found is the spring's own, not a missing GND (H30)
+  if (r.kind === 'handheld' && f.key === 'bench.floating') return { key: 'explain.rep.handheld.open', vars: r.spring ? pn(r.spring.part) : { part: '', Part: '' } };
   const nodeNum = (re: RegExp): number => Number(re.exec(cond)?.[1] ?? NaN);
   const miss = f.key === 'bench.level.fail' || f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan';
   if (!miss || !Number.isFinite(value)) return null;
@@ -625,6 +627,7 @@ function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
     const vars: Vars = { ...(sp ? pn(sp.part) : { part: '', Part: '' }), v: sig(value, 3), lo: sig(lo, 3), vc: sig(vc, 3), rc: sig(rc, 3), rGood: sig(sp?.rGood ?? 0.05, 3), i: si(i, 'A'), dv: si(i * rc, 'V'), dvGood: si(i * (sp?.rGood ?? 0.05), 'V'), cond: condText };
     if (id === 'contact') Object.assign(vars, { dv: si(value, 'V'), hi: sig(hi, 3) });
     if (id === 'contact' && value < lo) return { key: 'explain.rep.handheld.bypass', vars };
+    if (value < 0.2 && id !== 'contact') return { key: 'explain.rep.handheld.dead', vars };   // the chip gets nothing at all: the cells are cut off from VDD
     if (sp && rc >= 1) return { key: id === 'reset' ? 'explain.rep.handheld.reset' : id === 'contact' ? 'explain.rep.handheld.contact' : 'explain.rep.handheld.screen', vars };
     return { key: 'explain.rep.handheld.other', vars };
   }

@@ -214,7 +214,7 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
         parts: b.parts.map((p) => {
           const d = getDef(p.partId)!, pads = pinPads(p, d), v = d.variants.find((x) => x.id === p.variant) ?? d.variants[0]!;
           return {
-            uid: p.uid, partId: p.partId, name: t(d.nameKey), kind: d.kind, x: p.x, y: p.y, rot: p.rot, flip: p.flip, fixed: p.fixed === true, value: p.value, valueText: p.value === null ? '' : si(p.value, unitOf(d)),
+            uid: p.uid, partId: p.partId, name: t(d.nameKey), kind: d.kind, x: p.x, y: p.y, rot: p.rot, flip: p.flip, fixed: p.fixed === true, value: p.value, valueText: p.value === null ? fixedOhms(d) : si(p.value, unitOf(d)),
             variant: p.variant, pos: p.pos ?? null, ratings: v.ratings, smoked: tk.live.smoked.includes(p.uid), pins: d.pins.map((name, i) => ({ name, label: pinLabel(p.partId, name), pad: pads[i]! })),
           };
         }),
@@ -406,13 +406,16 @@ export function makeUiQueries(deps: UiDeps): Record<string, QueryFn<NodeState>> 
   return U;
 }
 
+/** A resistive part with one fixed resistance and no value to set (the battery spring contact): what it is marked, so a tile and a tip can say it (H29). */
+function fixedOhms(d: PartDef): string { return typeof d.model.R === 'number' && !d.values ? `${sig(d.model.R, 3)} Ω` : ''; }
+
 /** The shoebox: the ticket bin as parts with allowed values, variants (ratings) and prices. */
 export function shoebox(s: NodeState, tk: TicketState, def: LevelDef): unknown[] {
   const pk = REGIONS.get(s.region);
   return def.bin.map((b) => {
     const d = getDef(b.partId)!, values = allowedValues(d, b), vs = allowedVariants(d, b), placed = tk.board.parts.filter((p) => !p.fixed && p.partId === b.partId).length;
     return {
-      partId: b.partId, name: t(d.nameKey), kind: d.kind, footprint: d.footprint, pins: d.pins, values, unit: unitOf(d), max: b.max ?? null, placed,
+      partId: b.partId, name: t(d.nameKey), kind: d.kind, footprint: d.footprint, pins: d.pins, values, unit: unitOf(d), max: b.max ?? null, placed, ...(values === null && fixedOhms(d) !== '' ? { valueText: fixedOhms(d) } : {}),
       variants: vs.map((id) => { const v = d.variants.find((x) => x.id === id)!, price = partPrice(pk, d.id, id, values ? values[0]! : null); return { id, ratings: v.ratings, price, priceText: price > 0 ? formatMinor(price, pk) : '' }; }),
     };
   });
