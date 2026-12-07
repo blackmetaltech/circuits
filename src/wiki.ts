@@ -47,7 +47,7 @@ export const ARRIVES: Record<string, string> = {
   '6-7': "Predict first, then build and probe.",
 };
 
-/** Each job's still on the workbench (fixed and powered), shot from the game by the release's shot sweep. */
+/** Each job's still on the workbench (the reference fix built, powered), shot from the game by the release's shot sweep. */
 export const JOB_SHOT = (id: string): string => `assets/jobs/${id}.jpg`;
 export const TESTBED_SHOT = (id: string): string => `assets/testbed/${id}.jpg`;
 const TESTBED: [string, string, string][] = [
@@ -90,7 +90,7 @@ function chapterPage(ch: number, defs: LevelDef[]): string {
     const arrives = ARRIVES[d.id] ? `<p class="arrives"><b>On the bench:</b> ${esc(ARRIVES[d.id]!)}</p>` : '';
     return `<section class="ticket" id="t${d.id}">
 <h2>${d.id} · ${esc(t(d.titleKey))} ${d.eb ? '<span class="tag">exam</span>' : ''}</h2>
-<figure class="shot"><img src="${JOB_SHOT(d.id)}" alt="${esc(`${d.id} ${t(d.titleKey)} on the workbench, ${d.chapter >= 6 ? 'as it arrives, case open' : 'fixed and powered'}`)}" width="960" height="540" loading="lazy"></figure>
+<figure class="shot"><img src="${JOB_SHOT(d.id)}" alt="${esc(`${d.id} ${t(d.titleKey)} on the workbench with the fix built and the power on`)}" width="960" height="540" loading="lazy"></figure>
 <p>${esc(t(d.briefKey, vars(d)))}</p>
 ${arrives}<h3>The bench checks</h3>
 <ul>${specs}</ul>
@@ -112,7 +112,10 @@ const PLANNED: [string, string][] = [
 ];
 
 function indexPage(chapters: number[]): string {
-  const jobs = LEVEL_DEFS.filter((d) => d.chapter > 0 && !WIKI_PENDING.includes(d.chapter)).length;
+  const shown = LEVEL_DEFS.filter((d) => d.chapter > 0 && !WIKI_PENDING.includes(d.chapter));
+  const jobs = shown.filter((d) => d.chapter < 9).length;
+  const repairs = shown.filter((d) => d.chapter === 9).length;
+  const numbered = chapters.filter((c) => c < 9).length;
   const list = chapters.map((ch) => {
     const defs = LEVEL_DEFS.filter((d) => d.chapter === ch);
     const names = defs.map((d) => esc(t(d.titleKey))).join(' · ');
@@ -132,7 +135,7 @@ function indexPage(chapters: number[]): string {
 <li><b>Hand it back.</b> The lid goes on and the customer takes the device home.</li>
 </ol>
 <h2>What is in the game now</h2>
-<p class="status">Version ${esc(VERSION)}: ${chapters.length} chapters and ${jobs} jobs, all on the 3D workbench. A testbed of ${TESTBED.length} devices. A free bench. Mouse and gamepad.</p>
+<p class="status">Version ${esc(VERSION)}: ${numbered} chapters and ${jobs} jobs, and ${repairs} repair jobs on old gadgets, all on the 3D workbench. A testbed of ${TESTBED.length} devices. A free bench. Mouse and gamepad.</p>
 <h2>The chapters</h2>
 <ul class="chapters">${list}</ul>
 <p>The classic 2D stall is an option under Settings on the title.</p>
@@ -178,8 +181,8 @@ function controlsPage(): string {
 }
 
 /** Chapters the wiki does not show yet: their jobs have no workbench stills (assets/jobs/<id>.jpg) until the front end renders them.
- *  Chapter 9 (Repairs, R-1 .. R-7): the front end plays all seven; the job stills (assets/jobs/<id>.jpg) are not made yet, they need the GPU. Remove a chapter here when its stills exist. */
-export const WIKI_PENDING: readonly number[] = [9];
+ *  0.7: chapter 9 (Repairs, R-1 .. R-7) has its stills, so nothing is pending. Add a chapter here while its stills are missing. */
+export const WIKI_PENDING: readonly number[] = [];
 
 /** Every page: file name to HTML. */
 export function wikiPages(): Record<string, string> {

@@ -93,6 +93,8 @@ code{font-family:var(--mono);font-size:.92em;color:var(--amber2)}
 .tk h3{color:var(--ink);font-size:22px}
 .tk p{color:#4a4134;font-size:16px}
 .tk .jobs{font:500 14px/1.5 var(--mono);color:#6b604f;border-top:1px dashed #b7a98d;padding-top:10px;margin:0}
+.tickets.repairs .tk{grid-column:span 3}
+.tickets.repairs .tk img{aspect-ratio:16/9;object-position:50% 50%}
 .planned-head{margin-top:44px;font-family:var(--mono)}
 .planned{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .planned li{padding:14px 16px;border:1px dashed #5a5246;border-radius:6px;color:var(--dim)}
@@ -168,7 +170,7 @@ code{font-family:var(--mono);font-size:.92em;color:var(--amber2)}
   .split.rev>figure{order:2}
   .steps{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tickets{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .tk,.tk:nth-child(n+4){grid-column:auto}
+  .tk,.tk:nth-child(n+4),.tickets.repairs .tk{grid-column:auto}
   .tk:last-child{grid-column:1/-1}
   .band{padding:52px 0}
 }
