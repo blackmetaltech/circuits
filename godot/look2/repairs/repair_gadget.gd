@@ -722,7 +722,7 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 			if note: note.visible = picture
 			_glass(bright * (0.0 if blank else 1.0), Color(0.55, 0.64, 0.45))
 			shown["lcd"] = "off" if not on else ("reset" if reset else ("on" if works else "dim")); shown["lcd_bright"] = bright; shown["low"] = low
-			shown["sprite"] = picture; shown["note"] = picture
+			shown["sprite"] = picture; shown["note"] = picture; shown["blank"] = blank   # blank: this frame is the gap between two restarts (only when the engine says the game resets)
 		"vcr":
 			_wob += dt
 			_glass(0.4 if works else 0.0, Color(0.373, 1.0, 0.816), 2.5)   # the faint glow behind the digits

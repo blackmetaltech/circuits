@@ -174,7 +174,7 @@ func _open(id: String) -> void:
 ## The gadget at its own size: a pocket player is pocket-sized, the board is on the service tray beside it.
 func _size(id: String, lo: Vector3, hi: Vector3) -> void:
 	var gd: RepairGadget = wb.case_node
-	var bb := CableRoute.merged(gd.body, [], true)   # in the gadget's own frame (x across, y up, z front to back)
+	var bb := CableRoute.merged(gd.body, [gd.antenna] if gd.antenna != null else [], true)   # in the gadget's own frame (x across, y up, z front to back); the aerial is measured on its own (_aerial)
 	var ok_size := bb.size.x >= lo.x and bb.size.x <= hi.x and bb.size.y >= lo.y and bb.size.y <= hi.y and bb.size.z >= lo.z and bb.size.z <= hi.z
 	ok(ok_size, "%s: the gadget is its own size, %.0f x %.0f x %.0f mm (between %s and %s)" % [id, bb.size.x * 1000, bb.size.y * 1000, bb.size.z * 1000, str(lo * 1000), str(hi * 1000)])
 	# the board's tray and the gadget do not overlap: no corner of either footprint inside the other
@@ -595,8 +595,11 @@ func _r4() -> void:
 	await _arrive("R-4", "boombox")
 	var gd: RepairGadget = wb.case_node
 	await _concept("R-4", ["dc_blind", "coupling", "pushpull"])
-	await _size("R-4", Vector3(0.26, 0.15, 0.09), Vector3(0.40, 0.26, 0.14))   # the aerial leans out along the top, so the box is wider than the body
+	await _size("R-4", Vector3(0.26, 0.15, 0.09), Vector3(0.34, 0.26, 0.14))
 	await _views("R-4", false)
+	var ab := CableRoute.merged(gd.antenna, [], true)
+	var aerial_len := maxf(ab.size.x, maxf(ab.size.y, ab.size.z))
+	ok(gd.antenna != null and aerial_len >= 0.09 and aerial_len <= 0.14 and minf(ab.size.x, ab.size.z) <= 0.05, "R-4: the aerial is its own rod, %.0f mm long and at most 50 mm across (measured apart from the body)" % (aerial_len * 1000.0))
 	ok(gd.cones.size() == 2 and gd.lamps.size() == 2 and gd.door != null, "R-4: two speaker cones, a level lamp for each and the cassette flap are there")
 	await _card("R-4", "as it came")
 	await _power(true); await _step(1.0)
@@ -698,7 +701,18 @@ func _r5() -> void:
 	await _sound(true)
 	ok(not bool(_g().works) and absf(float(_g().value) - 2.34) < 0.05 and absf(float(_g().extra) - 2.30) < 0.05, "R-5 sound on: average %s V, lowest %s V (oracle 2.34 and 2.30), it fails" % [str(_g().get("value", "")), str(_g().get("extra", ""))])
 	ok(str(gd.shown.get("lcd", "")) in ["reset", "dim"] and float(gd.shown.get("lcd_bright", 1.0)) < 0.8, "R-5 sound on: the picture dims or resets (%s, light %.2f)" % [str(gd.shown.get("lcd", "")), float(gd.shown.get("lcd_bright", 1.0))])
-	ok(_pix_on(gd) == 0 and (absf(_e(gd.glass_mat) - 0.9 * 0.25) < 0.05 or (str(gd.shown.get("lcd", "")) == "reset" and _e(gd.glass_mat) < 0.05)) and not bool(gd.shown.get("note", true)), "R-5 sound on, failing: the screen is dim (%.2f) and shows no picture (%d pixels)" % [_e(gd.glass_mat), _pix_on(gd)])
+	# exact per phase: the engine says whether the game restarts; only then may a frame be blank, and a blank frame is dark, any other is dim
+	var rs: bool = bool(_g().get("resets", false)); var blank_now: bool = bool(gd.shown.get("blank", false))
+	ok(_pix_on(gd) == 0 and not bool(gd.shown.get("note", true)), "R-5 sound on, failing: no picture, no note sign (%d pixels)" % _pix_on(gd))
+	ok(blank_now == false or rs, "R-5 sound on, failing: a blank frame only while the engine reports the restart phase (resets %s, blank %s)" % [str(rs), str(blank_now)])
+	ok(absf(_e(gd.glass_mat) - (0.0 if blank_now else 0.9 * 0.25)) < 0.05, "R-5 sound on, failing: the screen is %s (%.2f)" % ["blank" if blank_now else "dim", _e(gd.glass_mat)])
+	var seen_blank := false; var seen_dim := false
+	var t_end := Time.get_ticks_msec() + 2600
+	while Time.get_ticks_msec() < t_end:   # a restart cycle is 1.2 s of wall time: both phases must show when the engine reports restarts, and only dim when it does not
+		await process_frame
+		if bool(gd.shown.get("blank", false)): seen_blank = true
+		else: seen_dim = seen_dim or absf(_e(gd.glass_mat) - 0.9 * 0.25) < 0.05
+	ok(seen_dim and (seen_blank == rs), "R-5 sound on, failing: over a restart cycle the screen is dim%s (dim seen %s, blank seen %s, resets %s)" % [" and blank in turn" if rs else " throughout", str(seen_dim), str(seen_blank), str(rs)])
 	await _card("R-5", "sound on, failing")
 	await _open("R-5"); await _frames(40)
 	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.05, "R-5 open: the back half is out beside the game, the cells and the spring contact up")

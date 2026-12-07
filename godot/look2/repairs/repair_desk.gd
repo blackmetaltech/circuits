@@ -202,7 +202,7 @@ func _make_arcs(n: Part3D) -> Node3D:
 		for i in 21:
 			var a := deg_to_rad(-62.0 + float(i) * 124.0 / 20.0)
 			pts.append(Vector3(sin(a) * r, 0.0 + cos(a) * r, 0.0))
-		MeshKit.add(root, MeshKit.tube(pts, 0.0006, 6), m)
+		MeshKit.add(root, MeshKit.tube(pts, 0.0006, 6), m).set_meta(CableRoute.META_NONE, true)   # light, not an obstacle: a lead may cross it, and the part's solid box must not grow round it
 	return root
 
 ## which speakers on the board show their arcs: [left, right] (what is visible on the bench, not what is wanted)
