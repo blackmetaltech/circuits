@@ -3241,7 +3241,7 @@ func load_build(slot: int) -> void:
 func _demo(name: String) -> void:
 	var f0 := Engine.get_frames_drawn()
 	while Engine.get_frames_drawn() < f0 + 30: await get_tree().process_frame   # past the splash and the first shader compiles
-	print("DEMO go ", name)   # the recorder starts capturing on this line
+	print("DEMO go ", name, " frame ", Engine.get_frames_drawn())   # the recorder starts capturing on this line (0.7: the frame number is printed, to cut a movie-writer file there)
 	var at := func(t: float, f: Callable): get_tree().create_timer(t + 1.0).timeout.connect(f)
 	match name:
 		"pick":
@@ -3271,7 +3271,10 @@ func _demo(name: String) -> void:
 			for i in 8: at.call(3.6 + i * 0.4, func():
 				for p in backend.parts: if str(p.partId) == "cap-el" and not bool(p.get("fixed", false)) and float(p.value) < 99e-6:
 					var n3: Node3D = parts3d.get(str(p.uid), null)
-					if n3: _wheel_value(cam.unproject_position(n3.global_position + Vector3(0, 0.004, 0)), 1))
+					if n3:
+						var cp := cam.unproject_position(n3.global_position + Vector3(0, 0.004, 0))
+						_set_pick_hl(_pick_item(cp))   # 0.7: the wheel steps a value only after the pointer rested on the part (0.6 rule), so the clip rests first
+						_wheel_value(cp, 1))
 			at.call(7.2, func(): if not backend.powered: toggle_power())
 			at.call(9.6, func(): run_test())
 		"jockey22":   # 0.5: 2-2 cable fault: the jockey slides along the wire and the galvanometer needle swings through zero
@@ -3281,6 +3284,7 @@ func _demo(name: String) -> void:
 		"testbed":   # 0.5: the fan driver switching at 100 Hz; the flyback diode comes out; the coil's kick burns the transistor
 			at.call(0.6, func(): backend.set_selector("pin", 2); if not backend.powered: toggle_power())
 			at.call(3.2, func(): Testbed.apply_break(self, "no_diode"))
+			at.call(3.9, func(): Testbed.set_running(self, true))   # 0.7: a break lands paused; the clip lets time run so the burn shows
 		"dimmer":   # 0.6 testbed (CB_L2=testbed CB_TESTBED=dimmer): power; the knob turns from 10 % to full; the strip brightens
 			at.call(0.4, func(): set_view(5))
 			at.call(0.9, func(): if not backend.powered: toggle_power())

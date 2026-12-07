@@ -180,8 +180,8 @@ func _process(dt: float) -> void:
 	if not alive():
 		if layer: layer.visible = false
 		return
-	layer.visible = true
-	panel.visible = not card_on_ticket()
+	layer.visible = OS.get_environment("CB_NOUI") == ""
+	panel.visible = not card_on_ticket()   # 0.7 shot hook: CB_NOUI=1 also hides the repair card (marketing stills)
 	if is_crt() and wb.scope and wb.scope.position.x < 0.02: wb.scope.position.x = 0.04
 	if gadget.kind in ["handheld", "pager"] and wb.scope:   # closed, the scope stands in; open, it goes back to its place by the board
 		if gadget.state != "open" and wb.scope.position.x > POCKET_SCOPE_X: _scope_x0 = wb.scope.position.x; wb.scope.position.x = POCKET_SCOPE_X
