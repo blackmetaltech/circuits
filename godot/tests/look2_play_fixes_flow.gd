@@ -1,0 +1,73 @@
+extends SceneTree
+## Hand play 12-08 (docs/look2/audit-1206/BUGS.md H46, H52, H54, H55 and the R-5 tile and tip text, plus two look leftovers), checked through the Godot bench the way a player reaches them.
+##   H46: leaving a job through Menu and coming back in the same session shows the board as left, in a campaign (a saved game) and in a LEVEL run (CB_L2_TICKET).
+##   godot --headless --path godot -s res://tests/look2_play_fixes_flow.gd
+var fails := 0
+var checks := 0
+var wb: Workbench
+
+func ok(cond: bool, what: String) -> void:
+	checks += 1
+	if cond: print("  ok   ", what)
+	else: fails += 1; print("  FAIL ", what)
+
+func _frames(n: int) -> void:
+	for i in n: await process_frame
+
+func _fresh() -> void:
+	if wb != null and is_instance_valid(wb): wb.queue_free()
+	await _frames(2)
+	wb = Workbench.new(); root.add_child(wb); await _frames(20)
+
+func _skip_cards() -> void:
+	if wb.primer != null and is_instance_valid(wb.primer): wb.primer.skip(); await _frames(3)
+	if wb.backend.safety_pending(): wb.read_safety(); await _frames(3)
+
+func _loose_part() -> String:
+	for p in wb.backend.parts:
+		if not bool(p.get("fixed", false)) and not bool(p.get("smoked", false)) and str(p.kind) == "CE": return str(p.uid)
+	for p in wb.backend.parts:
+		if not bool(p.get("fixed", false)): return str(p.uid)
+	return ""
+
+## leave R-6 with one part taken off, through Menu; come back through Jobs; the board is as left once the case is open
+func _h46(tag: String) -> void:
+	await _skip_cards()
+	wb.open_case(); await create_timer(1.2).timeout; await _frames(5)
+	var uid := _loose_part()
+	var n0: int = wb.backend.parts.size()
+	ok(uid != "" and n0 > 0, "%s: R-6 has a part to take off (%s of %d)" % [tag, uid, n0])
+	wb.backend.delete_part(uid); wb.sync_board(); await _frames(3)
+	ok(wb.backend.parts.size() == n0 - 1, "%s: the part is off the board (%d parts)" % [tag, wb.backend.parts.size()])
+	wb.back_to_title(); await _frames(5)
+	ok(wb.mode == "title", "%s: Menu goes to the title" % tag)
+	wb.start_job(); await _frames(8)   # the Jobs key: no id, as the title's key does
+	await _skip_cards()
+	ok(wb.ticket_id == "R-6", "%s: Jobs opens R-6 again (%s)" % [tag, wb.ticket_id])
+	wb.open_case(); await create_timer(1.2).timeout; await _frames(5)
+	var back := false
+	for p in wb.backend.parts: if str(p.uid) == uid: back = true
+	ok(wb.backend.parts.size() == n0 - 1 and not back, "%s: the board is as I left it: %d parts, the part I took off is still off" % [tag, wb.backend.parts.size()])
+	ok(wb.note.contains("Your unfinished board is back."), "%s: and the bench says so (%s)" % [tag, wb.note.right(60)])
+
+func _main() -> void:
+	await _frames(10)
+	# campaign: a saved game with R-6 open
+	OS.unset_environment("CB_NOSAVE"); OS.unset_environment("CB_L2_TICKET")
+	await _fresh()
+	wb.backend.new_game(); wb.backend.unlock_through("R-6"); wb.backend.save_game()
+	wb._campaign = false
+	wb.start_job("R-6"); await _frames(8)
+	await _h46("campaign")
+	# LEVEL run: CB_L2_TICKET, nothing saved
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_L2_TICKET", "R-6")
+	await _fresh()
+	wb.start_job("R-6"); await _frames(8)
+	await _h46("LEVEL run")
+	OS.unset_environment("CB_L2_TICKET")
+	print("\n%d checks, %d failed" % [checks, fails])
+	quit(1 if fails > 0 else 0)
+
+func _initialize() -> void:
+	OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
+	_main()

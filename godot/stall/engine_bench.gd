@@ -173,6 +173,7 @@ func _q(name: String, args: Array = []): return bridge.q(name, args)
 
 ## ------------------------------------------------------------------------------------------------------------------ tickets and progress
 
+var resumed := false   ## the last open_ticket brought back a board left unfinished (H46): the bench says so
 func open_ticket(id: String) -> bool:
 	var prev := str(ticket.get("id", ""))
 	_act("closeTicket")   # whatever the engine still has open (it may be one this side lost track of: a load, a failed open)
@@ -182,6 +183,7 @@ func open_ticket(id: String) -> bool:
 		if prev != "" and _act("openTicket", [prev]).get("ok", false): _load_ticket()
 		else: ticket = {}
 		return false
+	resumed = str(r.get("message", "")).contains("unfinished board is back")
 	powered = false; locked = false; passed = false; smoked.clear(); temps.clear(); hold = 0.0; t = 0.0; _accum = 0.0; _was_lock = false
 	jockey_step_i = 1   # a new ticket starts at the 1 mm jockey step
 	probes = {"red": null, "black": null, "ch1": null, "ch2": null}; scope2_q = {}; dial = "OFF"; dmm_used = false; dmm_loaded = false

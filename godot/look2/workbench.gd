@@ -675,7 +675,7 @@ func case_closed() -> bool: return case_node != null and case_node.state != "ope
 
 func open_case() -> void:
 	if case_node == null or case_node.state == "open": return
-	case_node.set_state("open"); note = str(OPEN_LINE.get(ticket_id, "Case open. The board is on the bench.")); if sfx: sfx.play("clack")
+	case_node.set_state("open"); note = str(OPEN_LINE.get(ticket_id, "Case open. The board is on the bench.")) + (" Your unfinished board is back." if backend.resumed else ""); if sfx: sfx.play("clack")
 	set_view(2); changed.emit()
 
 ## After a pass: the lid goes back on and the fan goes home running.

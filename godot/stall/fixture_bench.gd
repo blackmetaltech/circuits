@@ -84,6 +84,7 @@ var dial := "V"             ## OFF | V | mA
 var powered := false
 var locked := false
 var passed := false
+var resumed := false   ## (the engine bench brings an unfinished board back; the fixture bench never does)
 var wallet_text := ""
 var scope_view: Dictionary = {}
 var smoked := {}
