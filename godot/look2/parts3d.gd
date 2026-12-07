@@ -509,12 +509,13 @@ func set_smoked(on: bool) -> void:
 	_smoked = on
 	var char_m := MeshKit.mat(Color(0.025, 0.02, 0.018), 0.98, 0.0, {"normal": 0.9})   # cold char: no glow (it read as a hot brown body)
 	for i in body_meshes.size():
+		if (body_meshes[i] as MeshInstance3D).has_meta("keep_look"): continue
 		(body_meshes[i] as MeshInstance3D).material_override = char_m if on else _body_mats[i]
 	for c in get_children():   # colour bands, caps and bodies outside body_meshes char too (a burnt resistor kept its bands)
 		if c is MeshInstance3D and not body_meshes.has(c) and c != _crack:
 			var mi := c as MeshInstance3D
 			if mi.mesh is ArrayMesh or mi.mesh is PrimitiveMesh:
-				if _is_lead(mi): continue
+				if _is_lead(mi) or mi.has_meta("keep_look"): continue   # a fuse's glass and wire keep their look: the glass is how an opened one is seen
 				mi.material_override = char_m if on else null
 	for l in _labels: (l as Label3D).visible = not on
 	if on and _scorch == null:
@@ -526,6 +527,7 @@ func set_smoked(on: bool) -> void:
 	if on and footprint == "to92" and _crack == null:
 		_crack = MeshKit.add(self, MeshKit.rounded_box(Vector3(0.0004, 0.006, 0.006), 0.0001), MeshKit.mat(Color(0.9, 0.35, 0.05), 0.9, 0.0, {"emission": Color(1, 0.3, 0.02), "emission_energy": 2.0}), Vector3(P + 0.001, 0.011, 0.0))
 	if _crack: _crack.visible = on
+	if has_meta("on_burn"): (get_meta("on_burn") as Callable).call(on)   # a part that shows its own burn (the fuse's broken element)
 
 func _centre() -> Vector3:
 	var fp: Array = NodeApi.FOOTPRINTS.get(footprint, [[0, 0], [2, 0]])

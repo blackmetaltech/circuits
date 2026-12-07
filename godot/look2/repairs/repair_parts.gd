@@ -138,16 +138,34 @@ static func cells(n: Part3D) -> void:
 	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0030, 0), Vector3(L * 0.5 + (float(i) - 0.5) * 0.024, 0.0054, -0.0052 if i == 0 else 0.0052)])
 	n._labels.append(MeshKit.label(n, "3 V", 0.000045, Vector3(L * 0.5, 0.0102, 0.0), Color(0.92, 0.92, 0.88), true))
 
-## R-6: the fuse in its clips: a glass cartridge, brass caps, a thin element along the glass (a gap in it once it has opened).
+## R-6: the fuse in its clips: a clear glass cartridge (about two and a half times the first drawing, so it reads from the bench), brass caps,
+## a whole wire inside. Once it has opened (the part is smoked) the glass stays clear but a silver-black smudge clouds it and the wire is
+## broken: two stubs and a gap. The glass, wire and smudge keep their own look when the rest of a burnt part is charred.
 static func fuse(n: Part3D) -> void:
 	var L := 6.0 * P
 	var brass := PartsLab._brass()
+	var cy := 0.0085; var gr := 0.0048; var len := 0.0250
 	for i in 2: PartsLab._box(n, Vector3(0.0040, 0.0070, 0.0090), brass, Vector3(float(i) * L, 0.0040, 0), 0.0006)
-	n._body(PartsLab._cylmesh(0.0030, 0.0200), MeshKit.m("glass"), Vector3(L * 0.5, 0.0075, 0), Vector3(0, 0, PI / 2))
-	for s in [-1, 1]: PartsLab._cyl(n, 0.0031, 0.0040, brass, Vector3(L * 0.5 + s * 0.0080, 0.0075, 0), Vector3(0, 0, PI / 2), 16)
-	var open: bool = bool(n.part.get("smoked", false))
-	PartsLab._cyl(n, 0.0003, 0.0100 if open else 0.0140, MeshKit.m("tin"), Vector3(L * 0.5 + (-0.0020 if open else 0.0), 0.0075, 0), Vector3(0, 0, PI / 2), 6)
-	n._labels.append(MeshKit.label(n, "1 A", 0.000045, Vector3(L * 0.5, 0.0108, 0.0), Color(0.15, 0.15, 0.15), true))
+	var glass := MeshKit.mat(Color(0.80, 0.90, 0.95, 0.20), 0.08, 0.0, {"alpha": 0.20, "normal": 0.0, "rough_tex": false})
+	var keep: Array = []   # these keep their own look when the rest of a burnt part is charred
+	keep.append(n._body(PartsLab._cylmesh(gr, len), glass, Vector3(L * 0.5, cy, 0), Vector3(0, 0, PI / 2)))
+	for s in [-1, 1]: keep.append(PartsLab._cyl(n, gr + 0.0003, 0.0058, brass, Vector3(L * 0.5 + s * (len * 0.5 - 0.0029), cy, 0), Vector3(0, 0, PI / 2), 20))
+	var tin := MeshKit.m("tin")
+	var ok_wire := Node3D.new(); n.add_child(ok_wire)   # whole: one bright wire end to end
+	MeshKit.add(ok_wire, MeshKit.tube(PackedVector3Array([Vector3(L * 0.5 - len * 0.5 + 0.003, cy, 0), Vector3(L * 0.5, cy + 0.0008, 0), Vector3(L * 0.5 + len * 0.5 - 0.003, cy, 0)]), 0.0006, 6), tin)
+	var open_el := Node3D.new(); n.add_child(open_el)   # opened: two burnt stubs and a gap, the glass clouded silver-black round it
+	for s in [-1, 1]:
+		var tip: float = L * 0.5 + s * 0.0035
+		MeshKit.add(open_el, MeshKit.tube(PackedVector3Array([Vector3(L * 0.5 + s * (len * 0.5 - 0.003), cy, 0), Vector3(L * 0.5 + s * 0.0085, cy + 0.0006, 0), Vector3(tip, cy - 0.0004, 0)]), 0.0006, 6), tin)
+	var smudge := MeshKit.mat(Color(0.12, 0.12, 0.13, 0.88), 0.3, 0.9, {"alpha": 0.88, "normal": 0.0, "rough_tex": false})
+	MeshKit.add(open_el, PartsLab._cylmesh(gr * 0.9, 0.0120), smudge, Vector3(L * 0.5, cy, 0), Vector3(0, 0, PI / 2))
+	for k in [ok_wire, open_el]: for c in (k as Node3D).get_children(): c.set_meta("keep_look", true)
+	for c in keep: (c as Node).set_meta("keep_look", true)
+	n.anim["fuse_ok"] = ok_wire; n.anim["fuse_open"] = open_el
+	var show := func(burnt: bool): ok_wire.visible = not burnt; open_el.visible = burnt
+	show.call(false)
+	n.set_meta("on_burn", show)
+	n._labels.append(MeshKit.label(n, "1 A", 0.000050, Vector3(L * 0.5, 0.0158, 0.0), Color(0.15, 0.15, 0.15), true))
 	for i in 2: n._lead([Vector3(float(i) * L, -T, 0), Vector3(float(i) * L, 0.0020, 0)])
 
 ## R-7: the boost coil: a ferrite drum with a copper winding lying along its two leads.
