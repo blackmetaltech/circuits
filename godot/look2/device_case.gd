@@ -77,6 +77,9 @@ const TESTBED := {
 	"tb-relay_timer": ["TIMEX-R", "RELAY TIMER  12 V  2 S", Color(0.18, 0.30, 0.22), Color(0.92, 0.60, 0.12)],
 }
 
+## Cases whose colour is strong enough to blow out in the lamp (1-4 orange, 6-1 red, 3-2 magenta, 3-3 lime): value 60 %, roughness 0.8.
+const LAMP_HOT := ["1-4", "6-1", "3-2", "3-3"]
+
 static func device_of(ticket_id: String) -> Array:
 	if TESTBED.has(ticket_id): return TESTBED[ticket_id]
 	return DEVICES.get(ticket_id, ["SERVICE", "DEVICE UNDER REPAIR", Color(0.18, 0.19, 0.20), Color(0.91, 0.64, 0.24)])
@@ -86,6 +89,9 @@ func build(inner: Vector2, ticket_id: String, title: String, customer: String) -
 	size = Vector3(inner.x + 0.03, 0.034, inner.y + 0.03)
 	var dev := device_of(ticket_id)
 	var shell := MeshKit.mat(dev[2], 0.42, 0.0, {"normal": 0.15, "clearcoat": 0.25})
+	if LAMP_HOT.has(ticket_id):   # audit round 5: a strong case colour blew out on the lit inner wall under the lamp; darker and matte it holds
+		var hc: Color = dev[2]
+		shell = MeshKit.mat(Color.from_hsv(hc.h, hc.s, hc.v * 0.6), 0.8, 0.0, {"normal": 0.15})
 	var accent := MeshKit.mat(dev[3], 0.35, 0.0, {"clearcoat": 0.3})
 	var t := 0.004
 	MeshKit.add(self, MeshKit.rounded_box(Vector3(size.x, t, size.z), 0.0015), shell, Vector3(0, -0.0145, 0))
@@ -117,6 +123,7 @@ func build(inner: Vector2, ticket_id: String, title: String, customer: String) -
 	MeshKit.label(lid, str(dev[1]), 0.00006, Vector3(size.x * 0.22, 0.0032, 0.018), Color(0.10, 0.10, 0.11), true)
 	MeshKit.label(lid, "SERVICE: REMOVE 4 SCREWS", 0.000042, Vector3(size.x * 0.22, 0.0032, 0.026), Color(0.25, 0.25, 0.27), true)
 	_lid_props(ticket_id, accent, shell)
+	_front_panel(ticket_id)
 	_lid_closed = Transform3D(Basis(), Vector3(0, size.y - 0.0165 + 0.0025, 0))
 	_lid_open = Transform3D(Basis(Vector3.UP, deg_to_rad(4.0)), Vector3(size.x * 0.1, -0.014, size.z * 1.3))   # 12-06 round 2: in front of the case, under the rail: front right it crossed the meter's display while it swung
 	lid.transform = _lid_closed
@@ -165,6 +172,31 @@ func _lid_props(ticket_id: String, accent: Material, shell: Material) -> void:
 				MeshKit.add(lid, gl, dark, Vector3(-size.x * 0.30 + float(i) * 0.022, y + 0.0020, -0.030))
 				var nut := CylinderMesh.new(); nut.top_radius = 0.0095; nut.bottom_radius = 0.0095; nut.height = 0.0022; nut.radial_segments = 6
 				MeshKit.add(lid, nut, MeshKit.m("steel"), Vector3(-size.x * 0.30 + float(i) * 0.022, y + 0.0004, -0.030))
+
+## Audit round 5: 4-4 and 6-6 are the player's own bench jobs, with no customer's case to tell them apart. Each gets a front panel strip
+## on the wall facing the camera: a hand-lettered paper label (the tickets' paper and ink) and its binding posts or jack.
+func _front_panel(ticket_id: String) -> void:
+	if not PANELS.has(ticket_id): return
+	var spec: Array = PANELS[ticket_id]
+	var wall_y := size.y * 0.5 - 0.0165
+	var face := size.z * 0.5 + 0.0002
+	var paper := MeshKit.mat(Color(0.86, 0.81, 0.68), 0.96, 0.0, {"normal": 0.5})
+	var strip := MeshKit.add(self, MeshKit.rounded_box(Vector3(0.062, 0.015, 0.0006), 0.0005), paper, Vector3(0, wall_y + 0.001, face + 0.0003))
+	strip.name = "FrontStrip"
+	MeshKit.label(self, str(spec[0]), 0.00011, Vector3(-0.012, wall_y + 0.001, face + 0.0007), Color(0.10, 0.14, 0.34), false, Vector3.ZERO)
+	var posts: Array = spec[1]
+	for i in posts.size():
+		var px := 0.014 + 0.014 * float(i) if posts.size() > 1 else 0.018
+		var base := CylinderMesh.new(); base.top_radius = 0.0038; base.bottom_radius = 0.0042; base.height = 0.003; base.radial_segments = 20
+		MeshKit.add(self, base, MeshKit.m("steel"), Vector3(px, wall_y + 0.001, face + 0.0015), Vector3(PI / 2, 0, 0))
+		var cap := CylinderMesh.new(); cap.top_radius = 0.0030; cap.bottom_radius = 0.0030; cap.height = 0.0035; cap.radial_segments = 20
+		MeshKit.add(self, cap, MeshKit.mat(posts[i], 0.35, 0.0, {"clearcoat": 0.3}), Vector3(px, wall_y + 0.001, face + 0.0045), Vector3(PI / 2, 0, 0))
+
+## ticket -> [strip text, post colours left to right]
+const PANELS := {
+	"4-4": ["3.3 V", [Color(0.78, 0.08, 0.06), Color(0.05, 0.05, 0.06)]],
+	"6-6": ["RAMP", [Color(0.05, 0.05, 0.06)]],
+}
 
 func set_state(s: String, animate := true) -> void:
 	state = s
