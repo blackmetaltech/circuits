@@ -295,7 +295,8 @@ export function makeActions(defs: Defs): Record<string, ActionFn<NodeState>> {
       if (missing.length > 0 && !sandbox(s)) refuseKey('ticket.locked', { id: def!.id, needs: missing.map((m) => m.split('|').join(' or ')).join(', ') });
       openTicketIn(s, def!);
       const kept = s.progress.parked?.[def!.id];
-      if (kept && s.ticket) { s.ticket.board.parts = kept.parts; s.ticket.board.wires = kept.wires; delete s.progress.parked![def!.id]; return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }) + ' ' + t('ticket.resumed')); }
+      const tk = s.ticket as { board: { parts: unknown; wires: unknown } } | null;
+      if (kept && tk) { tk.board.parts = kept.parts; tk.board.wires = kept.wires; delete s.progress.parked![def!.id]; return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }) + ' ' + t('ticket.resumed')); }
       return ok(t('ticket.opened', { id: def!.id, title: t(def!.titleKey) }));
     },
     /** Close the open ticket and go back to the counter (the board is dropped; progress stays). */

@@ -68,7 +68,7 @@ describe('H32 R-4: the live panel reads one tone and the Test plays two; the pan
     const g = q(e, 'gadget'); expect(g.works).toBe(true); expect(g.value).toBeGreaterThan(1.1);
     const b = bench(e); expect(b.pass).toBe(false); expect(texts(b).length).toBe(1); expect(texts(b)[0]).toMatch(/100 Hz test/);
     const d = LEVEL_DEFS.find((x) => x.id === 'R-4')!; expect(d.gadget!.lo).toBe((d.bench.specs.find((s: any) => s.id === 'level') as any).lo);
-    expect(d.bench.conditions.map((c: any) => c.id)).toEqual(['1 kHz', '100 Hz']); expect(d.supplies.find((s: any) => s.id === 'srcr')!.f).toBe(1000);   // the live tone
+    expect(d.bench.conditions.map((c: any) => c.id)).toEqual(['1 kHz', '100 Hz']); expect((d.supplies.find((s: any) => s.id === 'srcr') as any).f).toBe(1000);   // the live tone
   });
 });
 
