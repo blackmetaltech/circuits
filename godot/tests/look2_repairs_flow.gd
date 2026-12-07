@@ -652,6 +652,39 @@ func _r4() -> void:
 		if w > 380.0 or fs < 24: strip_ok = false; longest = "%s (%d px font, %.0f px wide)" % [ln, fs, w]
 	ok(strip_ok, "scope strip: even the longest negative mV reading fits its half of the strip with its unit at 24 px or more %s" % longest)
 	ok(wb.repair_desk.arcs_state() == [true, false], "R-4 open as it came: sound arcs over the left speaker only on the board %s" % str(wb.repair_desk.arcs_state()))
+	# H33 (hand play 12-07): the pointer on the lower part of the tall capacitor's body picked the 1 ohm resistor behind it; the body is what the player points at
+	var cap33 := _uid_at("cap-el", 22, 5)
+	var cb33 := CableRoute.merged(wb.parts3d[cap33] as Node3D)
+	var bad33 := []
+	for fr in [0.1, 0.25, 0.4, 0.5]:
+		var pt33 := cb33.get_center() - Vector3(0, cb33.size.y * fr, 0)
+		var sp33 := wb.cam.unproject_position(pt33)
+		var hit33 := wb._pick_item(sp33)
+		if str(hit33.get("id", "")) != cap33: bad33.append("%.2f -> %s" % [fr, str(hit33.get("id", "none"))])
+	# every pixel whose ray goes through the capacitor's body box and the box is the nearest thing hit: the pick is the capacitor
+	var r33 := Rect2(); var first33 := true
+	for cx in [-1, 1]: for cy in [-1, 1]: for cz in [-1, 1]:
+		var sp := wb.cam.unproject_position(cb33.get_center() + cb33.size * 0.5 * Vector3(cx, cy, cz))
+		r33 = Rect2(sp, Vector2.ZERO) if first33 else r33.expand(sp); first33 = false
+	var grid_bad := []; var grid_n := 0
+	var ts33 := 12
+	for gi in ts33 + 1: for gj in ts33 + 1:
+		var pxy := r33.position + Vector2(r33.size.x * float(gi) / ts33, r33.size.y * float(gj) / ts33)
+		var o33 := wb.cam.project_ray_origin(pxy); var d33 := wb.cam.project_ray_normal(pxy)
+		if cb33.grow(-0.002).intersects_ray(o33, d33) == null: continue
+		# a part whose own body the ray meets nearer than the capacitor's really is in front of it: leave those pixels out
+		var tcap := o33.distance_to(cb33.grow(-0.002).intersects_ray(o33, d33))
+		var front := false
+		for pp in wb.backend.parts:
+			if str(pp.uid) == cap33 or not wb.parts3d.has(str(pp.uid)): continue
+			var bbp := CableRoute.merged(wb.parts3d[str(pp.uid)] as Node3D)
+			if bbp.size != Vector3.ZERO and bbp.intersects_ray(o33, d33) != null and o33.distance_to(bbp.intersects_ray(o33, d33)) < tcap + 0.0005: front = true
+		if front: continue
+		grid_n += 1
+		var h33 := wb._pick_item(pxy)
+		if str(h33.get("kind", "")) == "part" and str(h33.get("id", "")) != cap33: grid_bad.append("%d,%d -> %s" % [gi, gj, str(h33.get("id", "none"))])
+	ok(grid_n > 10 and grid_bad.is_empty(), "R-4 (H33): all %d sampled pixels on the capacitor's body pick the capacitor %s" % [grid_n, str(grid_bad.slice(0, 6))])
+	ok(bad33.is_empty(), "R-4 (H33): the pointer anywhere down the capacitor's body picks the capacitor, not a part behind it %s" % str(bad33))
 	# wrong fix 1: a fresh resistor in the stage: the dried capacitor stays
 	await _power(false)
 	ok(_swap(_uid_at("res-cf", 13, 1), _item("res-cf", 680, "0.25W", "R"), 13, 1, 1), "R-4: a fresh 680 ohm goes into the stage")
@@ -665,6 +698,15 @@ func _r4() -> void:
 	wb.run_test(); await _frames(5)
 	var said := "%s %s %s" % [wb.note, str(wb.last_failure), str(wb.backend.last_note)]
 	ok(not wb.backend.passed and said.contains("100 Hz"), "R-4 wrong fix (47 uF): the bench fails the 100 Hz row and says so (%s)" % said.left(140))
+	# H32 (hand play 12-07): 220 uF plays at 1 kHz (the panel is green) and fails the 100 Hz row; the panel line names its tone and the Test's bass
+	await _power(false)
+	ok(bool(wb.backend.set_value(cap, 220e-6).get("ok", false)), "R-4: a 220 uF capacitor goes in")
+	await _power(true); await _step(1.5)
+	var st4: Array = wb.repair_desk._status()
+	ok(bool(st4[2]) and str(st4[1]).contains("At 1 kHz") and str(st4[1]).contains("The Test also plays 100 Hz"), "R-4 220 uF: the panel is green and says it reads 1 kHz and that the Test also plays 100 Hz (%s)" % str(st4[1]).right(110))
+	wb.run_test(); await _frames(5)
+	var said2 := "%s %s %s" % [wb.note, str(wb.last_failure), str(wb.backend.last_note)]
+	ok(not wb.backend.passed and said2.contains("100 Hz"), "R-4 220 uF: the Test fails the 100 Hz row (%s)" % said2.left(100))
 	# right fix: 1000 uF
 	await _power(false)
 	ok(bool(wb.backend.set_value(cap, 1000e-6).get("ok", false)), "R-4: a fresh 1000 uF 16 V capacitor goes in")
@@ -950,6 +992,10 @@ func _r7() -> void:
 		if wb.backend.passed: break
 		await process_frame
 	ok(wb.backend.passed, "R-7: the bench passes (%s)" % wb.note.left(70))
+	# H31: after the pass the panel is green and alive, with the ticket's own band (2 to 3.6 V) and the cell it reads on
+	var st7: Array = wb.repair_desk._status()
+	ok(bool(st7[2]) and str(st7[0]) == "Beeps on a message", "R-7 after the pass: the device panel is green and says it beeps (%s)" % str(st7[0]))
+	ok(str(st7[1]).contains("the chip needs 2 to 3.6 V") and str(st7[1]).contains("1.5 V cell") and not str(st7[1]).contains("to 4 V"), "R-7 after the pass: one band (the ticket's 2 to 3.6 V) and the cell are named (%s)" % str(st7[1]).right(70))
 	ok(ResultCheck.mismatches(wb).is_empty(), "R-7: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
 	await _card("R-7", "fixed")
 	wb.hand_back(); await _frames(70); await _step(0.5)

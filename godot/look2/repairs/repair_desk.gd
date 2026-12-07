@@ -409,6 +409,12 @@ func _refresh(force := false) -> void:
 	if st[1] != "": ui._lab(box, st[1], 16, ink, null, true)
 	if gadget.kind == "boombox": _levels(ui, ink)
 
+## The cell the live reading is taken on (the Cell switch of the pager job): "1.5 V", "1.1 V".
+func _cell_text() -> String:
+	for sd in wb.backend.selectors:
+		if str(sd.get("id", "")) == "cell": return str((sd.options as Array)[int(sd.index)])
+	return "1.5 V"
+
 ## [headline, detail, works]
 func _status() -> Array:
 	var g := gadget_q
@@ -423,10 +429,12 @@ func _status() -> Array:
 		"cd": nums = "Laser %.1f mA; it reads the disc from %d to %d mA." % [float(g.value), roundi(float(g.lo)), roundi(float(g.hi))]
 		# R10 (11-30): the ripple to three digits, as the engine's test rows give it ("5.83 V", was "6 V")
 		"crt": nums = "DC rail lowest %d V, ripple %s V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), EngineBench._g(float(g.get("extra", 0.0)), 3), roundi(float(g.hi))]
-		"boombox": nums = "Each side should give %s to %s V peak to peak." % [EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
+		# H32: the live panel plays 1 kHz; the Test also plays 100 Hz, which a small coupling capacitor fails while it passes the treble
+		"boombox": nums = "At 1 kHz each side should give %s to %s V peak to peak. The Test also plays 100 Hz bass, and a small capacitor can fail that." % [EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
 		"handheld": nums = "It needs at least 2.4 V at the lowest and 2.6 V on average."
 		"vcr": nums = "The 5 V rail reads %s V; the set needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
-		"pager": nums = "Output %s V, ripple %s V; the chip needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.get("extra", 0.0)), 3), EngineBench._g(float(g.lo), 1), EngineBench._g(float(g.hi), 1)]
+		# H31: one band, the ticket's (2.0 to 3.6 V; 3.6 printed to one digit read "4"), and the cell the reading is for
+		"pager": nums = "Output %s V on the %s cell, ripple %s V; the chip needs %s to %s V." % [EngineBench._g(float(g.value), 3), _cell_text(), EngineBench._g(float(g.get("extra", 0.0)), 2), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
 	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"],
 		"boombox": ["Both speakers play", "One side is quiet"], "handheld": ["Plays steadily", "Dims and restarts"], "vcr": ["Display lights", "Dead"], "pager": ["Beeps on a message", "Silent"]}
 	var hk: Array = head.get(gadget.kind, ["Works", "Does not work"])

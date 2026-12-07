@@ -2585,6 +2585,7 @@ func _pick_item(mp: Vector2) -> Dictionary:
 	# a part's body stands above its pads: test the ray at several heights so a click on the body as drawn finds it
 	# (at board level alone the hit fell behind the part and the player had to click 10 to 14 px low)
 	var best := {}; var bd := 0.7
+	var body_t := {}; var tall := {}; var tall_t := -1.0   # the ray's distance to each part's drawn body, and the nearest tall one (H33)
 	var qs: Array = []
 	for h in [0.0, 0.002, 0.004, 0.006, 0.008, 0.010, 0.013, 0.018, 0.024]:   # 0.6: up to a panel knob's top
 		var hit = _plane_at(h).intersects_ray(o, dir)
@@ -2603,11 +2604,19 @@ func _pick_item(mp: Vector2) -> Dictionary:
 				if d < bd: bd = d; best = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
 		# chapter 9 hand play (R-3): a right-click on the tall filter capacitor's can removed a wire beside it, because the can is wider
 		# than 0.7 pad round its legs and taller than the test heights. A ray through the part's drawn body takes the part.
+		# H33 (R-4): the same ray also passes a low part standing behind the can, and that part's legs won on distance: the body the ray hits first wins.
 		var pm = parts3d.get(str(p.uid), null)
-		if pm != null and is_instance_valid(pm) and bd > 0.3:
+		if pm != null and is_instance_valid(pm):
 			var bb := CableRoute.merged(pm as Node3D)
-			if bb.size != Vector3.ZERO and bb.size.y > 0.006 and bb.grow(0.001).intersects_ray(o, dir) != null:
-				bd = 0.3; best = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
+			if bb.size != Vector3.ZERO:
+				var hp = bb.grow(0.001).intersects_ray(o, dir)
+				if hp != null:
+					var tq := o.distance_to(hp)
+					body_t[str(p.uid)] = tq
+					if bb.size.y > 0.006 and (tall_t < 0.0 or tq < tall_t): tall_t = tq; tall = {"kind": "part", "id": str(p.uid), "label": str(p.get("label", p.partId))}
+	if not tall.is_empty() and str(best.get("id", "")) != str(tall.id):
+		if best.is_empty() or not body_t.has(str(best.get("id", ""))) or float(body_t[str(best.id)]) >= tall_t - 0.001:
+			best = tall; bd = minf(bd, 0.3)
 	# a wire beside a part wins when the cursor is nearer the wire (Noor: right-click on a wire next to a resistor removed the resistor)
 	var part_d := bd
 	bd = minf(0.45, part_d - 0.05) if not best.is_empty() else 0.45

@@ -46,3 +46,27 @@ describe('H30 R-5: a fitted spring with its legs unwired says the CELLS to VDD p
     expect(new Set(t).size).toBe(t.length);   // no sentence said twice
   });
 });
+
+describe('H31 R-7: the live pager panel and the Test use one band and agree after a pass', () => {
+  it('the gadget band is the out spec band, and a base resistor that passes the bench leaves the pager beeping on both cells', () => {
+    const d = LEVEL_DEFS.find((x) => x.id === 'R-7')!;
+    const out = d.bench.specs.find((s: any) => s.id === 'out') as any; expect([d.gadget!.lo, d.gadget!.hi]).toEqual([out.lo, out.hi]);
+    for (const rb of [220, 330]) {
+      const e = open('R-7'); const rbp = q(e, 'board').parts.find((p: any) => p.partId === 'res-cf' && !p.fixed);
+      ok(e, 'setValue', rbp.uid, rb); ok(e, 'power', true);
+      expect(bench(e).pass, `${rb}`).toBe(true);
+      for (const sel of [0, 1]) { ok(e, 'setSelector', 'cell', sel); for (let i = 0; i < 12; i++) ok(e, 'advance', 8); const g = q(e, 'gadget'); expect(g.works, `${rb} ohm, cell ${sel}: ${g.note}`).toBe(true); expect(g.value).toBeGreaterThanOrEqual(out.lo); expect(g.value).toBeLessThanOrEqual(out.hi); expect(g.hi).toBe(out.hi); }
+    }
+  });
+});
+
+describe('H32 R-4: the live panel reads one tone and the Test plays two; the panel line says so', () => {
+  it('the panel reads 1 kHz (green with 220 µF at 1.2 V) while the Test fails at 100 Hz (0.98 V): the gadget band is the Test band, so the line can name the tone', () => {
+    const e = open('R-4'); const cap = q(e, 'board').parts.find((p: any) => p.partId === 'cap-el' && !p.fixed);
+    ok(e, 'setValue', cap.uid, 220e-6); ok(e, 'power', true); for (let i = 0; i < 30; i++) ok(e, 'advance', 8);
+    const g = q(e, 'gadget'); expect(g.works).toBe(true); expect(g.value).toBeGreaterThan(1.1);
+    const b = bench(e); expect(b.pass).toBe(false); expect(texts(b).length).toBe(1); expect(texts(b)[0]).toMatch(/100 Hz test/);
+    const d = LEVEL_DEFS.find((x) => x.id === 'R-4')!; expect(d.gadget!.lo).toBe((d.bench.specs.find((s: any) => s.id === 'level') as any).lo);
+    expect(d.bench.conditions.map((c: any) => c.id)).toEqual(['1 kHz', '100 Hz']); expect(d.supplies.find((s: any) => s.id === 'srcr')!.f).toBe(1000);   // the live tone
+  });
+});
