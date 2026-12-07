@@ -406,7 +406,14 @@ var _keep_scroll := 0
 var _result_forget := false   ## set by a new Test: its result is scrolled to again
 func forget_result() -> void: _result_forget = true
 var _keep_scroll_job := ""
+## H52 (hand play 12-08): a message that answers a click (the measure-first refusal, "holds at most 5 parts") was written under the checklist, below the fold of the ticket, so
+## nothing seemed to happen. The bench calls this when a click was refused; the ticket then shows the message (also under a failure) and scrolls until it is whole in view.
+var _refusal := ""
+var _reveal_msg := false
+func reveal_message() -> void: _refusal = bench.note; _reveal_msg = true
 func _rebuild() -> void:
+	var want_msg := _reveal_msg; _reveal_msg = false
+	if want_msg: _reveal_message.call_deferred()
 	var old_sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
 	var job_now := "%s|%s" % [bench.mode, bench.ticket_id]
 	if old_sc != null and is_instance_valid(old_sc): _keep_scroll = old_sc.scroll_vertical; _keep_scroll_job = job_now
@@ -613,7 +620,9 @@ func _failure(v: VBoxContainer, short: bool) -> void:
 		var burnt: bool = not bench.backend.smoked.is_empty() or not bench.backend.arrived_burnt.is_empty()
 		if burnt and not short: _ink(v, "Right-click a burnt part to fit a fresh one of the same rating. Its wires stay. A different rating comes from the parts bin.", 15, Color(0.30, 0.28, 0.25), f_sans)   # 0.7 (Mina): only when a part burnt
 	elif bench.note != "" and not bench.backend.passed:
-		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)
+		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans).name = "NoteLine"
+	if not f.is_empty() and not bench.backend.passed and bench.note != "" and bench.note == _refusal and not str(f.get("text", "")).begins_with(bench.note.left(30)):
+		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans).name = "NoteLine"   # H52: this click's answer, under the last failure it would otherwise hide behind
 
 ## "SIMULATED MAINS: DO NOT TRY THIS AT HOME" -> "Simulated mains: do not try this at home" (only an all-caps line is changed).
 static func _sentence(t: String) -> String:
@@ -1026,6 +1035,22 @@ func _reveal_results() -> void:
 	var first: Label = rows[0]
 	if first.get_global_rect().position.y < view.position.y: sc.scroll_vertical += int(first.get_global_rect().position.y - view.position.y) - 4
 	_reveal_failure(sc)
+
+func _reveal_message() -> void:
+	for i in 3: await get_tree().process_frame
+	var sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
+	if sc == null: return
+	var first: Control = _root.find_child("NoteLine", true, false) as Control
+	var last: Control = first
+	if first == null:   # the refusal is the failure slot's own text (R-6: "Measure it first.")
+		first = _root.find_child("FailTitle", true, false) as Control
+		last = _root.find_child("FailWhy", true, false) as Control
+		if last == null or not last.is_visible_in_tree(): last = _root.find_child("FailText", true, false) as Control
+	if first == null or last == null or not first.is_visible_in_tree(): return
+	var view := sc.get_global_rect()
+	var over := last.get_global_rect().end.y - view.end.y
+	if over > 0.0: sc.scroll_vertical += int(minf(over + 6.0, maxf(first.get_global_rect().position.y - view.position.y - 4.0, 0.0)))
+	elif first.get_global_rect().position.y < view.position.y: sc.scroll_vertical += int(first.get_global_rect().position.y - view.position.y) - 4
 
 ## H26 (hand play 12-06, 5-4): the failure's "Why:" ran under the bottom edge of the ticket. After a failed Test the ticket scrolls on until the failure is whole in view, or until its title is at the
 ## top when it is taller than the box. The rows above stay one scroll up.

@@ -2338,12 +2338,12 @@ func short_text(a: Vector2i, b: Vector2i) -> String:
 ## Draw the wire unless it would short a source: then refuse with the reason (the end stays where it was).
 func _commit_wire(a: Vector2i, b: Vector2i) -> bool:
 	var sh := short_text(a, b)
-	if sh != "": note = "Not wired. " + sh; return false
+	if sh != "": note = "Not wired. " + sh; _refused(); return false
 	var rw := backend.add_wire([a.x, a.y], [b.x, b.y])
 	note = str(rw.get("note", rw.get("msg", "")))
 	if not bool(rw.get("ok", false)):   # H18: a refused wire never goes without a word
 		if note == "": note = "Not wired. A wire needs two different holes." if a == b else "Not wired. The bench would not take that wire."
-		return false
+		_refused(); return false
 	return true
 
 ## The wire being drawn, from wire_from to `pad` (the pointer's pad).
@@ -2526,6 +2526,7 @@ func _left(pressed: bool, mp: Vector2) -> void:
 		if tool == "place" and pad.x >= 0:   # 0.7 (Leo): a drag from the tray to the board places the part where it is let go
 			var rd := backend.place(place_item, pad.x, pad.y, place_rot)
 			note = str(rd.get("msg", "")); if rd.ok: set_tool("select"); _after_place(rd)
+			else: _refused()
 			changed.emit()
 		return
 	if pressed:
@@ -2537,6 +2538,7 @@ func _left(pressed: bool, mp: Vector2) -> void:
 				if pad.x >= 0:
 					var r := backend.place(place_item, pad.x, pad.y, place_rot)
 					note = str(r.get("msg", "")); if r.ok: set_tool("select"); _after_place(r)
+					else: _refused()
 			"wire":
 				if pad.x >= 0:
 					if _wire_click and wire_from.x >= 0 and pad != wire_from:   # click, then click: the second click ends the wire
@@ -2819,6 +2821,10 @@ func thermal_text() -> String:
 	var nm := str(backend.part_by(str(best.uid)).get("label", best.get("partId", "")))
 	return "Thermal camera: hottest is %s at %.0f C" % [nm if nm != "" else str(best.uid), bt]
 
+## H52: the click was refused and `note` says why: the ticket shows that line and scrolls to it (bench_ui.reveal_message).
+func _refused() -> void:
+	if ui and ui.has_method("reveal_message"): ui.reveal_message()
+
 func run_test() -> void:
 	if _safety_first(): return
 	if backend.passed and mode == "job":
@@ -2829,7 +2835,8 @@ func run_test() -> void:
 	if ui: ui.forget_result()
 	var rr: Dictionary = backend.run_bench()
 	# H39: the engine refuses a Test before a reading ("Measure it first ..."); that refusal was only kept in the failure slot, which a burnt part's own text holds on R-6, so Test seemed to do nothing
-	if not bool(rr.get("ok", true)) and str(rr.get("message", "")) != "": note = str(rr.message)
+	if not bool(rr.get("ok", true)) and str(rr.get("message", "")) != "":
+		note = str(rr.message); _refused()
 	changed.emit()
 
 func _shot_test() -> void:   # CB_TEST_AT hook: the bench's own power key, then its own TEST

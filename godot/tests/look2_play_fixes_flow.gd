@@ -50,6 +50,54 @@ func _h46(tag: String) -> void:
 	ok(wb.backend.parts.size() == n0 - 1 and not back, "%s: the board is as I left it: %d parts, the part I took off is still off" % [tag, wb.backend.parts.size()])
 	ok(wb.note.contains("Your unfinished board is back."), "%s: and the bench says so (%s)" % [tag, wb.note.right(60)])
 
+func _scroll() -> ScrollContainer: return wb.find_child("TicketScroll", true, false) as ScrollContainer
+
+## a label of the ticket that holds `frag` and lies whole inside the visible part of the scroll box
+func _msg_in_view(frag: String) -> String:
+	var sc := _scroll()
+	if sc == null: return "no ticket scroll"
+	var view := sc.get_global_rect(); var seen := []
+	for l in sc.find_children("*", "Label", true, false):
+		var lb := l as Label
+		if not lb.visible or not lb.text.contains(frag): continue
+		var r := lb.get_global_rect()
+		if r.position.y >= view.position.y - 1.0 and r.end.y <= view.end.y + 1.0: return ""
+		seen.append("%d..%d (box %d..%d)" % [int(r.position.y), int(r.end.y), int(view.position.y), int(view.end.y)])
+	return "not on the ticket" if seen.is_empty() else "outside the visible part: " + str(seen)
+
+func _px(x: int, y: int) -> Vector2: return wb.cam.unproject_position(wb.board.pad_world(x, y))
+
+func _open_job(id: String, w: int, h: int) -> void:
+	root.size = Vector2i(w, h); await _frames(4)
+	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_L2_TICKET", id)
+	await _fresh()
+	wb.start_job(id); await _frames(8)
+	await _skip_cards()
+	wb.open_case(); await create_timer(1.2).timeout; await _frames(5)
+
+## H52: the answer to a refused click is in view, not below the ticket's fold
+func _h52(w: int, h: int) -> void:
+	var tag := "%dx%d" % [w, h]
+	await _open_job("R-6", w, h)
+	wb.run_test(); await _frames(10); await create_timer(0.6).timeout; await _frames(8)
+	ok(wb.note.begins_with("Measure it first"), "R-6 %s: Test before a reading is refused with the measure-first rule (%s)" % [tag, wb.note.left(40)])
+	var m := _msg_in_view("Measure it first")
+	ok(m == "", "R-6 %s: the refusal is whole inside the visible ticket (%s)" % [tag, m])
+	await _open_job("R-7", w, h)
+	var tile := {}
+	for it in wb.drawer(): if str(it.partId) == "res-cf": tile = it; break
+	wb.pick_part(tile); await _frames(2)
+	wb._left(true, _px(12, 12)); wb._left(false, _px(12, 12)); await _frames(8); await create_timer(0.4).timeout; await _frames(8)
+	ok(wb.note.contains("holds at most 5 parts"), "R-7 %s: a tile dropped on a full board is refused (%s)" % [tag, wb.note.left(50)])
+	m = _msg_in_view("holds at most 5 parts")
+	ok(m == "", "R-7 %s: the 5-part message is whole inside the visible ticket (%s)" % [tag, m])
+	# and with a failure already on the ticket: Test (refused first), then the same drop
+	wb.run_test(); await _frames(8); await create_timer(0.4).timeout; await _frames(5)
+	wb.pick_part(tile); await _frames(2)
+	wb._left(true, _px(12, 12)); wb._left(false, _px(12, 12)); await _frames(8); await create_timer(0.4).timeout; await _frames(8)
+	m = _msg_in_view("holds at most 5 parts")
+	ok(m == "", "R-7 %s: also when a refusal from Test is already on the ticket (%s)" % [tag, m])
+
 func _main() -> void:
 	await _frames(10)
 	# campaign: a saved game with R-6 open
@@ -64,6 +112,7 @@ func _main() -> void:
 	await _fresh()
 	wb.start_job("R-6"); await _frames(8)
 	await _h46("LEVEL run")
+	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]: await _h52(sz.x, sz.y)
 	OS.unset_environment("CB_L2_TICKET")
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)
