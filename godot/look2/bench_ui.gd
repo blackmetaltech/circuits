@@ -1028,8 +1028,39 @@ class SchematicView extends Control:
 	var ui
 	const LINE := Color(0.72, 0.78, 0.84)
 	const PART := Color(0.92, 0.94, 0.96)
+	var taken: Array = []        ## the rectangles the drawing has used: symbols first, then every label placed so far (H34, H35: labels sat on symbols and on each other, and ran off the right edge)
+	var label_rects: Array = []  ## the labels alone, for the flow test
 
 	func _process(_d: float) -> void: queue_redraw()
+
+	## A label at `pos` (left end of the baseline): kept inside the view, and moved down or up, a line at a time, until it covers no symbol and no earlier label.
+	func _label(font: Font, pos: Vector2, txt: String, fs: int, col: Color) -> void:
+		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var h := float(fs) + 4.0
+		var x := clampf(pos.x, 8.0, maxf(8.0, size.x - 8.0 - w))
+		var best := Rect2(x, pos.y - fs, w, h)
+		for k in [0, 1, -1, 2, -2, 3, -3]:
+			var r := Rect2(x, pos.y - fs + float(k) * (h + 2.0), w, h)
+			var hit := false
+			for t in taken: if (t as Rect2).intersects(r): hit = true
+			if not hit: best = r; break
+		taken.append(best); label_rects.append(best)
+		draw_string(font, Vector2(best.position.x, best.position.y + fs), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+	## The room a symbol takes, so no label is put on it.
+	func _symbol_rect(p: Dictionary, P: Callable, s: float) -> Rect2:
+		var pins: Array = p.pins
+		if pins.size() < 2: return Rect2()
+		var a: Vector2 = P.call(pins[0]); var c: Vector2 = P.call(pins[pins.size() - 1])
+		var kind := str(p.kind)
+		if kind in ["NPN", "PNP", "DARLINGTON"]:
+			var cen := Vector2.ZERO
+			for q in pins: cen += P.call(q)
+			cen /= pins.size(); cen += Vector2(0, -1.4 * s)
+			var r := 0.85 * s
+			return Rect2(cen - Vector2(r * 1.1, r * 1.0), Vector2(r * 2.2, r * 2.0))
+		var mid := (a + c) * 0.5; var dd := (c - a).normalized()
+		return Rect2(mid - Vector2(14, 24), Vector2(28, 48)) if absf(dd.y) > 0.7 else Rect2(mid - Vector2(24, 14), Vector2(48, 28))
 
 	func _draw() -> void:
 		var b = bench.backend
@@ -1050,14 +1081,20 @@ class SchematicView extends Control:
 		for k in deg:
 			if int(deg[k]) >= 2: var xy: PackedStringArray = str(k).split(","); draw_circle(o + Vector2(float(xy[0]), float(xy[1])) * s, 5.0, LINE)
 		var font: Font = ui.f_mono
+		taken.clear(); label_rects.clear()
+		for p in b.parts: var sr := _symbol_rect(p, P, s); if sr.size != Vector2.ZERO: taken.append(sr)
 		for c in b.ticket.board.connectors:
 			var p: Vector2 = P.call(c.pad)
 			draw_circle(p, 8.0, Color(0.91, 0.64, 0.24)); draw_circle(p, 5.0, Color(0.045, 0.05, 0.058))
 			var txt := str(c.id)
-			if b.powered: txt += "  %s V" % EngineBench._g(b.volt_at(c.pad), 3)
-			draw_string(font, p + Vector2(-20 if int(c.pad[0]) < W / 2 else 14, -14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.91, 0.64, 0.24))
+			if b.powered: txt += "  %s" % NodeApi.format_value(b.volt_at(c.pad), "BAT")   # H35: 0.000331 V is 331 µV
+			_label(font, p + Vector2(-20 if int(c.pad[0]) < W / 2 else 14, -14), txt, 20, Color(0.91, 0.64, 0.24))
 		for p in b.parts: _symbol(p, P, s, font)
 		draw_string(ui.f_semi, Vector2(560, 100), "Schematic: the board as a drawing, with node voltages when powered", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.56, 0.6, 0.65))
+
+	## A part's name goes where its symbol left room; the symbol's own rectangle is not an obstacle to it.
+	func _label_part(font: Font, lp: Vector2, lab: String) -> void:
+		_label(font, lp, lab, 18, Color(0.56, 0.6, 0.65))
 
 	func _symbol(p: Dictionary, P: Callable, s: float, font: Font) -> void:
 		var pins: Array = p.pins
@@ -1139,4 +1176,4 @@ class SchematicView extends Control:
 		var lp: Vector2
 		if absf(dir.y) > 0.7: lp = Vector2(mid.x + 26.0, mid.y + 6.0) if nrm.x > 0.0 else Vector2(mid.x - 26.0 - lw, mid.y + 6.0)
 		else: lp = Vector2(mid.x - lw * 0.5, mid.y + 32.0)
-		draw_string(font, lp, lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.56, 0.6, 0.65))
+		_label_part(font, lp, lab)

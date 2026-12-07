@@ -652,6 +652,7 @@ func _r4() -> void:
 		if w > 380.0 or fs < 24: strip_ok = false; longest = "%s (%d px font, %.0f px wide)" % [ln, fs, w]
 	ok(strip_ok, "scope strip: even the longest negative mV reading fits its half of the strip with its unit at 24 px or more %s" % longest)
 	ok(wb.repair_desk.arcs_state() == [true, false], "R-4 open as it came: sound arcs over the left speaker only on the board %s" % str(wb.repair_desk.arcs_state()))
+	await _schematic_labels("R-4")
 	# H33 (hand play 12-07): the pointer on the lower part of the tall capacitor's body picked the 1 ohm resistor behind it; the body is what the player points at
 	var cap33 := _uid_at("cap-el", 22, 5)
 	var cb33 := CableRoute.merged(wb.parts3d[cap33] as Node3D)
@@ -727,6 +728,10 @@ func _r4() -> void:
 	if nb4: nb4.pressed.emit()
 	await _frames(10)
 	ok(wb.ticket_id == "R-5", "Next job after R-4 opens R-5 (%s)" % wb.ticket_id)
+	# H37 (hand play 12-07): after Next job the handheld sat off centre, because the camera aimed with the old job's open set; the new gadget's closed pose is the goal
+	await _frames(30)
+	var wp37: Array = wb.work_view_pose(get_root().get_visible_rect().size.aspect())
+	ok(wb.case_closed() and (wb.g_tgt as Vector3).distance_to(wp37[0]) < 0.003 and absf(wb.g_dist - float(wp37[3])) < 0.01, "R-5 after Next job: the camera is on the closed handheld's own pose (aim off by %.1f mm, distance %.3f against %.3f)" % [(wb.g_tgt as Vector3).distance_to(wp37[0]) * 1000.0, wb.g_dist, float(wp37[3])])
 
 ## ------------------------------------------------------------------------------------------------ R-5 .. R-7 helpers
 
@@ -871,6 +876,20 @@ func _r5_by_hand() -> void:
 	for k in 4: wb.undo(); await _frames(2)
 	ok(_uid_at("bat-spring", 11, 2) == "x1" and wb.backend.wires.size() == w0, "R-5 by hand: undo brings the old spring and its wires back")
 
+## H34, H35 (hand play 12-07): the schematic's labels sat on the transistor, on each other and ran off the right edge. Open Tab on the job and check every label.
+func _schematic_labels(id: String) -> void:
+	wb.ui.schem = true; wb.ui._rebuild(); await _power(true); await _frames(4)
+	var sv: Control = null
+	for c in wb.ui.find_children("*", "Control", true, false): if c.get("label_rects") != null: sv = c
+	var rects: Array = sv.label_rects if sv != null else []
+	var over := []; var off := []
+	for i in rects.size():
+		var r: Rect2 = rects[i]
+		if r.position.x < 0.0 or r.end.x > sv.size.x: off.append(str(r))
+		for j in range(i + 1, rects.size()): if r.intersects(rects[j]): over.append("%d,%d" % [i, j])
+	ok(rects.size() > 3 and over.is_empty() and off.is_empty(), "%s schematic (H34, H35): %d labels, none on another (%s), none past the edge (%s)" % [id, rects.size(), str(over), str(off)])
+	wb.ui.schem = false; wb.ui._rebuild(); await _frames(2)
+
 ## ------------------------------------------------------------------------------------------------ R-6
 
 func _r6() -> void:
@@ -968,6 +987,7 @@ func _r7() -> void:
 	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.05, "R-7 open: the back half is off, the cell, coil and board in sight")
 	await _views("R-7", true)
 	await _card_clear("R-7", "open")
+	await _schematic_labels("R-7")
 	# H35: a part with no value (the transistor) has an empty label; the tip must still name it
 	var tipped35 := []
 	for p in wb.backend.parts:
