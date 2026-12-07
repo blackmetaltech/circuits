@@ -842,6 +842,7 @@ func _tile_name(fam: String, pid: String) -> String:
 	for pre in ["2N", "1N", "BC", "TIP", "IRL", "IRF", "LM", "NE", "BZX"]:
 		if up.begins_with(pre): return up.get_slice("-", 0)
 	if pid.begins_with("led-"): return "LED " + pid.get_slice("-", 1)
+	if pid == "bat-spring": return "Spring, %s" % fam.get_slice(" ", fam.get_slice_count(" ") - 1)   # the family name ends in the metal: "Battery spring contact steel"
 	if pid.begins_with("res-ww"): return "Wirewound"
 	if pid.begins_with("res-"): return "Resistor"
 	if pid.begins_with("cap-el"): return "Electrolytic"

@@ -660,7 +660,7 @@ func _scene_part(p: Dictionary) -> Dictionary:
 	elif pid == "cell-test": label = "test cell"
 	elif kind == "BAT" and (pid == "cell-2v" or pid == "cell-test"): pass
 	elif kind == "BAT": label = (("E%s  %s V" % [str(p.uid).substr(1), _g(float(p.value))]) if pid.begins_with("ideal-vsource") else ("%s V" % _g(float(p.value)))) if p.get("value", null) != null else NodeApi.BAT_LABEL.get(pid, "9 V")
-	elif kind == "R" and p.get("value", null) == null and str(p.get("valueText", "")) != "" and str(p.get("name", "")) != "": label = "%s (%s), %s" % [str(p.name), variant, str(p.valueText)]   # H29: the battery spring contact says what it is, not "2 W"
+	elif kind == "R" and p.get("value", null) == null and str(p.get("valueText", "")) != "" and str(p.get("name", "")) != "": label = "%s (%s), marked %s" % [str(p.name), variant, str(p.valueText)]   # H29: the battery spring contact says what it is, not "2 W"
 	elif (kind == "R" or kind == "CE") and tag != "" and (_multi_rating(pid) or kind == "CE"): label = "%s %s" % [label, tag]
 	elif kind == "LED": label = "LED"
 	elif kind == "FUSE": label = "Fuse %s" % variant.replace("A", " A")   # H41, H40: the tip names the fuse and its rating

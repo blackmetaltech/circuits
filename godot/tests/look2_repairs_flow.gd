@@ -879,7 +879,7 @@ func _r5_by_hand() -> void:
 	var uid := _uid_at("bat-spring", 11, 2)
 	var pl := {}
 	for p in wb.backend.parts: if str(p.uid) == uid: pl = p
-	ok(uid != "" and str(pl.get("label", "")) == "Battery spring contact (steel), 0.05 Ω", "R-5 by hand: the placed part is labelled with its name and 0.05 Ω, not '2 W' (%s)" % str(pl.get("label", "")))
+	ok(uid != "" and str(pl.get("label", "")) == "Battery spring contact (steel), marked 0.05 Ω", "R-5 by hand: the placed part is labelled with its name and what is marked on it (0.05 Ω), not '2 W' (%s)" % str(pl.get("label", "")))
 	await _power(true); await _sound(true)
 	wb.run_test(); await _frames(5)
 	var open_txt := "%s %s" % [wb.note, str(wb.last_failure)]

@@ -118,6 +118,7 @@ func _short_name(fam: Dictionary, it: Dictionary) -> String:
 		if up.begins_with(pre): return up.get_slice("-", 0)
 	if pid.begins_with("led-"): return "LED " + pid.get_slice("-", 1)
 	if pid == "trimmer": return "Trimmer"
+	if pid == "bat-spring": return "Spring, %s" % str(it.get("variant", ""))   # "Battery spring contact" cut to 15 letters read "Battery spring ." (hand play 12-08); the metal tells the two apart
 	var vr := str(it.get("variant", ""))
 	if pid.begins_with("res"):
 		var watt: String = {"0.25W": " ¼ W", "0.5W": " ½ W", "0.167W": ""}.get(vr, (" " + vr.trim_suffix("W") + " W") if vr.ends_with("W") else "")

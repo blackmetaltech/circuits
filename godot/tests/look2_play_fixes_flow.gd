@@ -129,6 +129,18 @@ func _h54() -> void:
 	d = wb.backend.dmm()
 	ok(str(d.unit) == "mΩ" and str(d.text) == "150" and wb.dmm._lcd.text == "150", "R-6: ohms across a whole fuse read 150 mΩ (%s %s)" % [d.text, d.unit])
 
+## R-5 (hand play 12-08, H52 c and d): the bin's tile faces name the spring and its metal (they read "Battery spring ."), and the part on the board never states the healthy value of
+## a corroded contact: its tip and its schematic label say what is marked on it.
+func _r5_tiles() -> void:
+	await _open_job("R-5", 1280, 800)
+	var faces := []
+	for l in wb.sort_box._labels: faces.append(str((l as Label3D).text))
+	ok(faces.has("Spring, steel") and faces.has("Spring, gold"), "R-5: the bin tile faces read Spring, steel and Spring, gold (%s)" % str(faces))
+	ok(not faces.any(func(f): return str(f).ends_with(".") or str(f).contains(" .")), "R-5: no tile face ends in a stray dot (%s)" % str(faces))
+	var sp := {}
+	for p in wb.backend.parts: if str(p.partId) == "bat-spring": sp = p
+	ok(not sp.is_empty() and str(sp.label).contains("marked 0.05 Ω") and not str(sp.label).ends_with(", 0.05 Ω"), "R-5: the corroded spring is tipped with what is marked on it, not as 0.05 Ω outright (%s)" % str(sp.get("label", "")))
+
 func _main() -> void:
 	await _frames(10)
 	# campaign: a saved game with R-6 open
@@ -145,6 +157,7 @@ func _main() -> void:
 	await _h46("LEVEL run")
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]: await _h52(sz.x, sz.y)
 	await _h54()
+	await _r5_tiles()
 	OS.unset_environment("CB_L2_TICKET")
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)
