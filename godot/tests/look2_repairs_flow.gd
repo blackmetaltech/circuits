@@ -248,6 +248,11 @@ func _views(id: String, open: bool) -> void:
 				var gb := CableRoute.merged(gd.body, [], true)
 				for i in 8: gp.append(gd.body.global_transform * (gb.position + gb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
 			var gr9: Rect2 = wb._pose_rect(pose9[0], pose9[1], pose9[2], pose9[3], vs9.aspect(), gp)
+			if gd.kind == "handheld":   # 12-07 art read: the whole gadget, not only its screen, is in the frame (it was cut by the left edge)
+				var gw := CableRoute.merged(gd.body, [], true); var wp9: Array = []
+				for i in 8: wp9.append(gd.body.global_transform * (gw.position + gw.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
+				var wr9: Rect2 = wb._pose_rect(pose9[0], pose9[1], pose9[2], pose9[3], vs9.aspect(), wp9)
+				ok(Rect2(Vector2.ZERO, vs9).encloses(wr9), "%s open: the whole handheld lies in the 1920x1080 frame (%s)" % [id, str(Rect2i(wr9))])
 			var overlap := wb.repair_desk.card_rect(vs9).intersection(gr9).get_area() / maxf(gr9.get_area(), 1.0)
 			ok(mid.grow(vs.x * 0.06).has_point(b) and Rect2(Vector2.ZERO, vs9).encloses(gr9.grow(-2.0)) and overlap < 0.03, "%s open: the board %s is in the middle and the %s %s lies in the 1920x1080 frame, %.1f %% under the card (under 3 %%)" % [id, str(b.round()), "screen" if gd.kind == "handheld" else "pager", str(Rect2i(gr9)), overlap * 100.0])
 		else:

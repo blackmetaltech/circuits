@@ -427,6 +427,9 @@ func _new_class(cname: String) -> Node3D:
 ## 0.7 (audit A5): the meter stands right of the case, under the supply's terminals and clear of the case lid at 0.65 of its size: at full size it covered the
 ## red post and the OUTPUT and TEST keys, or the lid, wherever the board-first camera left room (look2_bench_frame_flow scans it).
 const DMM_SCALE := 0.55
+## 12-07 art read (R-4..R-7): the meter stands 6 cm nearer the camera and 4 cm left of the repair view's place: its jacks are then in front of the
+## parts bin's front wall, so no lead has to cross the bin's tags (look2_bench_frame_flow). Further right cut its display off; further back it overlapped the posts.
+const DMM_GADGET := Vector3(-0.04, 0.0, 0.06)
 const DMM_AT := Vector3(0.13, 0, 0.087)   ## 12-06 round 2: in by the case, wholly in frame; a repair's set view moves it 2 cm in (_layout_for_ticket)
 func _instruments() -> void:
 	scope = _new_class("Scope3D"); psu = _new_class("Psu3D"); dmm = _new_class("Dmm3D"); mcu = _new_class("Mcu3D"); fan = _new_class("Fan3D")
@@ -857,7 +860,7 @@ func _layout_for_ticket() -> void:
 	if fan: fan.visible = fan_job
 	if mcu: mcu.visible = fan_job
 	if scope: scope.position = Vector3(-0.05, 0, -0.25) if fan_job else Vector3(0.006, 0, -0.265); scope.rotation_degrees.y = 6.0 if fan_job else 0.0
-	if dmm: dmm.position = DMM_AT + (Vector3(0.035, 0, -0.03) if repair_desk != null and repair_desk.right_bin() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO))
+	if dmm: dmm.position = DMM_AT + (Vector3(0.035, 0, -0.03) if repair_desk != null and repair_desk.right_bin() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO)) + (DMM_GADGET if repair_desk != null and repair_desk.right_bin() and not repair_desk.is_crt() else Vector3.ZERO)
 	if fan: fan.position = Vector3(0.085, 0.003, -0.15)   # 0.7: on the mat (3 mm). D-bench-ch45: at 0.17 it stood in front of the bench supply's display
 	if iso_box == null and not backend.mains.is_empty(): iso_box = IsoBox.new(); add_child(iso_box); iso_box.set_meta(CableRoute.META_GROUP, true)
 	if iso_box:

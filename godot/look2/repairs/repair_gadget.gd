@@ -118,7 +118,7 @@ func set_state(s: String, animate := true) -> void:
 
 ## Open, the wide gadgets step into the clear band behind the tray, out from under the ticket and clear of the scope's screen: R-4 back and
 ## smaller (the aerial laid along the top), R-5 and R-7 right of their closed place so the back half they slide out sits in the frame too, R-6 back and smaller.
-const OPEN_POSE := {"boombox": {"pos": Vector3(-0.075, 0.0, -0.105), "scale": 0.42}, "handheld": {"pos": Vector3(-0.150, 0.0, 0.035), "scale": 0.92}, "vcr": {"pos": Vector3(-0.050, 0.0, -0.190), "scale": 0.60}, "pager": {"pos": Vector3(-0.165, 0.0, -0.020), "scale": 1.0}}
+const OPEN_POSE := {"boombox": {"pos": Vector3(-0.075, 0.0, -0.105), "scale": 0.42}, "handheld": {"pos": Vector3(-0.092, 0.0, -0.018), "scale": 0.92}, "vcr": {"pos": Vector3(-0.050, 0.0, -0.190), "scale": 0.60}, "pager": {"pos": Vector3(-0.165, 0.0, -0.020), "scale": 1.0}}
 func _open_pose(opened: bool, animate: bool) -> void:
 	if body == null: return
 	var sp: Array = SPOT[kind]; var op: Dictionary = OPEN_POSE[kind]
@@ -253,7 +253,7 @@ func _tray() -> void:
 	for sx in [-1, 1]: for sz in [-1, 1]: _screw(service, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
 	MeshKit.add(service, MeshKit.rounded_box(Vector3(w * 0.8, 0.009, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
 	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else ("MAINS SIDE SHUT: ISOLATION BOX" if kind == "vcr" else "SERVICE TRAY   ESD SAFE")
-	MeshKit.label(service, warn, 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
+	MeshKit.label(service, warn, 0.000058, Vector3(0.0 if crt else w * float({"boombox": -0.22, "handheld": 0.27}.get(kind, 0.17)), Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
 	service.visible = false
 	lid = Node3D.new(); add_child(lid)   # the base case's API wants a lid; this one has none to move
 
