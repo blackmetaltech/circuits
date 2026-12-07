@@ -34,7 +34,7 @@ func _init() -> void:
 	# LCD window
 	MeshKit.add(_tilt, MeshKit.rounded_box(Vector3(0.07, 0.036, 0.003), 0.003, 2), MeshKit.m("black_epoxy"), Vector3(0, 0.05, z0))
 	var lcd := Instruments3D.SegPanel.new(); _lcd = lcd
-	lcd.digit_area = Rect2(48, 44, 300, 124); lcd.ndig = 4; lcd.ghost_col = Color(0.05, 0.07, 0.05, 0.07)
+	lcd.digit_area = Rect2(48, 44, 300, 124); lcd.ndig = 4; lcd.ghost_col = Color(0.05, 0.07, 0.05, 0.03)   # unlit segments barely there (art read 12-07: ghost 8s looked like a placeholder)
 	# upright digits on a flat field (0.4.1, Sigrid): the italic lean and the two-tone band split these tall digits into two offset rows
 	lcd.shear = 0.0; lcd.bg_col2 = lcd.bg_col
 	Instruments3D.screen_quad(_tilt, lcd, Vector2i(480, 220), Vector2(0.062, 0.0284), Vector3(0, 0.05, z0 + 0.0017), 0.0, true)

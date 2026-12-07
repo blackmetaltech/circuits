@@ -79,4 +79,31 @@ export const capElHv: PartDef = {
   verified: false, scope: 'sandbox', simplifications: ['part.simplify.cap-esr'],
 };
 
-export const REPAIR_PARTS: PartDef[] = [motorCapstan, laserCd, crtTube, capElHv];
+/** R-5: the battery contact of a handheld game: the spring that presses on the + end of the cell holder. A new spring touches with about 0.05 ohm (a few tens of milliohm
+ *  is what a clean spring contact measures; 0.05 ohm is a lesson value inside that range, not read from a datasheet). Leaked cells leave a crust on it: the job's contact
+ *  arrives measuring 200 x 0.05 = 10 ohm (`drift`). Two variants (plain steel, gold flash): the same 0.05 ohm in the model (gold would be a little better in a box of springs; here fitting either one is simply a new contact). */
+export const batSpring: PartDef = {
+  id: 'bat-spring', kind: 'R', nameKey: 'part.bat-spring.name', footprint: 'block2', pins: ['1', '2'],
+  variants: [variant('steel', { P: 2, Vmax: 50 }, CUSTOMER_T), variant('gold', { P: 2, Vmax: 50 }, CUSTOMER_T)],
+  model: { R: 0.05 },
+  source: {
+    doc: FIX_DOC('the battery spring contact of the R-5 handheld game: 0.05 ohm clean, several ohm when corroded'), gameFixture: true,
+    note: FIX('A clean spring contact measures a few tens of milliohm; 0.05 ohm is a lesson value inside that range, not read. Corrosion from a leaked cell raises it to ohms; the job arrives at 10 ohm (drift 200).') + TAU_R,
+  },
+  verified: false, scope: 'sandbox', simplifications: ['part.simplify.bat-spring-fixture'],
+};
+
+/** R-5: the two AA cells of the handheld as the resistance in series with the supply: 2 x 0.146 ohm, the catalogue's fresh AA alkaline (bat-aa, `r` 0.146 ohm, itself
+ *  unverified: the cited data sheet did not load). A condition can set `r` for part-used cells. */
+export const cellsAa: PartDef = {
+  id: 'cells-aa', kind: 'R', nameKey: 'part.cells-aa.name', footprint: 'block2', pins: ['1', '2'],
+  variants: [variant('2xAA', { P: 2, Vmax: 50 }, CUSTOMER_T)],
+  model: { R: 0.292 },
+  source: {
+    doc: FIX_DOC('the internal resistance of two fresh AA alkaline cells in series, 2 x 0.146 ohm (bat-aa), as a fixed resistor in the supply path of R-5'), gameFixture: true,
+    note: FIX('Two catalogue AA cells in series: 2 x 0.146 ohm = 0.292 ohm (the bat-aa figure is itself unverified). The cells\' emf (3.0 V) comes from the bench battery source.') + TAU_R,
+  },
+  verified: false, scope: 'sandbox', simplifications: ['part.simplify.cells-fixture'],
+};
+
+export const REPAIR_PARTS: PartDef[] = [motorCapstan, laserCd, crtTube, capElHv, batSpring, cellsAa];

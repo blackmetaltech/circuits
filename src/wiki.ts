@@ -178,7 +178,7 @@ function controlsPage(): string {
 }
 
 /** Chapters the wiki does not show yet: their jobs have no workbench stills (assets/jobs/<id>.jpg) until the front end renders them.
- *  Chapter 9 (Repairs, R-1 .. R-3): engine and tests only so far (docs/API-REPAIRS.md). Remove a chapter here when its stills exist. */
+ *  Chapter 9 (Repairs, R-1 .. R-7): the front end plays all seven; the job stills (assets/jobs/<id>.jpg) are not made yet, they need the GPU. Remove a chapter here when its stills exist. */
 export const WIKI_PENDING: readonly number[] = [9];
 
 /** Every page: file name to HTML. */

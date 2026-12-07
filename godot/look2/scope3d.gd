@@ -31,6 +31,13 @@ class Screen extends Control:
 	const GX0 := 20.0
 	const GY0 := 84.0   ## 0.5: the bars above and below the grid hold 62 px type (16 px on screen at 1280x800 in view 1)
 	const FS := 62
+	const STRIP_W := 380.0   ## one reading's room in the bottom strip (two per row of 800)
+	## the font size a bottom-strip reading is drawn at: FS, shrunk until the whole line ("max -607 mV") fits its half, so the unit is never cut off
+	func strip_fs(ln: String) -> int:
+		if _ui == null: _ui = load(Instruments3D.FONT_UI)
+		var fs := FS
+		while fs > 20 and _ui.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > STRIP_W: fs -= 2
+		return fs
 	const DIVW := 76.0
 	const DIVH := 39.0
 	var samples: Array = []
@@ -150,7 +157,8 @@ class Screen extends Control:
 		draw_rect(Rect2(0, 402, 800, 78), Color(0.055, 0.065, 0.075))
 		draw_line(Vector2(0, 402), Vector2(800, 402), Color(0.25, 0.28, 0.3), 1.0)
 		for i in mini(lines.size(), 2):
-			draw_string(_ui, Vector2(14.0 + i * 400.0, 463), str(lines[i]), HORIZONTAL_ALIGNMENT_LEFT, 380, FS, Color(0.96, 0.9, 0.55) if i == 0 else Color(0.8, 0.9, 0.95))
+			var ln := str(lines[i]); var fs := strip_fs(ln)
+			draw_string(_ui, Vector2(14.0 + i * 400.0, 463), ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.96, 0.9, 0.55) if i == 0 else Color(0.8, 0.9, 0.95))
 
 func _init() -> void:
 	var body := MeshKit.mat(Color(0.115, 0.12, 0.128), 0.5, 0.0, {"normal": 0.12})

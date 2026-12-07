@@ -65,6 +65,7 @@ export function liveCfg(tk: TicketState, def: LevelDef, rig?: Rig): LiveCfg {
     frameSim, h: oneShot ? (def.trace?.h ?? frameSim / SWEEP_STEPS) : def.live.h, thermalSpeed: def.live.thermalSpeed, ambientC: def.bench.ambientC,
     xCap: LIVE_X_CAP, histCap: LIVE_HIST_CAP, scopeCap: SCOPE_POINTS_CAP, timePerDiv: tpd, ic: def.bench.ic === 'op' ? 'op' : 'zero', oneShot,
     ...(wp ? { watch: { probe: wp, level: def.gadget!.level ?? 0 } } : {}),
+    ...(wp && def.gadget!.ref && rig?.circuit ? { watch2: { probe: rig.resolve(def.gadget!.ref) ?? def.gadget!.ref, level: 0 } } : {}),
   };
 }
 /** What a single sweep depends on: change any of it and the trace starts again from power-on. */

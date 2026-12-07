@@ -52,7 +52,8 @@ func show_concept(at := 0) -> void: wb.show_primers(0, at)
 ## dischargeActions: card, HV probe on the anode, lead on the capacitor, meter check); CB_REPAIR_TOOL=id,x,y clips a tool on a pad;
 ## CB_SCOPE=x,y clips the scope probe.
 func _shot_hooks() -> void:
-	if OS.get_environment("CB_REPAIR_FIX") == "1": _fix_hook(); return
+	if OS.get_environment("CB_REPAIR_FIX") == "1": _fix_hook(); _scope_hook(); return
+	if OS.get_environment("CB_REPAIR_SOUND") == "1" and gadget.kind == "handheld": wb.backend.set_selector("sound", 1)   # R-5's fault shows with the beeper on
 	if OS.get_environment("CB_REPAIR_SAFE") == "1" and is_crt():
 		read_card(); one_hand = true
 		for st in [["hv", [14, 7]], ["lead", [16, 4]]]:
@@ -61,6 +62,7 @@ func _shot_hooks() -> void:
 			wb.backend._act("discharge", [null])
 		wb.backend.set_dial("V"); wb.backend.set_probe("red", [16, 4]); wb.backend.set_probe("black", [16, 6])
 		wb.backend.set_probe("red", null); wb.backend.set_probe("black", null)
+	if OS.get_environment("CB_REPAIR_SAFE") == "1" and wb.backend.safety_pending() and not is_crt(): wb.read_safety()   # R-6: the mains card, read
 	var t := OS.get_environment("CB_REPAIR_TOOL").split(",")
 	if t.size() == 3 and is_crt():
 		if wb.backend.safety_pending(): read_card()
@@ -77,8 +79,15 @@ func _shot_hooks() -> void:
 				for pth in paths: if not now.has(str(pth)): wb.backend._act("addWire", [pth])
 				wb.backend._after_edit()
 				break
+	_scope_hook()
+
+## CB_SCOPE=x,y clips the scope's probe on a pad. The scope draws only what its probe touches: with no probe it is a flat line, on the
+## ticket as it came and after the fix alike, so a shot of a job's result needs this to show the node the job is about.
+func _scope_hook() -> void:
 	var sc := OS.get_environment("CB_SCOPE").split(",")
 	if sc.size() == 2: wb.backend.set_probe("ch1", [int(sc[0]), int(sc[1])])
+	var mt := OS.get_environment("CB_METER").split(",")   # CB_METER=rx,ry,bx,by: the meter's leads on two pads, dial on V (a shot of what the job reads)
+	if mt.size() == 4: wb.backend.set_dial("V"); wb.backend.set_probe("red", [int(mt[0]), int(mt[1])]); wb.backend.set_probe("black", [int(mt[2]), int(mt[3])])
 
 ## Shot hook CB_REPAIR_FIX=1 (env only): the expert's repair with the engine's own calls, as tests/look2_repairs_flow does it. Measure the
 ## fault with the meter on the board as it came, make the fix, power it, run the bench test: the result state the sweep could not reach.
@@ -90,6 +99,8 @@ func _fix_hook() -> void:
 		b.dmm()   # the engine notes a reading when the meter is read (measure-first)
 		b.set_probe("red", null); b.set_probe("black", null)
 	if is_crt() and b.safety_pending(): read_card()
+	elif b.safety_pending(): wb.read_safety()
+	if gadget.kind == "handheld": b.set_selector("sound", 1)   # the fault shows with the beeper on
 	if not b.powered: b.set_power(true)
 	for i in 10: b._act("advance", [3])
 	if is_crt():
@@ -106,6 +117,23 @@ func _fix_hook() -> void:
 		meter.call([15, 8], [2, 14]); meter.call([22, 6], [2, 14])
 		b.set_power(false)
 		for p in b.parts: if str(p.partId) == "res-cf" and int(p.x) == 8 and int(p.y) == 3: b.set_value(str(p.uid), 680.0)
+	elif gadget.kind == "boombox":
+		meter.call([8, 6], [11, 15]); meter.call([20, 6], [11, 15])
+		b.set_power(false)
+		for p in b.parts: if str(p.partId) == "cap-el" and int(p.x) == 22 and int(p.y) == 5: b.set_value(str(p.uid), 1000e-6)
+	elif gadget.kind == "handheld":
+		meter.call([2, 2], [22, 2])
+		b.set_power(false)
+		b._act("swapVariant", ["x1", "gold"])
+	elif gadget.kind == "vcr":
+		meter.call([20, 2], [2, 14])
+		b.set_power(false)
+		_swap_part("fuse", {"partId": "fuse", "value": null, "variant": "1A", "kind": "R"}, 13, 2, 1)
+		_swap_part("1n4007", {"partId": "1n4007", "value": null, "variant": "DO41", "kind": "R"}, 15, 14, 3)
+	elif gadget.kind == "pager":
+		meter.call([22, 2], [2, 14])
+		b.set_power(false)
+		for p in b.parts: if str(p.partId) == "res-cf" and int(p.x) == 9 and int(p.y) == 5: b.set_value(str(p.uid), 220.0)
 	else:
 		meter.call([20, 15], [2, 14]); meter.call([19, 15], [2, 14])
 		b.set_power(false)
@@ -132,10 +160,15 @@ func view_pose(wp: Array) -> Array:
 	if gadget.state != "open": return gadget.hero_pose()
 	var c := gadget.body.global_position
 	var crt := is_crt()
-	var t: Vector3 = (wp[0] as Vector3).lerp(Vector3(c.x, (wp[0] as Vector3).y, c.z), 0.36 if crt else 0.04)
-	return [t + Vector3(0, 0.05 if crt else 0.0, 0.08 if crt else 0.0), float(wp[1]) + deg_to_rad(-4.0 if crt else 0.0), float(wp[2]) + deg_to_rad(4.0 if crt else 0.0), float(wp[3]) * (1.2 if crt else 1.1)]
+	var wide := gadget.kind in ["boombox", "vcr"]   # a wide set behind the tray: the frame leans towards it and stands back, as for the television
+	var t: Vector3 = (wp[0] as Vector3).lerp(Vector3(c.x, (wp[0] as Vector3).y, c.z), 0.36 if crt else (0.08 if gadget.kind == "vcr" else (0.08 if wide else 0.04)))
+	return [t + Vector3(0, 0.05 if crt else 0.0, 0.08 if crt else 0.0), float(wp[1]) + deg_to_rad(-4.0 if crt else 0.0), float(wp[2]) + deg_to_rad(4.0 if crt else 0.0), float(wp[3]) * (1.2 if crt else (1.1 if wide else 1.1))]
 
 func is_crt() -> bool: return gadget != null and gadget.kind == "crt"
+## the repairs whose card is tall (the set's safety rows, the newer jobs' numbers): the parts bin stands right of the tray, where the card cannot reach it
+func right_bin() -> bool: return gadget != null and gadget.kind in ["crt", "boombox", "handheld", "vcr", "pager"]
+## R-6 (mains, not the television): its safety card is the paper ticket's own (4-1's); the repair card stands aside while it is unread
+func card_on_ticket() -> bool: return wb != null and not is_crt() and wb.backend.safety_pending() and wb.case_node != null and not wb.case_closed()
 func alive() -> bool: return wb != null and is_instance_valid(gadget) and wb.mode == "job"
 
 func _process(dt: float) -> void:
@@ -143,6 +176,7 @@ func _process(dt: float) -> void:
 		if layer: layer.visible = false
 		return
 	layer.visible = true
+	panel.visible = not card_on_ticket()
 	if is_crt() and wb.scope and wb.scope.position.x < 0.02: wb.scope.position.x = 0.04   # the set stands left of the scope: the scope moves a little right
 	gadget.attach(wb.parts3d)
 	if wb.board:
@@ -157,6 +191,30 @@ func _process(dt: float) -> void:
 	_ui_t += dt
 	if _ui_t > 0.2: _ui_t = 0.0; _refresh()
 
+## R-4: sound arcs over each speaker on the board that plays (amber, half see-through; three arcs, the outer wider than the cone)
+var _arcs: Dictionary = {}   ## part uid -> the arcs node
+const ARC_AMBER := Color(0.910, 0.627, 0.251)   # #E8A040
+const ARC_GLOW := Color(1.0, 0.50, 0.08)
+
+func _make_arcs(n: Part3D) -> Node3D:
+	var root := Node3D.new(); n.add_child(root); root.top_level = true   # upright in the world, facing the player, whatever the part's turn
+	var m := MeshKit.mat(Color(ARC_AMBER, 0.5), 0.5, 0.0, {"alpha": 0.5, "normal": 0.0, "rough_tex": false, "emission": ARC_GLOW, "emission_energy": 0.5})
+	for r in [0.0090, 0.0125, 0.0160]:   # the outer arc is wider than the cone's 20 mm
+		var pts := PackedVector3Array()
+		for i in 21:
+			var a := deg_to_rad(-62.0 + float(i) * 124.0 / 20.0)
+			pts.append(Vector3(sin(a) * r, 0.0 + cos(a) * r, 0.0))
+		MeshKit.add(root, MeshKit.tube(pts, 0.0006, 6), m).set_meta(CableRoute.META_NONE, true)   # light, not an obstacle: a lead may cross it, and the part's solid box must not grow round it
+	return root
+
+## which speakers on the board show their arcs: [left, right] (what is visible on the bench, not what is wanted)
+func arcs_state() -> Array:
+	var out := [false, false]
+	for u in _arcs:
+		var a: Node3D = _arcs[u]
+		if is_instance_valid(a) and a.is_visible_in_tree() and wb.parts3d.has(u): out[1 if int((wb.parts3d[u] as Part3D).part.get("x", 0)) >= 12 else 0] = true
+	return out
+
 ## the motor's pulley turns with the rpm; the pickup's lens glows while the laser lases
 func _parts_live(dt: float) -> void:
 	var on := not gadget_q.is_empty()
@@ -165,6 +223,16 @@ func _parts_live(dt: float) -> void:
 		if n.anim.has("spin"):
 			var rpm := float(gadget_q.get("value", 0.0)) if on and gadget.kind == "tape" else 0.0
 			(n.anim.spin as Node3D).rotate_object_local(Vector3.RIGHT, -rpm / 60.0 * TAU * dt * 0.05)   # a fifth of a turn per second at speed: a stroboscope's view
+		if n.anim.has("cone"):   # R-4: the speakers on the board move with their channel (left of column 12, right of it)
+			var right := int(n.part.get("x", 0)) >= 12
+			var a := clampf(float(gadget_q.get("value" if right else "extra", 0.0)) / 1.2, 0.0, 1.4) if on and gadget.kind == "boombox" else 0.0
+			(n.anim.cone as Node3D).position.y = 0.0038 + sin(Time.get_ticks_msec() * 0.044) * 0.0010 * a
+			if gadget.kind == "boombox":
+				if not _arcs.has(u) or not is_instance_valid(_arcs[u]): _arcs[u] = _make_arcs(n)
+				var arcs: Node3D = _arcs[u]
+				arcs.visible = a > 0.5
+				# top_level keeps the part's turn at the moment it is set: upright and facing the player is set each frame, with a slow pulse
+				arcs.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (1.0 + 0.05 * sin(Time.get_ticks_msec() * 0.008))), (n.anim.cone as Node3D).global_position + Vector3(0, 0.0095, 0))
 		if n.anim.has("glow"):
 			var mw := float(gadget_q.get("extra", 0.0)) if on and gadget.kind == "cd" else 0.0
 			(n.anim.glow as StandardMaterial3D).emission_energy_multiplier = clampf(mw / 5.0, 0.0, 1.4) * 2.0
@@ -339,12 +407,14 @@ func _refresh(force := false) -> void:
 	ui._lab(box, st[0], 18, green if st[2] else (red if st[0] != "Off" else dim), ui.f_semi, true)
 	if is_crt(): _safety_rows(ui, ink, dim, red, green)
 	if st[1] != "": ui._lab(box, st[1], 16, ink, null, true)
+	if gadget.kind == "boombox": _levels(ui, ink)
 
 ## [headline, detail, works]
 func _status() -> Array:
 	var g := gadget_q
 	if not wb.backend.powered or g.is_empty():
-		var what := {"tape": "Press Power to play it.", "cd": "Press Power to play a disc.", "crt": "Plug it in with Power to see the picture."}
+		var what := {"tape": "Press Power to play it.", "cd": "Press Power to play a disc.", "crt": "Plug it in with Power to see the picture.",
+			"boombox": "Press Power to play a tape.", "handheld": "Press Power to play. Switch the sound on to hear the beeper.", "vcr": "Plug it in with Power to wake the display.", "pager": "Press Power to send it a message."}
 		return ["Off", str(what.get(gadget.kind, "")) if not is_crt() or charge.get("touch", false) or wb.backend.passed else "Unplugged.", false]
 	var works := bool(g.get("works", false))
 	var nums := ""
@@ -353,11 +423,27 @@ func _status() -> Array:
 		"cd": nums = "Laser %.1f mA; it reads the disc from %d to %d mA." % [float(g.value), roundi(float(g.lo)), roundi(float(g.hi))]
 		# R10 (11-30): the ripple to three digits, as the engine's test rows give it ("5.83 V", was "6 V")
 		"crt": nums = "DC rail lowest %d V, ripple %s V peak to peak; the line stage needs 250 V all the time, ripple at most %d V." % [roundi(float(g.value)), EngineBench._g(float(g.get("extra", 0.0)), 3), roundi(float(g.hi))]
-	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"]}
+		"boombox": nums = "Each side should give %s to %s V peak to peak." % [EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
+		"handheld": nums = "It needs at least 2.4 V at the lowest and 2.6 V on average."
+		"vcr": nums = "The 5 V rail reads %s V; the set needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.lo), 2), EngineBench._g(float(g.hi), 2)]
+		"pager": nums = "Output %s V, ripple %s V; the chip needs %s to %s V." % [EngineBench._g(float(g.value), 3), EngineBench._g(float(g.get("extra", 0.0)), 3), EngineBench._g(float(g.lo), 1), EngineBench._g(float(g.hi), 1)]
+	var head := {"tape": ["Plays at speed", "Plays slow"], "cd": ["Reads the disc", "No disc"], "crt": ["Steady picture", "Picture fails"],
+		"boombox": ["Both speakers play", "One side is quiet"], "handheld": ["Plays steadily", "Dims and restarts"], "vcr": ["Display lights", "Dead"], "pager": ["Beeps on a message", "Silent"]}
 	var hk: Array = head.get(gadget.kind, ["Works", "Does not work"])
 	# Q25: the bench runs its test by itself once the gadget holds its range (EngineBench auto_bench); say so before it happens
 	var auto := "" if works or wb.backend.passed else " Once it is right, the bench passes it by itself."
 	return [str(hk[0] if works else hk[1]), "%s %s%s" % [str(g.get("note", "")), nums, auto], works]
+
+## R-4: a level bar per channel, from the engine's swing on each speaker (the bar is full at the top of the range)
+func _levels(ui, ink: Color) -> void:
+	var g := gadget_q
+	for ch in [["Left", "extra"], ["Right", "value"]]:
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); box.add_child(row)
+		ui._lab(row, str(ch[0]), 16, ink, null)
+		var bar := ProgressBar.new(); bar.name = "Level" + str(ch[0]); bar.min_value = 0.0; bar.max_value = float(g.get("hi", 1.5)); bar.show_percentage = false
+		bar.value = float(g.get(ch[1], 0.0)) if not g.is_empty() else 0.0
+		bar.custom_minimum_size = Vector2(120, 16); bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bar)
 
 func _tick(ok: bool) -> String: return "[x] " if ok else "[  ] "
 
@@ -387,6 +473,7 @@ func _safety_rows(ui, ink: Color, dim: Color, red: Color, green: Color) -> void:
 
 func _state_sig() -> String:
 	var g := gadget_q
-	var s := "%s|%s|%s|%s|%s|%s" % [wb.backend.powered, wb.backend.safety_pending(), bool(g.get("works", false)), roundi(float(g.get("value", 0.0)) / (5.0 if gadget.kind == "crt" else 10.0)), one_hand, picked]
+	var s := "%s|%s|%s|%s|%s|%s" % [wb.backend.powered, wb.backend.safety_pending(), bool(g.get("works", false)), roundi(float(g.get("value", 0.0)) / (5.0 if gadget.kind == "crt" else (10.0 if gadget.kind in ["tape", "cd"] else 0.05))), one_hand, picked]
+	if gadget.kind == "boombox": s += "|%s" % roundi(float(g.get("extra", 0.0)) / 0.05)
 	if is_crt(): s += "|%s|%s|%s" % [str(charge.get("tool", null)), str(charge.get("touch", false)), str(charge.get("parts", []).map(func(p): return [p.text, p.checked]))]
 	return s

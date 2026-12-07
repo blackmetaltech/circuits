@@ -90,6 +90,7 @@ func set_dual(on: bool) -> void:
 	(_post_groups[1] as Node3D).position.x = -0.009 if on else 0.0
 	(_post_groups[2] as Node3D).visible = on
 	(_post_labels[1] as Label3D).text = "COM" if on else "−"
+	(_post_labels[1] as Label3D).pixel_size = 0.00005 if on else 0.00009   # the word at the size of the other marks: at 0.00009 it stood out over the CURRENT label like a stray
 
 func _fmt(v: float, dec: int) -> String:
 	return ("%." + str(dec) + "f") % clampf(v, 0.0, 99.99 if dec == 2 else 9.999)

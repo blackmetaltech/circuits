@@ -84,6 +84,9 @@ func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 		sample.scale = Vector3.ONE * SAMPLE_SCALE
 		cell.add_child(sample)
 		sample.position = -sample._centre() * SAMPLE_SCALE + Vector3(0, 0, -0.006)
+		if str(it.partId) == "fuse":   # the fuse stands 32 mm on a board: in its compartment it lies on its side, under the wall's height, so it never hides a tag
+			sample.rotation_degrees = Vector3(0, 0, 90)
+			sample.position = -(sample.basis * (sample._centre() * SAMPLE_SCALE)) + Vector3(0.018, 0, -0.006)
 		# the active compartment (the part in hand) gets an amber floor
 		var active: bool = str(held.get("partId", "")) == str(it.partId) and str(held.get("value", "")) == str(it.value) and str(held.get("variant", "")) == str(it.variant)
 		var floor_m := MeshKit.mat(Color(0.95, 0.62, 0.18) if active else Color(0.12, 0.22, 0.27), 0.6, 0.0, {"normal": 0.0, "emission": Color(0.95, 0.55, 0.12), "emission_energy": 0.6 if active else 0.0})

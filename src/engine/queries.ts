@@ -235,7 +235,24 @@ function explainCtx(tk: TicketState | null, def: LevelDef | undefined, prior = 0
     const g = def.gadget, gp = tk.board.parts.find((p) => p.uid === g.part), gm = gp ? getDef(gp.partId)?.model ?? {} : {};
     if (g.kind === 'tape') ctx.rep = { kind: 'tape', vStall: (gm.i ?? 0) * (gm.Ra ?? 0), ke: gm.ke ?? 1, rpm: gm.rpm ?? 1, vbe: 0.76 };
     else if (g.kind === 'cd') { const gd = gp ? getDef(gp.partId) : undefined, gv = gd?.variants.find((x) => x.id === gp!.variant) ?? gd?.variants[0]; ctx.rep = { kind: 'cd', ith: gm.Ith ?? 0, inom: gm.Inom ?? 0, imax: gv?.ratings.IFAV ?? 0 }; }
-    else {
+    else if (g.kind === 'boombox') {
+      const c = tk.board.parts.find((p) => !p.fixed && getDef(p.partId)?.kind === 'CE'), spk = tk.board.parts.find((p) => p.fixed && getDef(p.partId)?.kind === 'SPEAKER');
+      ctx.rep = { kind: 'boombox', ...(c ? { cap: { part: c.uid, marked: c.value ?? 0, eff: (c.value ?? 0) * (c.drift ?? 1) } } : {}), rSpk: spk ? getDef(spk.partId)?.model.R ?? 8 : 8 };
+    } else if (g.kind === 'handheld') {
+      const sp = tk.board.parts.find((p) => !p.fixed && p.partId === 'bat-spring'), cells = tk.board.parts.find((p) => p.fixed && p.partId === 'cells-aa');
+      const elR = (uid: string): number => rig.netlist.elements.find((e) => e.id === uid)?.p.r ?? 0;
+      const tired = def.bench.conditions.flatMap((c) => c.set ?? []).find((x) => x.target === cells?.uid && x.key === 'r');
+      ctx.rep = { kind: 'handheld', ...(sp ? { spring: { part: sp.uid, r: elR(sp.uid), rGood: getDef(sp.partId)?.model.R ?? 0.05 } } : {}), rCells: cells ? elR(cells.uid) : 0.292, vCells: (def.supplies.find((x) => x.kind === 'bench') as { fixed?: number } | undefined)?.fixed ?? 3 };
+      if (tired) ctx.rep.rCellsTired = tired.value;
+    } else if (g.kind === 'pager') {
+      const rb = tk.board.parts.find((p) => !p.fixed && getDef(p.partId)?.kind === 'R'), pin = def.supplies.find((x) => x.kind === 'pin');
+      const elR = (uid: string): number => rig.netlist.elements.find((e) => e.id === uid)?.p.r ?? 0;
+      const q = tk.board.parts.find((p) => getDef(p.partId)?.kind === 'NPN');
+      ctx.rep = { kind: 'pager', ...(rb ? { rb: elR(rb.uid), rbPart: rb.uid } : {}), vDrive: pin?.kind === 'pin' ? pin.v : 1.5, rPin: pin?.kind === 'pin' ? pin.rOut : 100, vbe: 0.7, beta: q ? getDef(q.partId)?.model.Bf ?? 100 : 100 };
+    } else if (g.kind === 'vcr') {
+      const fz = tk.board.parts.find((p) => !p.fixed && getDef(p.partId)?.kind === 'FUSE'), fv = fz ? getDef(fz.partId)?.variants.find((x) => x.id === fz.variant) : undefined;
+      ctx.rep = { kind: 'vcr', ...(fz ? { fuse: { part: fz.uid, irated: fv?.ratings.Irated ?? 1 } } : {}) };
+    } else {
       const ce = tk.board.parts.filter((p) => !p.fixed && getDef(p.partId)?.kind === 'CE'), loads = tk.board.parts.filter((p) => p.fixed && getDef(p.partId)?.model.cc !== undefined);
       const mainsF = (def.supplies.find((x) => x.kind === 'mains') as { f: number } | undefined)?.f ?? 50;
       ctx.rep = { kind: 'crt', cMarked: ce.reduce((a, p) => a + (p.value ?? 0), 0), iLoad: loads.reduce((a, p) => a + (p.value ?? getDef(p.partId)!.model.i ?? 0), 0), f: mainsF };
@@ -290,7 +307,8 @@ export function makeQueries(defs: readonly LevelDef[]): Record<string, QueryFn<N
     /** Campaign progress for the HUD and the chapter board; the wallet is also given formatted for the active region. */
     progress: (s) => { const { failureLog, ...rest } = s.progress; return { ...rest, failureCount: failureLog.length, walletText: wallet(s) }; },
     /** The campaign ticket list with lock state (the core `levels` query is the core-Level list and is reserved). */
-    tickets: (s) => defs.map((d) => {
+    /** Levels marked `gated` (engine only, no front end yet: docs/API-REPAIRS.md "Gating") are left out unless the caller asks with `tickets(true)`; openTicket still opens them by id. */
+    tickets: (s, withGated?: unknown) => defs.filter((d) => !d.gated || withGated === true).map((d) => {
       const p = s.progress.tickets[d.id];
       return { id: d.id, chapter: d.chapter, title: t(d.titleKey), customerId: d.customer, scope: d.scope, passed: !!p?.passed, stars: p?.stars ?? 0, attempts: p?.attempts ?? 0, unlocked: isUnlocked(d, (a) => !!s.progress.tickets[a]?.passed) };
     }),
@@ -555,6 +573,13 @@ function measureOhms(tk: TicketState, def: LevelDef): number | null {
 }
 
 // ---------------------------------------------------------------- candidate actions
+/** The values the ticket's reference repair fits for a part (those the bin allows), so the solvability search tries the answer as well as the ends of the bin when it places a new part (not on setValue: on a ready-made board a swap to the answer is the whole job). */
+function refValues(def: LevelDef, partId: string, allowed: readonly number[]): number[] {
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+  const out: number[] = [];
+  for (const r of def.ref.parts) { if (r.partId !== partId || r.value === null) continue; const v = allowed.find((a) => near(a, r.value!)); if (v !== undefined && !out.includes(v)) out.push(v); }
+  return out;
+}
 const SPOTS: Pad[] = [[3, 8], [9, 8], [15, 8], [3, 12], [9, 12], [15, 12], [20, 6]];
 export function candidateActions(s: Readonly<NodeState>, defs: readonly LevelDef[], full: boolean): { name: string; args?: unknown[] }[] {
   const out: { name: string; args?: unknown[] }[] = [];
@@ -568,12 +593,13 @@ export function candidateActions(s: Readonly<NodeState>, defs: readonly LevelDef
   for (const p of placed.slice(0, full ? 40 : 6)) {
     out.push({ name: 'deletePart', args: [p.uid] }, { name: 'rotatePart', args: [p.uid] });
     const d = getDef(p.partId);
-    if (d) { const vals = allowedValues(d, def.bin.find((b) => b.partId === p.partId) ?? null); if (vals && vals.length > 1) { out.push({ name: 'setValue', args: [p.uid, vals[0]] }, { name: 'setValue', args: [p.uid, vals[vals.length - 1]] }); } }
+    // a new value on an aged part (chapter 9 `drift`) is the repair itself, the way a player swaps it, so it is not offered as a shortcut: the oracle tests cover each value
+    if (d && p.drift === undefined) { const vals = allowedValues(d, def.bin.find((b) => b.partId === p.partId) ?? null); if (vals && vals.length > 1) { for (const v of [vals[0]!, vals[vals.length - 1]!]) out.push({ name: 'setValue', args: [p.uid, v] }); } }
   }
   for (const w of tk.board.wires.filter((x) => !x.fixed).slice(0, full ? 40 : 6)) out.push({ name: 'deleteWire', args: [w.wid] });
   for (const b of def.bin) {
     const d = getDef(b.partId); if (!d) continue;
-    const vals = allowedValues(d, b), pick = vals ? [vals[0]!, vals[Math.floor(vals.length / 2)]!, vals[vals.length - 1]!].filter((v, i, a) => a.indexOf(v) === i) : [null];
+    const vals = allowedValues(d, b), pick = vals ? [vals[0]!, vals[Math.floor(vals.length / 2)]!, ...refValues(def, b.partId, vals), vals[vals.length - 1]!].filter((v, i, a) => a.indexOf(v) === i) : [null];
     for (const v of pick) for (const sp of SPOTS.slice(0, full ? SPOTS.length : 4)) out.push({ name: 'placePart', args: [b.partId, v, null, sp[0], sp[1], 0, false] });
   }
   // wires between the interesting pads (pins and connectors), L-shaped

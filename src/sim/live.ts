@@ -27,6 +27,8 @@ export interface LiveCfg {
   oneShot?: boolean;
   /** Chapter 9: a probe expression (resolved) summarised over each frame into `live.watch` = [min, max, time-weighted mean, fraction of the frame at or above `level`]. */
   watch?: { probe: string; level: number };
+  /** Chapter 9 (R-4): a second watched probe, summarised the same way into `live.watch2` (the good channel the faulty one is compared with). */
+  watch2?: { probe: string; level: number };
 }
 export interface LiveLike {
   powered: boolean; frame: number; t: number; x: number[]; hist: number[]; temps: Record<string, number>; smoked: string[];
@@ -36,6 +38,8 @@ export interface LiveLike {
   dw?: Record<string, number>;
   /** Chapter 9: the watched probe over the last frame (see LiveCfg.watch). */
   watch?: number[];
+  /** Chapter 9 (R-4): the second watched probe over the last frame (see LiveCfg.watch2). */
+  watch2?: number[];
 }
 export interface LiveEvent { part: string; key: string; vars: Record<string, string | number> }
 export interface AdvanceOut { events: LiveEvent[]; issues: RigIssue[]; frames: number }
@@ -147,15 +151,18 @@ export function advanceLive(live: LiveLike, rig: Rig, cfg: LiveCfg, frames: numb
     const sf = rig.scope.map((e) => (e ? makeProbe(ckt, e) : null));
     let wf: ((x: Float64Array, s: number[]) => number) | null = null;
     if (cfg.watch) { try { wf = makeProbe(ckt, cfg.watch.probe); } catch { wf = null; } }
-    const ts: number[] = [st.t], series: Record<string, number[]> = {}, y1: number[] = [], y2: number[] = [], yw: number[] = [];
+    let w2f: ((x: Float64Array, s: number[]) => number) | null = null;
+    if (cfg.watch2) { try { w2f = makeProbe(ckt, cfg.watch2.probe); } catch { w2f = null; } }
+    const ts: number[] = [st.t], series: Record<string, number[]> = {}, y1: number[] = [], y2: number[] = [], yw: number[] = [], yw2: number[] = [];
     const x0 = Float64Array.from(st.x);
     names.forEach((n, i) => { series[n] = [fns[i]!(x0, st.state)]; });
-    if (sf[0]) y1.push(sf[0](x0, st.state)); if (sf[1]) y2.push(sf[1](x0, st.state)); if (wf) yw.push(wf(x0, st.state));
+    if (sf[0]) y1.push(sf[0](x0, st.state)); if (sf[1]) y2.push(sf[1](x0, st.state)); if (wf) yw.push(wf(x0, st.state)); if (w2f) yw2.push(w2f(x0, st.state));
     const r = tranAdvance(tranWork(ckt, st, true), st, Infinity, (s) => {
       ts.push(s.t); names.forEach((n, i) => series[n]!.push(fns[i]!(s.x, s.state)));
-      if (sf[0]) y1.push(sf[0](s.x, s.state)); if (sf[1]) y2.push(sf[1](s.x, s.state)); if (wf) yw.push(wf(s.x, s.state));
+      if (sf[0]) y1.push(sf[0](s.x, s.state)); if (sf[1]) y2.push(sf[1](s.x, s.state)); if (wf) yw.push(wf(s.x, s.state)); if (w2f) yw2.push(w2f(s.x, s.state));
     });
     if (wf && cfg.watch) live.watch = summarise(ts, yw, cfg.watch.level); else delete live.watch;
+    if (w2f && cfg.watch2) live.watch2 = summarise(ts, yw2, cfg.watch2.level); else delete live.watch2;
     live.x = st.x.slice(); live.hist = st.state; live.h = st.h; live.be = st.be; live.t = st.t;
     if (r.failure) {
       const ex = explainSolve(r.failure); out.issues = [{ key: ex.key, vars: ex.vars }]; live.status = 'noconv';

@@ -569,11 +569,29 @@ function explainChapter6(f: BenchFailure, ctx: ExplainContext): Explained | null
 /** Chapter 9: the repair tickets' gadget figures as the board stands (from the level data and the parts' models; the measured value comes with the failure).
  *  tape: the motor's stall voltage (I0 Ra), ke (V per rpm) and nominal rpm, the transistor's Vbe at the motor current. cd: the laser's threshold and nominal current.
  *  crt: the line stage's current, the reservoir capacitance as MARKED on the board, the mains frequency. */
-export interface RepCtx { kind: 'tape' | 'cd' | 'crt'; vStall?: number; ke?: number; rpm?: number; vbe?: number; ith?: number; inom?: number; imax?: number; iLoad?: number; cMarked?: number; f?: number }
+export interface RepCtx { kind: 'tape' | 'cd' | 'crt' | 'boombox' | 'handheld' | 'vcr' | 'pager'; vStall?: number; ke?: number; rpm?: number; vbe?: number; ith?: number; inom?: number; imax?: number; iLoad?: number; cMarked?: number; f?: number;
+  /** boombox: the player's coupling electrolytic (uid, marked and effective farads, as aged) and the speaker's ohms. */
+  cap?: { part: string; marked: number; eff: number }; rSpk?: number;
+  /** handheld: the contact spring as measured (ohms, aged), what a good one measures, the cells' internal resistance for this test and the cells' open voltage. */
+  spring?: { part: string; r: number; rGood: number }; rCells?: number; rCellsTired?: number; vCells?: number;
+  /** pager: the base resistor as measured (absent: none on the board), the drive pin's high level (the explainer uses the condition's own level: the cell and the pin fall together) and its output resistance, the base-emitter drop, the switch's beta. */
+  rb?: number; rbPart?: string; vDrive?: number; rPin?: number; beta?: number;
+  /** vcr: the fuse on the board (uid, rated amps; absent: none) and the transformer's rms volts. */
+  fuse?: { part: string; irated: number };
+}
 /** Chapter 9 failures in plain words, with the measured number turned into what the customer hears or sees. Null when the failure is not one of theirs. */
 function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
   const r = ctx.rep; if (!r || ctx.miss?.mode !== 'repair') return null;
   const v = f.vars, id = String(v.id ?? ''), value = Number(v.value), lo = Number(v.lo), hi = Number(v.hi), cond = String(v.cond ?? '');
+  if (r.kind === 'vcr') {   // R-6: a burnt part that is still on the board, a fuse that was bypassed or the wrong size, a dead rail
+    if (f.key === 'smoke.refused') {
+      const part = String(v.part ?? ''), k = ctx.miss?.kinds?.[part];
+      if (k === 'FUSE') return { key: 'explain.rep.vcr.fuse.burnt', vars: { ...pn(part) } };
+      if (k === 'D') return { key: 'explain.rep.vcr.diode.burnt', vars: { ...pn(part) } };
+    }
+    if (f.key === 'bench.safety.fail' || ((f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan') && id === 'fusecarry')) return { key: 'explain.rep.vcr.nofuse', vars: { lo: 0.3, hi: 1.5 } };
+  }
+  const nodeNum = (re: RegExp): number => Number(re.exec(cond)?.[1] ?? NaN);
   const miss = f.key === 'bench.level.fail' || f.key === 'bench.metric.fail' || f.key === 'bench.metric.nan';
   if (!miss || !Number.isFinite(value)) return null;
   const condText = cond === '' || cond === 'nominal' || cond === 'battery' || cond === 'disc' ? '' : `, in the ${cond} test`;
@@ -592,6 +610,36 @@ function explainRepair(f: BenchFailure, ctx: ExplainContext): Explained | null {
     return { key: cm > 0 && cEff < 0.5 * cm ? 'explain.rep.crt.dried' : 'explain.rep.crt.small', vars };
   }
   if (r.kind === 'crt' && id === 'mean') return { key: 'explain.rep.crt.mean', vars: { value: sig(value, 3), lim: sig(lo, 3), cond: condText } };
+  if (r.kind === 'boombox' && id === 'level') {
+    const f0 = nodeNum(/([\d.]+) kHz/) * 1000 || nodeNum(/([\d.]+) Hz/), c = r.cap, rl = r.rSpk ?? 8;
+    const vars: Vars = { vpp: si(value, 'V'), lo: sig(lo, 3), hi: sig(hi, 3), cond: condText, f: si(f0, 'Hz'), rl };
+    if (c && Number.isFinite(f0) && c.eff > 0) {
+      const xc = 1 / (2 * Math.PI * f0 * c.eff);
+      Object.assign(vars, { ...pn(c.part), cm: si(c.marked, 'F'), ce: si(c.eff, 'F'), xc: sig(xc, 3), pct: sig((rl / dmath.hypot(rl, xc)) * 100, 3) });
+      if (value < lo) return { key: c.eff < 0.2 * c.marked ? 'explain.rep.boombox.open' : xc > rl / 2 ? 'explain.rep.boombox.small' : 'explain.rep.boombox.stage', vars };
+    }
+    return { key: value > hi ? 'explain.rep.boombox.loud' : 'explain.rep.boombox.stage', vars };
+  }
+  if (r.kind === 'handheld' && (id === 'reset' || id === 'screen' || id === 'contact')) {
+    const sp = r.spring, rc = sp?.r ?? 0, rcell = /tired/.test(cond) ? (r.rCellsTired ?? r.rCells ?? 0.292) : (r.rCells ?? 0.292), vc = r.vCells ?? 3, i = id === 'contact' ? value / Math.max(1e-9, rc) : (vc - value) / Math.max(1e-9, rcell + rc);
+    const vars: Vars = { ...(sp ? pn(sp.part) : { part: '', Part: '' }), v: sig(value, 3), lo: sig(lo, 3), vc: sig(vc, 3), rc: sig(rc, 3), rGood: sig(sp?.rGood ?? 0.05, 3), i: si(i, 'A'), dv: si(i * rc, 'V'), dvGood: si(i * (sp?.rGood ?? 0.05), 'V'), cond: condText };
+    if (id === 'contact') Object.assign(vars, { dv: si(value, 'V'), hi: sig(hi, 3) });
+    if (id === 'contact' && value < lo) return { key: 'explain.rep.handheld.bypass', vars };
+    if (sp && rc >= 1) return { key: id === 'reset' ? 'explain.rep.handheld.reset' : id === 'contact' ? 'explain.rep.handheld.contact' : 'explain.rep.handheld.screen', vars };
+    return { key: 'explain.rep.handheld.other', vars };
+  }
+  if (r.kind === 'pager' && (id === 'out' || id === 'ripple' || id === 'drive')) {
+    const vin = nodeNum(/cell ([\d.]+) V/) || 1.5, ib = r.rb !== undefined ? Math.max(0, (vin - (r.vbe ?? 0.7)) / (r.rb + (r.rPin ?? 100))) : 0;
+    const vars: Vars = { ...(r.rbPart ? pn(r.rbPart) : { part: '', Part: '' }), v: sig(value, 3), lo: sig(lo, 3), hi: sig(hi, 3), vin: sig(vin, 3), cond: condText, ib: si(ib, 'A'), rb: r.rb !== undefined ? si(r.rb, 'Ω') : '-', need: sig(0.1 / (r.beta ?? 100) * 1000, 2) };
+    if (id === 'ripple') return { key: 'explain.rep.pager.ripple', vars };
+    if (id === 'drive') { Object.assign(vars, { ib: si(value, 'A'), lo: sig(lo * 1000, 2), hi: sig(hi * 1000, 2) }); return { key: value < lo && (r.rb ?? 0) > 0 && (r.rb ?? 0) < 2000 && value < 0.5 * lo ? 'explain.rep.pager.bypass' : 'explain.rep.pager.nobias', vars }; }
+    if (value < 1.7) return { key: r.rb === undefined ? 'explain.rep.pager.nobase' : ib * 1000 < 0.5 ? 'explain.rep.pager.nodrive' : 'explain.rep.pager.idle', vars };
+    return { key: value < lo ? 'explain.rep.pager.weak' : 'explain.rep.pager.high', vars };
+  }
+  if (r.kind === 'vcr' && (id === 'logic' || id === 'headroom') && value < 0.5) {
+    const fz = r.fuse;
+    return { key: fz && fz.irated < 0.9 ? 'explain.rep.vcr.smallfuse' : 'explain.rep.vcr.dead', vars: { ...(fz ? pn(fz.part) : { part: '', Part: '' }), v: sig(value, 3), a: fz ? sig(fz.irated, 2) : '-', cond: condText } };
+  }
   return null;
 }
 function explainRaw(f: BenchFailure, ctx: ExplainContext): Explained {

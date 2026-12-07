@@ -14,12 +14,15 @@ extends DeviceCase
 ## live() animates what the engine's gadget query says (RepairDesk calls it): reels and counter from the motor's rpm, the disc and
 ## the LCD from the laser current, the picture from the reservoir voltage.
 
-const KINDS := {"R-1": "tape", "R-2": "cd", "R-3": "crt"}
+const KINDS := {"R-1": "tape", "R-2": "cd", "R-3": "crt", "R-4": "boombox", "R-5": "handheld", "R-6": "vcr", "R-7": "pager"}
 const Y_MAT := -0.0152        ## the mat's top in this node's frame (the node sits at the board's origin height)
 const TAPE_GLTF := "res://look2/assets/models/portable_cassette_player/portable_cassette_player_2k.gltf"
 const TV_GLTF := "res://look2/assets/models/television_02/television_02_2k.gltf"
 ## where the gadget stands on the mat, from the board's centre (this node's frame): [x, z, yaw in degrees]
-const SPOT := {"tape": [-0.105, -0.135, 28.0], "cd": [-0.105, -0.140, 20.0], "crt": [-0.200, -0.215, 34.0]}
+const SPOT := {"tape": [-0.105, -0.135, 28.0], "cd": [-0.105, -0.140, 20.0], "crt": [-0.200, -0.215, 34.0],
+	"boombox": [-0.170, -0.120, 12.0], "handheld": [-0.300, -0.140, 18.0], "vcr": [-0.150, -0.215, 10.0], "pager": [-0.200, -0.150, 20.0]}
+## where the work-order tag lies, from the gadget (its own axes): the small ones keep the R-1 spot, the wide ones put it by the front corner
+const TAG_AT := {"boombox": Vector3(-0.10, 0.0, 0.11), "vcr": Vector3(-0.09, 0.0, 0.13)}
 const TV_SCALE := 0.62        ## the model is a 14-inch set (40 cm wide); at 0.62 it is a 10-inch portable
 const TV_CUT := 0.064         ## model z behind which the hood is (the bezel and the glass are in front of it)
 
@@ -33,6 +36,19 @@ var belt: MeshInstance3D
 var counter: Label3D
 var disc: Node3D
 var lcd: Label3D
+var cones: Array = []          ## boombox: the two speaker cones [left, right]
+var cone_z0: Array = []
+var lamps: Array = []          ## boombox: the level lamps
+var antenna: Node3D            ## boombox: the aerial (stands up closed, lies flat when the case is open)
+var note: Node3D               ## handheld: the small note sign in the screen's corner (the beeper plays)
+var glass_mat: StandardMaterial3D   ## handheld, vcr, pager: the lit glass of the window
+var led_halo: MeshInstance3D       ## pager: the glow round the red lamp while it is lit
+var led_mat: StandardMaterial3D     ## vcr: the tape flap lamp; pager: the red message lamp
+var sprite: Node3D             ## handheld: the picture on the LCD
+var pix: Array = []
+var _base_pos := Vector3.ZERO
+var _base_yaw := 0.0
+var _wob := 0.0
 var screen_mat: ShaderMaterial
 var tv: Node3D                ## crt: the set (model, tube, screen) in the set's own frame
 var tube_anode := Vector3.ZERO   ## crt: the anode button on the bell, in this node's frame
@@ -68,12 +84,18 @@ func build(board_inner: Vector2, ticket_id: String, title: String, customer: Str
 		"tape": _tape()
 		"cd": _cd()
 		"crt": _crt()
+		"boombox": GadgetForms.boombox(self)
+		"handheld": GadgetForms.handheld(self)
+		"vcr": GadgetForms.vcr(self)
+		"pager": GadgetForms.pager(self)
+	_base_pos = body.position; _base_yaw = body.rotation.y
 	_ticket_tag(ticket_id, title, customer)
 
 ## The service tray's cover slides off to the mat in front; the gadget's own door, lid or hood opens.
 func set_state(s: String, animate := true) -> void:
 	super.set_state(s, animate)
 	_show_service(s == "open")
+	if OPEN_POSE.has(kind): _open_pose(s == "open", animate)
 	if door == null: return
 	var opened := s == "open"
 	var target := _door_open if opened else _door_closed
@@ -94,6 +116,24 @@ func set_state(s: String, animate := true) -> void:
 			if opened: tw.tween_callback(func(): door.visible = false)
 		else: tw.tween_property(door, "transform", target, 0.8)
 
+## Open, the wide gadgets step into the clear band behind the tray, out from under the ticket and clear of the scope's screen: R-4 back and
+## smaller (the aerial laid along the top), R-5 and R-7 right of their closed place so the back half they slide out sits in the frame too, R-6 back and smaller.
+const OPEN_POSE := {"boombox": {"pos": Vector3(-0.075, 0.0, -0.105), "scale": 0.42}, "handheld": {"pos": Vector3(-0.150, 0.0, 0.035), "scale": 0.92}, "vcr": {"pos": Vector3(-0.050, 0.0, -0.190), "scale": 0.60}, "pager": {"pos": Vector3(-0.165, 0.0, -0.020), "scale": 1.0}}
+func _open_pose(opened: bool, animate: bool) -> void:
+	if body == null: return
+	var sp: Array = SPOT[kind]; var op: Dictionary = OPEN_POSE[kind]
+	var p := (op.pos as Vector3) if opened else Vector3(float(sp[0]), 0.0, float(sp[1]))
+	var sc := float(op.scale) if opened else 1.0
+	var ar := Basis(Vector3.BACK, deg_to_rad(-84.0)) if opened else Basis(Vector3.BACK, deg_to_rad(-80.0))   # closed it leans right, off the scope's label; open it lies along the top towards the right, clear of the scope's readout
+	_base_pos = p
+	if not animate or not is_inside_tree():
+		body.position = p; body.scale = Vector3.ONE * sc
+		if antenna: antenna.basis = ar
+	else:
+		var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(body, "position", p, 0.8); tw.tween_property(body, "scale", Vector3.ONE * sc, 0.8)
+		if antenna: tw.tween_property(antenna, "basis", ar, 0.8)
+
 ## The service tray's box in world axes (the leads from the instruments cross its walls onto the board), or null before it is built.
 func tray_box() -> Variant:
 	if service == null: return null
@@ -112,6 +152,10 @@ func hero_pose() -> Array:
 	match kind:
 		"crt": return [c + Vector3(0.0, 0.11, 0.0), deg_to_rad(4.0), deg_to_rad(-18.0), 0.78]
 		"cd": return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(16.0), deg_to_rad(-34.0), 0.36]
+		"boombox": return [c + Vector3(0.0, 0.05, 0.0), deg_to_rad(12.0), deg_to_rad(-26.0), 0.74]
+		"vcr": return [c + Vector3(0.0, 0.03, 0.0), deg_to_rad(8.0), deg_to_rad(-34.0), 0.70]
+		"handheld": return [c + Vector3(0.02, 0.012, 0.0), deg_to_rad(12.0), deg_to_rad(-36.0), 0.42]
+		"pager": return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(14.0), deg_to_rad(-38.0), 0.38]
 	return [c + Vector3(0.0, 0.012, 0.0), deg_to_rad(14.0), deg_to_rad(-34.0), 0.34]
 
 ## ------------------------------------------------------------------------------------------------ shared pieces
@@ -187,6 +231,7 @@ func _ticket_tag(ticket_id: String, title: String, customer: String) -> void:
 	tag = Node3D.new(); add_child(tag)
 	var front := body.position + Vector3(-0.10, 0.0, -0.035).rotated(Vector3.UP, body.rotation.y)
 	if kind == "crt": front = body.position + Vector3(-0.08, 0.0, 0.17).rotated(Vector3.UP, body.rotation.y)
+	if TAG_AT.has(kind): front = body.position + (TAG_AT[kind] as Vector3).rotated(Vector3.UP, body.rotation.y)
 	tag.position = Vector3(front.x, Y_MAT + 0.0003, front.z); tag.rotation.y = deg_to_rad(-8.0)
 	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0006, 0.040), 0.001), MeshKit.mat(Color(0.36, 0.31, 0.21), 0.98, 0.0, {"normal": 0.5}))
 	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0007, 0.008), 0.0005), MeshKit.mat(Color(0.62, 0.16, 0.10), 0.9), Vector3(0, 0.0001, -0.016))
@@ -207,7 +252,7 @@ func _tray() -> void:
 	_shell(w, d, 0.0, size.y, m, 0.0015, service)
 	for sx in [-1, 1]: for sz in [-1, 1]: _screw(service, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
 	MeshKit.add(service, MeshKit.rounded_box(Vector3(w * 0.8, 0.009, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
-	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else "SERVICE TRAY   ESD SAFE"
+	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else ("MAINS SIDE SHUT: ISOLATION BOX" if kind == "vcr" else "SERVICE TRAY   ESD SAFE")
 	MeshKit.label(service, warn, 0.000058, Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
 	service.visible = false
 	lid = Node3D.new(); add_child(lid)   # the base case's API wants a lid; this one has none to move
@@ -657,4 +702,57 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 				var bars := 0.0 if works else clampf(ripple / 35.0, 0.0, 0.85)   # 26 V of ripple: dark bars plain to see; in spec: none
 				var flick := 1.0 if works else (0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.013)))
 				_screen(flick * (1.0 if works else 0.8), shrink, bars)
+		"boombox":
+			var amp := [clampf(float(g.get("extra", 0.0)) / 1.2, 0.0, 1.4), clampf(float(g.get("value", 0.0)) / 1.2, 0.0, 1.4)] if on else [0.0, 0.0]
+			_wob += dt * TAU * 7.0
+			for i in cones.size():
+				(cones[i] as Node3D).position.z = float(cone_z0[i]) + sin(_wob) * 0.004 * float(amp[i])
+				_lamp(lamps[i], float(amp[i]) > 0.5)
+			shown["cone_l"] = amp[0]; shown["cone_r"] = amp[1]
+			shown["led_l"] = float(amp[0]) > 0.5; shown["led_r"] = float(amp[1]) > 0.5
+		"handheld":
+			var avg := float(g.get("value", 0.0)) if on else 0.0
+			var low := float(g.get("extra", 0.0)) if on else 0.0
+			var reset := on and bool(g.get("resets", false))
+			var bright := 0.0 if not on else (1.0 if works else 0.25)   # failing: the screen runs at a quarter light and shows no picture
+			var blank := reset and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.12   # the game restarts: a blank frame every 0.5 s between the tries
+			_wob += dt * (1.0 if on and not blank else 0.0)
+			if sprite: sprite.position.x = (int(_wob / 0.4) % 3 - 1) * 0.0030
+			var picture := on and not blank   # failing: the picture shows at a quarter light (art read 12-07), gone for the blank frame of each restart
+			for px in pix: (px as MeshInstance3D).visible = picture
+			if note: note.visible = picture and works   # the note sign: the beeper plays only while the game holds
+			_glass(bright * (0.0 if blank else 1.0), Color(0.55, 0.64, 0.45))
+			shown["lcd"] = "off" if not on else ("reset" if reset else ("on" if works else "dim")); shown["lcd_bright"] = bright; shown["low"] = low
+			shown["sprite"] = picture; shown["note"] = picture and works; shown["blank"] = blank   # blank: this frame is the gap between two restarts (only when the engine says the game resets)
+		"vcr":
+			_wob += dt
+			_glass(0.02 if works else 0.0, Color(0.373, 1.0, 0.816), 2.5)   # the faint glow behind the digits
+			if led_mat: led_mat.emission_energy_multiplier = 2.4 if works else 0.0
+			if lcd:
+				lcd.text = "12:00" if works else ""
+				lcd.modulate = Color(0.373, 1.0, 0.816) * 3.0 if works else Color(0.373, 1.0, 0.816)
+			shown["display"] = lcd.text if lcd else ""; shown["led"] = works; shown["display_lit"] = works
+		"pager":
+			_glass(1.0 if works else 0.0, Color(0.784, 0.878, 0.439), 1.5)   # backlit yellow-green once the message comes
+			if lcd: lcd.text = "MSG 1" if works else ""
+			if led_mat: _lamp(led_mat, works, 4.0)
+			if led_halo: led_halo.visible = works; led_halo.scale = Vector3.ONE * (1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.012))   # the beep pulse
+			_wob += dt
+			var sh := 0.0006 if works else 0.0
+			body.position = _base_pos + Vector3(sin(_wob * 83.0) * sh, 0.0, cos(_wob * 97.0) * sh)
+			body.rotation.y = _base_yaw + (sin(_wob * 71.0) * 0.02 if works else 0.0)
+			shown["wobble"] = works; shown["lcd"] = lcd.text if lcd else ""
 	shown["works"] = works
+
+## the lit glass of a small window: `k` 0 (dark glass) to 1 (full light)
+func _glass(k: float, c: Color, energy := 0.9) -> void:
+	if glass_mat == null: return
+	glass_mat.emission_enabled = true; glass_mat.emission = c; glass_mat.emission_energy_multiplier = energy * k
+	if kind == "vcr": return   # the display window stays black; only the digits and a faint glow light
+	glass_mat.albedo_color = Color(0.06, 0.07, 0.06).lerp(c, 0.8 * k)
+
+## a lamp from _led(): lit in its own colour with `energy`, or dark in its off colour with no light
+func _lamp(m: StandardMaterial3D, on: bool, energy := 3.0) -> void:
+	m.emission_enabled = true
+	m.emission_energy_multiplier = energy if on else 0.0
+	m.albedo_color = m.get_meta("on") if on else m.get_meta("off")

@@ -10,7 +10,7 @@ import type { NodeState } from './state';
 
 const card = (id: string): Primer => primerOf(LEVEL_DEFS, id)!;
 const def = (id: string) => LEVEL_DEFS.find((d) => d.id === id)!;
-const PICS: Record<string, string[]> = { 'R-1': ['capstan', 'motor_speed', 'follower'], 'R-2': ['laser_iv', 'sink'], 'R-3': ['rectifier', 'ripple', 'stored_charge'] };
+const PICS: Record<string, string[]> = { 'R-1': ['capstan', 'motor_speed', 'follower'], 'R-2': ['laser_iv', 'sink'], 'R-3': ['rectifier', 'ripple', 'stored_charge'], 'R-4': ['dc_blind', 'coupling', 'pushpull'], 'R-5': ['series_drop', 'where_lost'], 'R-6': ['fuse_opens', 'ohms_off'], 'R-7': ['inductor_energy', 'boost'] };
 const allNumbers = (p: Primer): number[] => p.steps.flatMap((s) => [...Object.values(s.values ?? {}), ...(s.plot ? [...s.plot.x, ...s.plot.y, ...(s.plot.marks ?? []).flatMap((m) => [m.x, m.y])] : [])]);
 
 /** Every value a job owns: its resistors and capacitors (arrived and ref), drifted values, the fixtures' values, the supplies, the stored voltages. */
@@ -64,8 +64,11 @@ describe('primer: the concept cards of chapter 9', () => {
 
   it('no demo value equals a job\'s own value (resistors, capacitors, the faulty part\'s value, the fix, the supplies, the stored voltages)', () => {
     const demo = [...PRIMER_DEMO.motorVolts, PRIMER_DEMO.follower.vcc, ...PRIMER_DEMO.follower.vb, ...PRIMER_DEMO.follower.rl, PRIMER_DEMO.sink.vb, PRIMER_DEMO.sink.re, ...PRIMER_DEMO.sink.vc,
-      PRIMER_DEMO.rect.rs, PRIMER_DEMO.rect.iLoad, ...PRIMER_DEMO.rect.caps, PRIMER_DEMO.store.bleeder];
-    const jobs = ['R-1', 'R-2', 'R-3'].flatMap(jobValues);
+      PRIMER_DEMO.rect.rs, PRIMER_DEMO.rect.iLoad, ...PRIMER_DEMO.rect.caps, PRIMER_DEMO.store.bleeder,
+      PRIMER_DEMO.trace.vBias, PRIMER_DEMO.trace.amp, PRIMER_DEMO.trace.f, PRIMER_DEMO.trace.rLoad, PRIMER_DEMO.couple.c, PRIMER_DEMO.couple.r, ...PRIMER_DEMO.couple.fs, PRIMER_DEMO.pp.vcc, PRIMER_DEMO.pp.rBias, PRIMER_DEMO.pp.rIn, PRIMER_DEMO.pp.rLoad, ...PRIMER_DEMO.pp.vin,
+      PRIMER_DEMO.drop.e, PRIMER_DEMO.drop.rs, ...PRIMER_DEMO.drop.mA, PRIMER_DEMO.drop.ra, PRIMER_DEMO.drop.rb, PRIMER_DEMO.drop.iPath * 1000, PRIMER_DEMO.fuse.v, ...PRIMER_DEMO.fuse.amps,
+      PRIMER_DEMO.boost.vin, PRIMER_DEMO.boost.l, PRIMER_DEMO.boost.c, PRIMER_DEMO.boost.rb, PRIMER_DEMO.boost.rLoad, PRIMER_DEMO.boost.f, ...PRIMER_DEMO.boost.duty];
+    const jobs = ['R-1', 'R-2', 'R-3', 'R-4', 'R-5', 'R-6', 'R-7'].flatMap(jobValues);
     expect(jobs).toEqual(expect.arrayContaining([680, 680 * 1.3, 1300, 47e-6, 5100, 3000, 15, 220e-6, 220e-6 * 0.045, 6, 5, 300]));
     for (const d of demo) for (const j of jobs) expect(clash(d, j), `demo ${d} = job ${j}`).toBe(false);
     // and the numbers on the cards themselves: no resistor, capacitor or ohm/microfarad value of a job appears among a card's values

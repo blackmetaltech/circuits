@@ -13,7 +13,7 @@ const TICKET := "5-1"   ## the chapter-5 showcase slice
 const BENCH_JOBS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4",
 	"4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5",
 	"6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7",
-	"R-1", "R-2", "R-3"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
+	"R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"]   # chapter 9, Repairs (look2/repairs/): the engine unlocks R-1 after 5-1, then R-2, then R-3
 const CH1 := BENCH_JOBS   # old name, kept for the flows
 var ticket_id := "1-1"
 
@@ -617,6 +617,7 @@ func start_job(id := "") -> void:
 	if not backend.open_ticket(id):   # 0.7: a locked id (a stale deep link) built half a bench: no case, the board on the bench floor
 		id = first_open_ticket(); ticket_id = id
 		if not backend.open_ticket(id): push_error("start_job: no ticket opens"); return
+	RepairParts.job = id   # the repair parts are drawn for this job (the speaker is smaller on R-5, where it stands among the cell holders)
 	_after_open()
 	if OS.get_environment("CB_L2_REF") == "1" or OS.get_environment("CB_L2_NODIODE") == "1":
 		backend.build_ref(id)
@@ -856,7 +857,7 @@ func _layout_for_ticket() -> void:
 	if fan: fan.visible = fan_job
 	if mcu: mcu.visible = fan_job
 	if scope: scope.position = Vector3(-0.05, 0, -0.25) if fan_job else Vector3(0.006, 0, -0.265); scope.rotation_degrees.y = 6.0 if fan_job else 0.0
-	if dmm: dmm.position = DMM_AT + (Vector3(-0.005, 0, -0.03) if repair_desk != null and repair_desk.is_crt() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO))
+	if dmm: dmm.position = DMM_AT + (Vector3(0.035, 0, -0.03) if repair_desk != null and repair_desk.right_bin() else (Vector3(-0.02, 0, -0.01) if repair_desk != null else Vector3.ZERO))
 	if fan: fan.position = Vector3(0.085, 0.003, -0.15)   # 0.7: on the mat (3 mm). D-bench-ch45: at 0.17 it stood in front of the bench supply's display
 	if iso_box == null and not backend.mains.is_empty(): iso_box = IsoBox.new(); add_child(iso_box); iso_box.set_meta(CableRoute.META_GROUP, true)
 	if iso_box:
@@ -867,12 +868,12 @@ func _layout_for_ticket() -> void:
 		# lid; on a repair (no lid, the gadget's tray reaches further right) in front of the tray, the outlet facing it
 		# 12-01 (R-3 still: in front of the meter it stood large in the foreground, vent side to the camera, over the meter's jacks): on a
 		# repair it stands left of the tray, its plate and outlet turned to the camera and towards the L and N pads on the board's left edge
-		if repair_desk != null: iso_box.position = REPAIR_ISO_AT; iso_box.rotation_degrees.y = REPAIR_ISO_YAW
+		if repair_desk != null: iso_box.position = REPAIR_ISO_AT + (REPAIR_ISO_VCR if repair_desk.gadget != null and repair_desk.gadget.kind == "vcr" else Vector3.ZERO); iso_box.rotation_degrees.y = REPAIR_ISO_YAW
 		else: iso_box.position = Vector3(0.18, 0.0, -0.095); iso_box.rotation_degrees.y = -35.0
 	# the parts bin: front left of the case; on the television (its card docks on the left, under the ticket) front right, where the card
 	# cannot reach it
 	if sort_box:
-		var crt_job := repair_desk != null and repair_desk.is_crt()
+		var crt_job := repair_desk != null and repair_desk.right_bin()   # the television and the newer repairs: a tall card on the left, the bin on the right
 		sort_box.position = REPAIR_BIN_AT if crt_job else SORT_BOX_AT; sort_box.rotation_degrees.y = REPAIR_BIN_YAW if crt_job else 6.0
 		sort_box.front_z = REPAIR_BIN_AT.z if crt_job else SortBox.FRONT_Z; sort_box.position.z = sort_box.front_z - (sort_box.rows * SortBox.CD + SortBox.WALL) * 0.5
 	if mcu: mcu.position = Vector3(-0.21, 0.003, -0.08); mcu.rotation_degrees.y = 20.0   # Sigrid: behind-left of the case, not in the foreground over the rail
@@ -1086,6 +1087,19 @@ func _probe_draw(ch: int) -> void:
 	var yaw := 0.0
 	if _rim.is_empty() and case_node != null and mode == "job": solids()   # the case's rim (the probe's tail stays inside it)
 	var best_margin := -1.0
+	# W2 (12-07): a gadget's open case has no rim; its tray has two milder rules, so the probe still leans to the player wherever it did
+	# before unless that is what breaks its cable. (1) The tail stands out over the tray's low wall by at most TRAY_OUT (by at most half
+	# the probe on the side the scope stands: the cable leaves that way and climbs nothing). (2) A lean whose cable leaves its tail heading
+	# back on itself (more than 150 degrees from the way to the scope) with less than TRAY_ROOM of tray beside its tail for that turn is kept
+	# only when no clear lean is left (a probe leaning to the player always turns its cable back; it needs room to). R-6, U1 pin 1, the tray's
+	# back right corner, posts on its left: leaning to the player, the cable had to turn back in the 13 mm between the probe and the meter
+	# (a 74 degree kink); leaning right put the tail into the meter's clearance (no route). It now leans back, to the scope.
+	var tray = case_node.tray_box() if _rim.is_empty() and case_node != null and is_instance_valid(case_node) and mode == "job" and case_node.has_method("tray_box") else null
+	var bnc: Vector3 = _call(scope, "bnc_world", [ch]) if scope and scope.has_method("bnc_world") else Vector3(-0.2, 0.03, -0.17)
+	var scope_side := 0   # the tray's side (0 back, 1 front, 2 left, 3 right) the scope's socket lies beyond
+	var nrm := [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]
+	for k in 4: if (nrm[k] as Vector2).dot(Vector2(bnc.x - top.x, bnc.z - top.z)) > (nrm[scope_side] as Vector2).dot(Vector2(bnc.x - top.x, bnc.z - top.z)): scope_side = k
+	var back_yaw := NAN   # (2): the first clear lean that turns its cable back on itself
 	for cand in [0.0, -0.7, 0.7, -1.4, 1.4, PI]:
 		var tail := top + Vector3(0.012, 0, 0.045).rotated(Vector3.UP, cand)
 		var clear := true
@@ -1094,15 +1108,28 @@ func _probe_draw(ch: int) -> void:
 			var inn: AABB = _rim.inner
 			margin = minf(minf(tail.x - inn.position.x, inn.end.x - tail.x), minf(tail.z - inn.position.z, inn.end.z - tail.z))
 			if margin < 0.008: clear = false
+		elif tray is AABB:   # W2 (1)
+			var tb: AABB = tray
+			var ms := [tail.z - tb.position.z, tb.end.z - tail.z, tail.x - tb.position.x, tb.end.x - tail.x]
+			for k in 4: if float(ms[k]) < (-0.0225 if k == scope_side else -TRAY_OUT): clear = false
 		for c in board.connectors:
 			var pp := board.pad_world(int(c.pad[0]), int(c.pad[1]))
 			if pp.distance_to(top) < 0.002: continue
 			var t := clampf((pp - top).dot(tail - top) / (tail - top).length_squared(), 0.0, 1.0)
 			var q := top.lerp(tail, t)
 			if Vector2(pp.x - q.x, pp.z - q.z).length() < 0.013: clear = false; break   # the post and its clip, with room for the ground lead
+		if clear and tray is AABB:   # W2 (2)
+			var hd := Vector2(0.012, 0.045).rotated(-cand).normalized()
+			var ws := Vector2(bnc.x - tail.x, bnc.z - tail.z).normalized()
+			var tb2: AABB = tray   # the room beside the tail, across the way to the scope
+			var room := minf(tail.x - tb2.position.x, tb2.end.x - tail.x) if scope_side < 2 else minf(tail.z - tb2.position.z, tb2.end.z - tail.z)
+			if hd.dot(ws) < -0.866 and room < TRAY_ROOM:
+				if is_nan(back_yaw): back_yaw = cand
+				clear = false
 		if clear and margin > best_margin:   # the first way that leaves 3 cm to the rim, else the way that leaves the most
 			yaw = cand; best_margin = margin
 			if margin >= 0.03: break
+	if best_margin < 0.0 and not is_nan(back_yaw): yaw = back_yaw
 	node.rotation.y = yaw
 	var rot := func(v: Vector3) -> Vector3: return v.rotated(Vector3.UP, yaw)
 	_solids_at = -1   # the probe body was just made or moved this frame: the cached solids do not have it where it now is
@@ -1145,6 +1172,8 @@ func _probe_draw(ch: int) -> void:
 	if ch == 1: probe_cable = cable
 	else: probe2_cable = cable
 
+const TRAY_ROOM := 0.015  ## ... and a lean whose cable turns back on itself needs this much tray beside its tail for the turn (W2)
+const TRAY_OUT := 0.010   ## a probe's tail stands out over a gadget's tray wall by at most this (W2), but on the scope's side
 var _lead_sig := ""
 func _meter_leads() -> void:
 	var sig := "%s|%s|%s" % [str(backend.probes.get("red", null)), str(backend.probes.get("black", null)), _lead_route_sig]
@@ -2634,6 +2663,7 @@ const SORT_BOX_AT := Vector3(-0.154, 0.0, 0.127)   ## front left of the case, be
 const REPAIR_BIN_AT := Vector3(0.115, 0.0, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
 const REPAIR_BIN_YAW := -6.0
 const REPAIR_ISO_AT := Vector3(-0.14, 0.0, -0.01)## R-3: the isolation transformer left of the tray
+const REPAIR_ISO_VCR := Vector3(-0.15, 0.0, 0.180)   ## R-6: left of the tray, in front of it, below the repair card (12-07: further back it stood over the recorder's display and tape slot, and on the right it covered the bin's tags)
 const REPAIR_ISO_YAW := 30.0
 var sort_box: SortBox
 var tray_idx := {}          ## family key -> value index shown in its compartment
@@ -2804,6 +2834,10 @@ const OPEN_LINE := {
 	"R-1": "Door open: the cassette on its hubs, the capstan and the pinch roller. The board is out on the service tray. Play it and measure.",
 	"R-2": "Lid up: the disc on its spindle and the laser on its sled. The board with the laser's current source is on the tray. Measure before you replace anything.",
 	"R-3": "Hood off: the tube, its neck and yoke, the anode cap. The chassis board with the filter capacitor is on the tray. It still holds a charge.",
+	"R-4": "Deck open, board out on the tray. Both speakers are on the board: trace the signal on the left and on the right, and compare.",
+	"R-5": "Back off: two cells and the spring contact at the plus end. The board is out on the tray. Switch the sound on and measure under load.",
+	"R-6": "Lid off: the fuse, the four diodes and the big capacitor on the supply board, out on the tray. The mains side stays shut.",
+	"R-7": "Back off: the cell, the coil, the transistor and the diode, out on the tray. Watch OUT and the switching node.",
 }
 const ARRIVE_LINE := {
 	"1-1": "Lio put the torch on the counter. It does not light.",
@@ -2839,6 +2873,10 @@ const ARRIVE_LINE := {
 	"R-1": "{c}'s cassette player plays slow: voices sound tired. Press Power to hear it, then open it.",
 	"R-2": "{c}'s CD player was dropped. It says no disc and the disc never spins.",
 	"R-3": "{c}'s television: the picture shrinks and rolls. It ran a minute ago, so it is still charged. Read the safety card first.",
+	"R-4": "{c}'s boombox plays on the left and is silent on the right. Press Power to hear it, then open it.",
+	"R-5": "{c}'s handheld game plays until the sound comes on, then it dims and restarts. Press Power, then switch the sound on.",
+	"R-6": "{c}'s video recorder is dead: no display, no motor. It plugs into the mains: read the safety card first.",
+	"R-7": "{c}'s pager does not beep when a message comes. Press Power to send one, then open it.",
 }
 ## The slide wire's jockey (2-2, 2-4): a press or drag on the wire puts it under the pointer, the wheel, the arrow keys (and LB / RB
 ## on the pad, over the wire) step it by the engine's step (10, 1 or 0.1 mm; J or the right stick key changes it).

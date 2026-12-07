@@ -49,9 +49,13 @@ const FLAVOUR := {
 	"R-1": {"gadget": "tape", "ask": "My tape player drags. Everyone sings slow.", "thanks": "Right speed again. That is my song."},
 	"R-2": {"gadget": "cd", "ask": "I dropped it. Now it says no disc.", "thanks": "It spins and plays. Thank you."},
 	"R-3": {"gadget": "crt", "ask": "The picture shrinks and rolls, then it goes.", "thanks": "A steady picture. Like new."},
+	"R-4": {"gadget": "boombox", "ask": "The left plays. The right is silent.", "thanks": "Both sides play. Thank you."},
+	"R-5": {"gadget": "handheld", "ask": "It plays, then the sound comes on and it dims and restarts.", "thanks": "It plays right through the beeps."},
+	"R-6": {"gadget": "vcr", "ask": "It is completely dead. The fuse has opened.", "thanks": "The display is on and it runs."},
+	"R-7": {"gadget": "pager", "ask": "It does not beep when a message comes.", "thanks": "It beeps again."},
 }
-const CHAPTER_TICKETS := {1: ["1-1", "1-2", "1-3", "1-4", "1-5"], 2: ["2-1", "2-2", "2-3", "2-4"], 3: ["3-1", "3-2", "3-3", "3-4"], 4: ["4-1", "4-2", "4-3", "4-4", "4-5"], 5: ["5-1", "5-2", "5-3", "5-4", "5-5"], 6: ["6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"], 9: ["R-1", "R-2", "R-3"]}
-const ALL_TICKETS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3"]
+const CHAPTER_TICKETS := {1: ["1-1", "1-2", "1-3", "1-4", "1-5"], 2: ["2-1", "2-2", "2-3", "2-4"], 3: ["3-1", "3-2", "3-3", "3-4"], 4: ["4-1", "4-2", "4-3", "4-4", "4-5"], 5: ["5-1", "5-2", "5-3", "5-4", "5-5"], 6: ["6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7"], 9: ["R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"]}
+const ALL_TICKETS := ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "2-3", "2-4", "3-1", "3-2", "3-3", "3-4", "4-1", "4-2", "4-3", "4-4", "4-5", "5-1", "5-2", "5-3", "5-4", "5-5", "6-1", "6-2", "6-3", "6-4", "6-5", "6-6", "6-7", "R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"]
 ## The parts of chapter 2 that read better with a word under the value in the shoebox (presentation only).
 const PART_TAG := {"res-box": "box plug", "trimmer": "trimmer", "rheostat": "rheostat", "cap-cer": "ceramic", "cap-ideal": "exact", "1n4148": "diode", "zener-6v-ideal": "ideal Zener"}
 const DIAL_ENGINE := {"OFF": "off", "V": "dcv", "mA": "dca", "Ω": "ohm"}
@@ -1035,6 +1039,14 @@ const REFS_CH9 := {
 	"R-2": {"parts": [["res-cf", 5100, "0.25W", 10, 3, 1], ["res-cf", 3000, "0.25W", 10, 9, 1], ["2n3904", null, "TO92", 18, 10, 0], ["res-cf", 15, "0.25W", 20, 11, 1]],
 		"wires": [[[2, 2], [2, 3], [10, 3]], [[10, 7], [10, 9]], [[10, 7], [16, 7], [16, 11], [19, 11], [19, 10]], [[10, 13], [10, 14], [2, 14]], [[20, 10], [20, 11]], [[20, 15], [2, 15], [2, 14]], [[20, 8], [18, 8], [18, 10]]]},
 	"R-3": {"parts": [["cap-el-hv", 220e-6, "400V", 16, 4, 1]], "wires": [[[16, 2], [16, 4]], [[16, 6], [18, 6], [18, 14]]]},
+	"R-4": {"parts": [["res-cf", 680, "0.25W", 13, 1, 1], ["res-cf", 680, "0.25W", 13, 9, 1], ["1n4148", null, "DO35", 16, 2, 1], ["1n4148", null, "DO35", 16, 7, 1], ["2n3904", null, "TO92", 18, 1, 0], ["2n3906", null, "TO92", 18, 12, 0], ["res-cf", 1, "0.25W", 21, 2, 1], ["res-cf", 1, "0.25W", 21, 7, 1], ["cap-el", 0.001, "16V", 22, 5, 1]],
+		"wires": [[[13, 1], [13, 0]], [[13, 0], [18, 0]], [[18, 0], [18, 1]], [[13, 5], [14, 5], [14, 2], [16, 2]], [[16, 2], [19, 2], [19, 1]], [[16, 6], [16, 7]], [[16, 7], [18, 7]], [[13, 9], [14, 9], [14, 11], [16, 11]], [[16, 11], [19, 11], [19, 12]], [[20, 1], [21, 1], [21, 2]], [[20, 12], [21, 12], [21, 11]], [[21, 6], [21, 7]], [[21, 6], [22, 6], [22, 5]], [[21, 6], [20, 6]], [[22, 7], [22, 8]], [[22, 7], [23, 7]], [[13, 13], [13, 15]], [[13, 15], [18, 15]], [[18, 15], [18, 12]]]},
+	"R-5": {"parts": [["bat-spring", null, "steel", 11, 2, 0]],
+		"wires": [[[9, 2], [11, 2]], [[17, 2], [19, 2]]]},
+	"R-6": {"parts": [["fuse", null, "1A", 13, 2, 1], ["1n4007", null, "DO41", 15, 8, 3], ["1n4007", null, "DO41", 19, 8, 3], ["1n4007", null, "DO41", 15, 14, 3], ["1n4007", null, "DO41", 19, 14, 3], ["cap-el", 0.001, "25V", 21, 4, 1], ["lm7805", null, "TO220", 23, 1, 1]],
+		"wires": [[[13, 2], [12, 2]], [[15, 8], [13, 8]], [[15, 10], [15, 8]], [[19, 8], [19, 6], [12, 6]], [[19, 10], [19, 8]], [[19, 4], [15, 4]], [[21, 4], [19, 4]], [[20, 2], [21, 2], [21, 4]], [[23, 1], [20, 1], [20, 2]], [[22, 8], [22, 4], [21, 4]], [[19, 14], [15, 14]], [[22, 14], [19, 14]], [[23, 14], [22, 14]], [[21, 6], [21, 11], [22, 11], [22, 14]], [[2, 14], [15, 14]], [[23, 3], [14, 3], [14, 5], [21, 5], [21, 6]], [[23, 8], [23, 5]], [[20, 10], [20, 13], [23, 13], [23, 8]]]},
+	"R-7": {"parts": [["res-cf", 220, "0.25W", 9, 5, 1], ["2n2222a", null, "TO92", 8, 10, 0], ["ind-pwr", 0.000047, "0.5A", 4, 2, 0], ["1n5819", null, "DO41", 10, 2, 0], ["cap-el", 0.0000047, "10V", 17, 4, 1]],
+		"wires": [[[2, 2], [4, 2]], [[8, 2], [10, 2]], [[8, 2], [8, 4]], [[8, 4], [12, 4], [12, 10], [10, 10]], [[9, 5], [2, 5], [2, 9]], [[9, 9], [9, 10]], [[9, 9], [7, 9]], [[8, 10], [8, 14]], [[2, 14], [8, 14]], [[8, 14], [17, 14]], [[17, 6], [17, 14]], [[14, 2], [17, 2]], [[17, 2], [20, 2]], [[17, 2], [17, 4]]]},
 }
 
 ## Build the reference design for the open ticket straight through the engine (no UI). Returns true when every step was accepted.
@@ -1060,11 +1072,24 @@ func clear_fault() -> void:
 	for p in _all_parts.duplicate(): if str(p.uid).begins_with("x"): _act("deletePart", [str(p.uid)])
 	_after_edit()
 
+## R-3: unplugged, the HV probe on the anode, the lead on the capacitor, the meter across it (the steps of the repair desk's CB_REPAIR_SAFE hook).
+func _make_set_safe() -> void:
+	set_power(false)
+	for st in [["hv", [14, 7]], ["lead", [16, 4]]]:
+		_act("discharge", [st[1], st[0]])
+		for i in 8: _act("advance", [1])
+		_act("discharge", [null])
+	set_dial("V"); set_probe("red", [16, 4]); set_probe("black", [16, 6])
+	for i in 4: _act("advance", [1])
+	dmm()
+	set_probe("red", null); set_probe("black", null)
+
 func unlock_through(id: String) -> void:
 	for tk in ALL_TICKETS:
 		if tk == id: break
 		if not open_ticket(tk): continue
 		if safety_pending(): read_safety()
+		if tk == "R-3": _make_set_safe()   # the television's edits are refused while it holds charge: the expert's discharge first, as the engine's dischargeActions
 		build_ref(tk); set_power(true)
 		for i in 3: step(FRAME_DT * 1.01)
 		_act("runBench")

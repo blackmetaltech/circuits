@@ -297,12 +297,29 @@ func _fit_paper(p, sc, v) -> void:
 	if bt > p.position.y + 220.0: room = minf(room, bt - p.position.y - 14.0)   # Q9: a long ticket stops above the parts bin and scrolls
 	# hand play 12-01 (R-3): every repair card docks left under the ticket at a fixed top (Q35, Q8, R6); the ticket stops above it and scrolls
 	var rd = bench.repair_desk if "repair_desk" in bench else null
-	if rd != null and is_instance_valid(rd) and rd.panel != null and not rd.safety_modal():
+	if rd != null and is_instance_valid(rd) and rd.panel != null and not rd.safety_modal() and not rd.card_on_ticket():
 		room = minf(room, rd.card_rect(get_viewport().get_visible_rect().size).position.y - p.position.y - 14.0)
 	var frame := 10.0 + 14.0 + 18.0   # the red edge and the margins
 	var h: float = minf(v.get_combined_minimum_size().y, maxf(room - frame, 80.0))
 	if absf(sc.custom_minimum_size.y - h) > 0.5:
 		sc.custom_minimum_size.y = h; p.reset_size()
+	_ticket_fade.call_deferred(p, sc, v)
+
+## Art read 12-07: a long ticket stopped in the middle of a line at the bottom of its scroll box. Over a ticket that scrolls, the last
+## 26 px fade into the paper, so the cut is a fade and not half a line of type.
+func _ticket_fade(p, sc, v) -> void:
+	if not is_instance_valid(p) or not is_instance_valid(sc) or not is_instance_valid(v): return
+	var fade := p.get_node_or_null("TicketFade") as TextureRect
+	var overflow: bool = v.get_combined_minimum_size().y > sc.custom_minimum_size.y + 1.0 and sc.get_v_scroll_bar().value < sc.get_v_scroll_bar().max_value - sc.get_v_scroll_bar().page - 1.0
+	if fade == null:
+		var g := Gradient.new(); g.set_color(0, Color(PAPER.r, PAPER.g, PAPER.b, 0.0)); g.set_color(1, Color(PAPER.r, PAPER.g, PAPER.b, 1.0))
+		var gt := GradientTexture2D.new(); gt.gradient = g; gt.fill_from = Vector2(0, 0); gt.fill_to = Vector2(0, 1); gt.width = 4; gt.height = 32
+		fade = TextureRect.new(); fade.name = "TicketFade"; fade.texture = gt; fade.stretch_mode = TextureRect.STRETCH_SCALE; fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; fade.top_level = true
+		p.add_child(fade)
+		sc.get_v_scroll_bar().value_changed.connect(func(_v): _ticket_fade.call_deferred(p, sc, v))
+	fade.visible = overflow
+	fade.global_position = sc.global_position + Vector2(0, sc.size.y - 26.0); fade.size = Vector2(sc.size.x, 26.0)
 
 ## 0.6 (Tess skipped the wire notes: they stacked to six lines over the board): the ticket shows a note's first two sentences.
 static func _honorific_before(t: String, dot: int) -> bool:

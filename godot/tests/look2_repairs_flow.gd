@@ -143,6 +143,17 @@ func _card_clear(id: String, when: String) -> void:
 				var ir: Rect2 = wb._pose_rect(pose[0], pose[1], pose[2], pose[3], vs.aspect(), pts)
 				var ov := cr.intersection(ir)
 				if ov.get_area() > 400.0: hit.append("%s at %s, view %s: %s by %s" % [_inst_name(inst), str(win), "work" if pose == poses[0] and wb.view == 2 else "1", str(Rect2i(cr)), str(Vector2i(ov.size))])
+	# the newer repairs (R-4 on): the gadget itself is not buried under the card or the ticket: the card covers under half of it
+	if wb.case_node is RepairGadget and (wb.case_node as RepairGadget).kind in ["boombox", "handheld", "vcr", "pager"]:
+		var gb := CableRoute.merged(wb.case_node.body, [], true); var gpts: Array = []
+		for i in 8: gpts.append(wb.case_node.body.global_transform * (gb.position + gb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
+		for win in [Vector2(1280, 800), Vector2(1920, 1080)]:
+			var vs := Vector2(1920.0, 1920.0 / win.aspect()) if win.aspect() < 1920.0 / 1080.0 else Vector2(1080.0 * win.aspect(), 1080.0)
+			ui.fs_win_w = int(win.x); ui.refit(); wb.repair_desk._refresh(true); await _frames(3)
+			var pose: Array = wb.repair_desk.view_pose(wb.work_pose(vs.aspect())) if wb.view == 2 else [wb.g_tgt, wb.g_yaw, wb.g_pitch, wb.g_dist]
+			var gr: Rect2 = wb._pose_rect(pose[0], pose[1], pose[2], pose[3], vs.aspect(), gpts)
+			var covered := wb.repair_desk.card_rect(vs).intersection(gr).get_area() / maxf(gr.get_area(), 1.0)
+			ok(covered < 0.5, "%s %s: the card covers %.0f %% of the gadget at %s (under 50 %%)" % [id, when, covered * 100.0, str(win)])
 	ui.fs_win_w = 0; ui.refit(); wb.repair_desk._refresh(true); await _frames(3)
 	ok(hit.is_empty(), "%s %s: the repair card covers no instrument (nor the isolation transformer) and not the parts bin at 1280x800, 1920x1080 and 2560x1440 (%s)" % [id, when, str(hit)])
 
@@ -163,7 +174,7 @@ func _open(id: String) -> void:
 ## The gadget at its own size: a pocket player is pocket-sized, the board is on the service tray beside it.
 func _size(id: String, lo: Vector3, hi: Vector3) -> void:
 	var gd: RepairGadget = wb.case_node
-	var bb := CableRoute.merged(gd.body, [], true)   # in the gadget's own frame (x across, y up, z front to back)
+	var bb := CableRoute.merged(gd.body, [gd.antenna] if gd.antenna != null else [], true)   # in the gadget's own frame (x across, y up, z front to back); the aerial is measured on its own (_aerial)
 	var ok_size := bb.size.x >= lo.x and bb.size.x <= hi.x and bb.size.y >= lo.y and bb.size.y <= hi.y and bb.size.z >= lo.z and bb.size.z <= hi.z
 	ok(ok_size, "%s: the gadget is its own size, %.0f x %.0f x %.0f mm (between %s and %s)" % [id, bb.size.x * 1000, bb.size.y * 1000, bb.size.z * 1000, str(lo * 1000), str(hi * 1000)])
 	# the board's tray and the gadget do not overlap: no corner of either footprint inside the other
@@ -210,7 +221,7 @@ func _screen_share(gd: RepairGadget) -> float:
 func _views(id: String, open: bool) -> void:
 	var gd: RepairGadget = wb.case_node
 	var vs: Vector2 = wb.get_viewport().get_visible_rect().size
-	wb.set_view(2); await _frames(2)
+	wb.set_view(2); await _frames(40 if open else 2)   # the camera glides: an open case has to be given the time it needs
 	var g := _on_screen(gd.body.global_position + Vector3(0, 0.02, 0))
 	var b := _on_screen(wb.board_centre())
 	var mid := Rect2(vs.x * 0.22, vs.y * 0.05, vs.x * 0.56, vs.y * 0.9)
@@ -220,9 +231,27 @@ func _views(id: String, open: bool) -> void:
 		var marks: Array = []
 		for n in gd.find_children("*", "", true, false): if str(n.name).to_lower().contains("chevron") or str(n.name).to_lower().contains("logo") or n.has_meta("mark"): marks.append(n.name)
 		ok(marks.is_empty(), "%s: no chevron, logo or mark mesh %s" % [id, str(marks)])
-		ok(wb.g_tgt.distance_to(gd.body.global_position) < 0.16 and wb.g_dist < (0.9 if gd.kind == "crt" else 0.45) and mid.has_point(g), "%s closed: the gadget is the hero, in the middle of the frame (%s, camera %.2f m)" % [id, str(g.round()), wb.g_dist])
+		ok(wb.g_tgt.distance_to(gd.body.global_position) < 0.16 and wb.g_dist < (0.9 if gd.kind in ["crt", "boombox", "vcr"] else 0.45) and mid.has_point(g), "%s closed: the gadget is the hero, in the middle of the frame (%s, camera %.2f m)" % [id, str(g.round()), wb.g_dist])
 	else:
-		ok(mid.has_point(g) and mid.grow(vs.x * 0.06).has_point(b), "%s open: the gadget %s and the board %s are both in the frame, clear of the ticket" % [id, str(g.round()), str(b.round())])
+		if gd.kind in ["handheld", "pager"]:
+			# R-5 and R-7 now stand forward, left of the tray, below the cards (12-07 art read: the screen and the text must be big). The headless canvas is
+			# square and its middle band no test of that, so this is judged in the real 16:9 frame: the board is in the middle, the screen (R-5) or the
+			# whole pager (R-7) lies inside the frame, and the card and the ticket cover under 3 % of it. The old centre-point test still holds for the rest.
+			var vs9 := Vector2(1920.0, 1080.0)
+			var pose9: Array = wb.repair_desk.view_pose(wb.work_pose(vs9.aspect()))
+			var gp: Array = []
+			if gd.kind == "handheld":
+				var c9: Vector3 = gd.sprite.global_position; var h9: Vector3 = gd.body.global_transform.basis.x.normalized() * 0.031 * gd.body.scale.x
+				var d9: Vector3 = gd.body.global_transform.basis.z.normalized() * 0.023 * gd.body.scale.x
+				for sx in [-1, 1]: for sz in [-1, 1]: gp.append(c9 + h9 * sx + d9 * sz)
+			else:
+				var gb := CableRoute.merged(gd.body, [], true)
+				for i in 8: gp.append(gd.body.global_transform * (gb.position + gb.size * Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1)))
+			var gr9: Rect2 = wb._pose_rect(pose9[0], pose9[1], pose9[2], pose9[3], vs9.aspect(), gp)
+			var overlap := wb.repair_desk.card_rect(vs9).intersection(gr9).get_area() / maxf(gr9.get_area(), 1.0)
+			ok(mid.grow(vs.x * 0.06).has_point(b) and Rect2(Vector2.ZERO, vs9).encloses(gr9.grow(-2.0)) and overlap < 0.03, "%s open: the board %s is in the middle and the %s %s lies in the 1920x1080 frame, %.1f %% under the card (under 3 %%)" % [id, str(b.round()), "screen" if gd.kind == "handheld" else "pager", str(Rect2i(gr9)), overlap * 100.0])
+		else:
+			ok(mid.has_point(g) and mid.grow(vs.x * 0.06).has_point(b), "%s open: the gadget %s and the board %s are both in the frame, clear of the ticket" % [id, str(g.round()), str(b.round())])
 
 ## The idea cards: open on arrival before anything else, one picture per step, words before the formula, Next through, Skip, replay.
 func _concept(id: String, pics: Array) -> void:
@@ -258,7 +287,7 @@ func _run() -> void:
 	wb = Workbench.new(); root.add_child(wb)
 	await _frames(20)
 	wb.start_job(); await _frames(10)
-	ok(Workbench.BENCH_JOBS.slice(30) == ["R-1", "R-2", "R-3"], "chapter 9 follows 6-7 in the job list")
+	ok(Workbench.BENCH_JOBS.slice(30) == ["R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"], "chapter 9 follows 6-7 in the job list, R-3 then R-4 then R-5 then R-6 then R-7")
 	ok(not wb._ticket_open("R-1"), "R-1 is locked on a fresh campaign (it needs 5-1)")
 	wb.backend.unlock_through("R-1")
 	ok(wb._ticket_open("R-1"), "R-1 opens after the jobs before it")
@@ -266,6 +295,10 @@ func _run() -> void:
 	await _r1()
 	await _r2()
 	await _r3()
+	await _r4()
+	await _r5()
+	await _r6()
+	await _r7()
 	ok(trap.count == 0, "zero script errors in the whole session (%d: %s)" % [trap.count, str(trap.lines.slice(0, 3))])
 	print("\n%d checks, %d failed" % [checks, fails])
 	quit(1 if fails > 0 else 0)
@@ -546,3 +579,331 @@ func _r3() -> void:
 	ok(wb.backend.passed, "R-3: the bench passes (%s)" % wb.note.left(70))
 	ok(ResultCheck.mismatches(wb).is_empty(), "R-3: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
 	await _card("R-3", "fixed")
+	wb.hand_back(); await _frames(70)
+	var nb3 := _find_button("Next job")
+	ok(nb3 != null, "the ticket offers Next job after R-3")
+	if nb3: nb3.pressed.emit()
+	await _frames(10)
+	ok(wb.ticket_id == "R-4", "Next job after R-3 opens R-4 (%s)" % wb.ticket_id)
+
+## ------------------------------------------------------------------------------------------------ "it works" indicators (art read 12-07)
+
+func Workbench_pose(gd: RepairGadget) -> Dictionary: return RepairGadget.OPEN_POSE[gd.kind]
+func _e(m: StandardMaterial3D) -> float: return m.emission_energy_multiplier if m != null and m.emission_enabled else 0.0
+func _pix_on(gd: RepairGadget) -> int:
+	var n := 0
+	for px in gd.pix: if (px as MeshInstance3D).is_visible_in_tree(): n += 1
+	return n
+## the fuse on the board: "open" (broken element in the glass), "intact" (whole wire) or "" (no fuse on the board)
+func _fuse_state() -> String:
+	for u in wb.parts3d:
+		var n: Part3D = wb.parts3d[u]
+		if str(n.part.get("partId", "")) != "fuse": continue
+		var o: Node3D = n.anim.get("fuse_open", null); var w: Node3D = n.anim.get("fuse_ok", null)
+		if o == null or w == null: return "?"
+		return "open" if o.visible and not w.visible else ("intact" if w.visible and not o.visible else "both")
+	return ""
+
+## ------------------------------------------------------------------------------------------------ R-4
+
+func _bar(name: String) -> float:
+	var b = wb.repair_desk.panel.find_child(name, true, false)
+	return float((b as ProgressBar).value) if b is ProgressBar else -1.0
+
+func _r4() -> void:
+	await _arrive("R-4", "boombox")
+	var gd: RepairGadget = wb.case_node
+	await _concept("R-4", ["dc_blind", "coupling", "pushpull"])
+	await _size("R-4", Vector3(0.26, 0.15, 0.09), Vector3(0.34, 0.26, 0.14))
+	await _views("R-4", false)
+	var ab := CableRoute.merged(gd.antenna, [], true)
+	var aerial_len := maxf(ab.size.x, maxf(ab.size.y, ab.size.z))
+	ok(gd.antenna != null and aerial_len >= 0.09 and aerial_len <= 0.14 and minf(ab.size.x, ab.size.z) <= 0.05, "R-4: the aerial is its own rod, %.0f mm long and at most 50 mm across (measured apart from the body)" % (aerial_len * 1000.0))
+	ok(gd.cones.size() == 2 and gd.lamps.size() == 2 and gd.door != null, "R-4: two speaker cones, a level lamp for each and the cassette flap are there")
+	await _card("R-4", "as it came")
+	await _power(true); await _step(1.0)
+	ok(not _g().is_empty() and not bool(_g().works) and float(_g().value) < 0.1 and float(_g().extra) > 1.1 and str(_g().note).contains("silent"), "R-4 closed and playing: the right side is silent, %s V against %s V on the left (%s)" % [str(_g().get("value", "")), str(_g().get("extra", "")), str(_g().get("note", ""))])
+	await _step(0.3)
+	ok(float(gd.shown.get("cone_l", 0.0)) > 0.8 and float(gd.shown.get("cone_r", 1.0)) < 0.1, "R-4 as it came: the left cone moves (%.2f), the right one stands still (%.2f)" % [float(gd.shown.get("cone_l", 0.0)), float(gd.shown.get("cone_r", 1.0))])
+	ok(_e(gd.lamps[0]) > 2.9 and _e(gd.lamps[1]) < 0.1 and bool(gd.shown.get("led_l", false)) and not bool(gd.shown.get("led_r", true)), "R-4 as it came: the L lamp is green and bright (%.1f), the R lamp is dark (%.1f)" % [_e(gd.lamps[0]), _e(gd.lamps[1])])
+	await _card("R-4", "playing, one side quiet")
+	ok(_bar("LevelLeft") > 1.0 and _bar("LevelRight") >= 0.0 and _bar("LevelRight") < 0.1, "R-4: the card's level bars show the left channel up (%.2f) and the right one down (%.2f)" % [_bar("LevelLeft"), _bar("LevelRight")])
+	await _open("R-4")
+	await _frames(40)
+	ok(gd.door.transform.basis.get_euler().length() > 1.2, "R-4 open: the cassette flap stands up")
+	await _views("R-4", true)
+	await _card_clear("R-4", "open")
+	var spk := 0
+	for u in wb.parts3d: if (wb.parts3d[u] as Part3D).anim.has("cone"): spk += 1
+	ok(spk == 2, "R-4: both speakers are on the board, each with a cone that moves (%d)" % spk)
+	# DC volts cannot tell the channels apart (oracle: API-REPAIRS R-4)
+	var al: float = await _meter([8, 6], [11, 15])
+	var ar: float = await _meter([20, 6], [11, 15])
+	var sr: float = await _meter([23, 7], [11, 15])
+	ok(absf(al - 6.02) < 0.05 and absf(ar - 6.00) < 0.05, "R-4: the meter reads %.2f V on AMPL and %.2f V on AMPR (oracle 6.02 and 6.00): DC cannot tell the channels apart" % [al, ar])
+	ok(absf(sr - 0.04) < 0.05, "R-4: the meter on SPKR reads %.3f V (oracle 0.04 V)" % sr)
+	_leads_off()
+	ok(absf(float(_g().value) - 0.078) < 0.01 and absf(float(_g().extra) - 1.2) < 0.1, "R-4: the bench's scope numbers: SPKR %.3f V peak to peak (oracle 0.078), SPKL %.2f V (oracle 1.2)" % [float(_g().value), float(_g().extra)])
+	# the scope's bottom strip keeps its unit: the longest readings fit their half of the strip (art read 12-07: "min -607 m", the V cut off)
+	var strip_ok := true; var longest := ""
+	for ln in ["max -607.0 mV", "min -607.0 mV", "max 38.9 mV", "min -260 mV", "max -12.34 V", "min -999.9 mV"]:
+		var fs: int = wb.scope._screen.strip_fs(ln)
+		var w: float = wb.scope._screen._ui.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if w > 380.0 or fs < 24: strip_ok = false; longest = "%s (%d px font, %.0f px wide)" % [ln, fs, w]
+	ok(strip_ok, "scope strip: even the longest negative mV reading fits its half of the strip with its unit at 24 px or more %s" % longest)
+	ok(wb.repair_desk.arcs_state() == [true, false], "R-4 open as it came: sound arcs over the left speaker only on the board %s" % str(wb.repair_desk.arcs_state()))
+	# wrong fix 1: a fresh resistor in the stage: the dried capacitor stays
+	await _power(false)
+	ok(_swap(_uid_at("res-cf", 13, 1), _item("res-cf", 680, "0.25W", "R"), 13, 1, 1), "R-4: a fresh 680 ohm goes into the stage")
+	await _power(true); await _step(1.0)
+	ok(not bool(_g().works) and str(_g().note).contains("silent"), "R-4 wrong fix (a resistor): the right side is still silent, and it says so: %s" % str(_g().get("note", "")))
+	# wrong fix 2: a 47 uF capacitor: plays at 1 kHz, loses the bass
+	await _power(false)
+	var cap := _uid_at("cap-el", 22, 5)
+	ok(bool(wb.backend.set_value(cap, 47e-6).get("ok", false)), "R-4: a 47 uF capacitor goes in for the dried one")
+	await _power(true); await _step(1.0)
+	wb.run_test(); await _frames(5)
+	var said := "%s %s %s" % [wb.note, str(wb.last_failure), str(wb.backend.last_note)]
+	ok(not wb.backend.passed and said.contains("100 Hz"), "R-4 wrong fix (47 uF): the bench fails the 100 Hz row and says so (%s)" % said.left(140))
+	# right fix: 1000 uF
+	await _power(false)
+	ok(bool(wb.backend.set_value(cap, 1000e-6).get("ok", false)), "R-4: a fresh 1000 uF 16 V capacitor goes in")
+	await _power(true); await _step(1.5)
+	ok(bool(_g().works) and float(_g().value) >= 0.9 and float(_g().value) <= 1.5 and absf(float(_g().ratio) - 1.0) < 0.15, "R-4 right fix: the right side swings %s V, the engine says it works (ratio %s)" % [str(_g().get("value", "")), str(_g().get("ratio", ""))])
+	ok(_e(gd.lamps[0]) > 2.9 and _e(gd.lamps[1]) > 2.9 and wb.repair_desk.arcs_state() == [true, true], "R-4 right fix: both lamps are green and bright (%.1f, %.1f) and both speakers show sound arcs %s" % [_e(gd.lamps[0]), _e(gd.lamps[1]), str(wb.repair_desk.arcs_state())])
+	ok(float(gd.shown.cone_r) > 0.7 and absf(float(gd.shown.cone_r) - float(gd.shown.cone_l)) < 0.15, "R-4 right fix: both cones move with equal swing (left %.2f, right %.2f)" % [float(gd.shown.cone_l), float(gd.shown.cone_r)])
+	if not wb.backend.passed: wb.run_test(); await _frames(5)
+	ok(wb.backend.passed, "R-4: the bench passes (%s)" % wb.note.left(70))
+	ok(ResultCheck.mismatches(wb).is_empty(), "R-4: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
+	await _card("R-4", "fixed")
+	ok(_bar("LevelLeft") > 1.0 and _bar("LevelRight") > 0.8, "R-4 fixed: both level bars are up (%.2f, %.2f)" % [_bar("LevelLeft"), _bar("LevelRight")])
+	wb.hand_back(); await _frames(70)
+	await _step(0.5)
+	ok(wb.case_node.state == "handed" and gd.works and float(gd.shown.cone_r) > 0.7, "R-4 goes back closed and playing on both sides")
+	var nb4 := _find_button("Next job")
+	ok(nb4 != null, "the ticket offers Next job after R-4")
+	if nb4: nb4.pressed.emit()
+	await _frames(10)
+	ok(wb.ticket_id == "R-5", "Next job after R-4 opens R-5 (%s)" % wb.ticket_id)
+
+## ------------------------------------------------------------------------------------------------ R-5 .. R-7 helpers
+
+## Ohms across two pads with the power off (the meter on its ohm range); -1 when it reads over range.
+func _ohms(red: Array, black: Array) -> float:
+	wb.backend.set_dial("Ω"); wb.backend.set_probe("red", red); wb.backend.set_probe("black", black)
+	await _step(0.3)
+	var d: Dictionary = wb.backend.dmm()
+	var txt := str(d.get("text", "")).replace(" ", "")
+	if not txt.is_valid_float(): return -1.0
+	var k := {"mΩ": 1e-3, "Ω": 1.0, "kΩ": 1e3, "MΩ": 1e6}
+	return float(txt) * float(k.get(str(d.get("unit", "Ω")), 1.0))
+
+## every explanation text the bench has for the present state: the failed bench rows' texts and the smoked part's
+func _why_text() -> String:
+	wb.run_test()
+	var t := str(wb.last_failure.get("text", "")) + " " + str(wb.note)
+	for f in wb.backend.last_result.get("failures", []): t += " " + str(f)
+	for e in wb.backend.frame.get("events", []):
+		if e.get("failureId", null) != null:
+			var ex = wb.backend._q("explain", [int(e.failureId)])
+			if ex is Dictionary: t += " " + str(ex)
+	return t
+
+func _sound(on: bool) -> void:
+	wb.set_selector("sound", 1 if on else 0); await _step(1.0)
+
+## ------------------------------------------------------------------------------------------------ R-5
+
+func _r5() -> void:
+	await _arrive("R-5", "handheld")
+	var gd: RepairGadget = wb.case_node
+	await _concept("R-5", ["series_drop", "where_lost"])
+	await _size("R-5", Vector3(0.13, 0.025, 0.06), Vector3(0.17, 0.04, 0.09))   # a wide landscape body (12-07 redesign)
+	await _views("R-5", false)
+	ok(gd.pix.size() > 20 and gd.glass_mat != null and gd.door != null, "R-5: the LCD sprite (%d pixels), its glass and the back half are there" % gd.pix.size())
+	await _card("R-5", "as it came")
+	await _power(true); await _step(1.0)
+	ok(not _g().is_empty() and bool(_g().works) and str(gd.shown.get("lcd", "")) == "on", "R-5 sound off: it plays, the picture is on (%s)" % str(gd.shown.get("lcd", "")))
+	await _sound(true)
+	ok(not bool(_g().works) and absf(float(_g().value) - 2.34) < 0.05 and absf(float(_g().extra) - 2.30) < 0.05, "R-5 sound on: average %s V, lowest %s V (oracle 2.34 and 2.30), it fails" % [str(_g().get("value", "")), str(_g().get("extra", ""))])
+	ok(str(gd.shown.get("lcd", "")) in ["reset", "dim"] and float(gd.shown.get("lcd_bright", 1.0)) < 0.8, "R-5 sound on: the picture dims or resets (%s, light %.2f)" % [str(gd.shown.get("lcd", "")), float(gd.shown.get("lcd_bright", 1.0))])
+	# exact per phase: the engine says whether the game restarts; only then may a frame be blank, and a blank frame is dark, any other is dim
+	var rs: bool = bool(_g().get("resets", false)); var blank_now: bool = bool(gd.shown.get("blank", false))
+	ok(blank_now == false or rs, "R-5 sound on, failing: a blank frame only while the engine reports the restart phase (resets %s, blank %s)" % [str(rs), str(blank_now)])
+	ok((_pix_on(gd) == 0) == blank_now and (blank_now or _pix_on(gd) > 20) and not bool(gd.shown.get("note", true)), "R-5 sound on, failing: the picture shows dimmed except in the blank frame, and no note sign (%d pixels, blank %s)" % [_pix_on(gd), str(blank_now)])
+	ok(absf(_e(gd.glass_mat) - (0.0 if blank_now else 0.9 * 0.25)) < 0.05, "R-5 sound on, failing: the screen is %s (%.2f)" % ["blank" if blank_now else "dim", _e(gd.glass_mat)])
+	var seen_blank := false; var seen_dim := false
+	var t_end := Time.get_ticks_msec() + 2600
+	while Time.get_ticks_msec() < t_end:   # a restart cycle is 0.5 s of wall time: both phases must show when the engine reports restarts, and only dim when it does not
+		await process_frame
+		if bool(gd.shown.get("blank", false)): seen_blank = true
+		else: seen_dim = seen_dim or absf(_e(gd.glass_mat) - 0.9 * 0.25) < 0.05
+	ok(seen_dim and (seen_blank == rs), "R-5 sound on, failing: over a restart cycle the screen is dim%s (dim seen %s, blank seen %s, resets %s)" % [" and blank in turn" if rs else " throughout", str(seen_dim), str(seen_blank), str(rs)])
+	await _card("R-5", "sound on, failing")
+	await _open("R-5"); await _frames(40)
+	var pose5: Array = wb.repair_desk.view_pose(wb.work_pose(1920.0 / 1080.0))
+	var sc_c: Vector3 = gd.sprite.global_position; var sc_h: Vector3 = gd.body.global_transform.basis.x.normalized() * 0.031 * gd.body.scale.x
+	var sc_r: Rect2 = wb._pose_rect(pose5[0], pose5[1], pose5[2], pose5[3], 1920.0 / 1080.0, [sc_c - sc_h, sc_c + sc_h])
+	ok(sc_r.size.x >= 180.0, "R-5 open: the LCD is %.0f px wide at 1920x1080 (at least 180 px, whole screen in view)" % sc_r.size.x)
+	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.05, "R-5 open: the back half is out beside the game, the cells and the spring contact up")
+	await _views("R-5", true)
+	await _card_clear("R-5", "open")
+	var vs0: float = await _meter([2, 2], [22, 2])
+	ok(absf(vs0 - 0.59) < 0.03, "R-5: across the spring with the sound on the meter reads %.3f V (oracle 0.59 V)" % vs0)
+	var vdd: float = await _meter([22, 2], [2, 14])
+	ok(absf(vdd - 2.41) < 0.05, "R-5: VDD to ground with the sound on reads %.3f V (oracle 2.41 V)" % vdd)
+	_leads_off()
+	# wrong fix: a wire across the spring: the supply is fine, but the bench measures the spring itself
+	await _power(false)
+	ok(bool(wb.backend.add_wire([11, 2], [17, 2]).get("ok", false)), "R-5: a wire is put across the spring")
+	await _power(true); await _sound(true)
+	wb.run_test(); await _frames(5)
+	var said := "%s %s %s" % [wb.note, str(wb.last_failure), str(wb.backend.last_note)]
+	ok(not wb.backend.passed and said.to_lower().contains("spring"), "R-5 wrong fix (a jumper): the bench still fails, and names the spring (%s)" % said.left(140))
+	await _power(false)
+	wb.undo(); await _frames(3)
+	# right fix: a gold spring
+	await _power(false)
+	var rv: Dictionary = wb.backend._act("swapVariant", ["x1", "gold"])
+	ok(bool(rv.get("ok", false)), "R-5: the spring is swapped for a gold one (%s)" % str(rv.get("message", "")))
+	await _power(true); await _sound(true); await _step(1.0)
+	ok(bool(_g().works) and absf(float(_g().value) - 2.94) < 0.05, "R-5 right fix: average %s V with the sound on, the engine says it works" % str(_g().get("value", "")))
+	ok(str(gd.shown.get("lcd", "")) == "on" and float(gd.shown.lcd_bright) > 0.95, "R-5 right fix: the picture holds at full light through the beeps")
+	ok(_pix_on(gd) > 20 and _e(gd.glass_mat) > 0.85 and bool(gd.shown.get("note", false)), "R-5 right fix: the screen is bright (%.2f), with the picture (%d pixels) and the note sign" % [_e(gd.glass_mat), _pix_on(gd)])
+	if not wb.backend.passed: wb.run_test(); await _frames(5)
+	ok(wb.backend.passed, "R-5: the bench passes (%s)" % wb.note.left(70))
+	ok(ResultCheck.mismatches(wb).is_empty(), "R-5: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
+	await _card("R-5", "fixed")
+	wb.hand_back(); await _frames(70); await _step(0.5)
+	ok(wb.case_node.state == "handed" and gd.works, "R-5 goes back closed, the picture on")
+	var nb5 := _find_button("Next job")
+	ok(nb5 != null, "the ticket offers Next job after R-5")
+	if nb5: nb5.pressed.emit()
+	await _frames(10)
+	ok(wb.ticket_id == "R-6", "Next job after R-5 opens R-6 (%s)" % wb.ticket_id)
+
+## ------------------------------------------------------------------------------------------------ R-6
+
+func _r6() -> void:
+	await _arrive("R-6", "vcr")
+	var gd: RepairGadget = wb.case_node
+	var dk: RepairDesk = wb.repair_desk
+	await _concept("R-6", ["fuse_opens", "ohms_off"])
+	await _size("R-6", Vector3(0.28, 0.06, 0.18), Vector3(0.36, 0.14, 0.26))
+	await _views("R-6", false)
+	ok(wb.backend.safety_pending(), "R-6: the mains card has to be read first")
+	wb.toggle_power(); await _frames(2)
+	ok(not wb.backend.powered and wb.note.begins_with("Read the safety card"), "R-6: Power is refused before the card is read (%s)" % wb.note.left(60))
+	await _card("R-6", "closed")
+	await _open("R-6"); await _frames(40)
+	ok(dk.card_on_ticket() and not dk.panel.visible, "R-6: the mains card is on the paper ticket; the repair card stands aside while it is unread")
+	ok(wb.iso_box != null and wb.iso_box.visible, "R-6: the isolation box is on the bench")
+	wb.read_safety(); await _frames(5)
+	ok(not wb.backend.safety_pending() and dk.panel.is_visible_in_tree(), "R-6: the card is read, the repair card is back")
+	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.1, "R-6 open: the lid is off, beside the recorder")
+	await _views("R-6", true)
+	await _card_clear("R-6", "open")
+	ok(not bool(wb.backend.place(_item("res-cf", 100, "0.25W", "R"), 2, 2, 0).get("ok", true)), "R-6: nothing can be placed on the mains side (the red square)")
+	await _power(true); await _step(1.0)
+	ok(not _g().is_empty() and not bool(_g().works) and float(_g().value) < 0.5, "R-6 as it came: the 5 V rail reads %s V, dead (%s)" % [str(_g().get("value", "")), str(_g().get("note", ""))])
+	ok(str(gd.shown.get("display", "x")) == "" and not bool(gd.shown.get("led", true)), "R-6 as it came: the display is dark and the tape lamp is off")
+	ok(gd.lcd.text == "" and not bool(gd.shown.get("display_lit", true)), "R-6 as it came: no clock digits on the front display")
+	var fz := 0.0
+	for u in wb.parts3d:
+		var fn: Part3D = wb.parts3d[u]
+		if str(fn.part.get("partId", "")) == "fuse": fz = CableRoute.merged(fn, [], true).size.y
+	ok(fz >= 0.028, "R-6: the fuse stands %.0f mm tall (at least 28 mm: twice the first drawing, side-on to the bench camera)" % (fz * 1000.0))
+	ok(_fuse_state() == "open", "R-6 as it came: the fuse on the board shows its broken element (%s)" % _fuse_state())
+	var raw: float = await _meter([20, 2], [2, 14])
+	ok(absf(raw) < 0.6, "R-6: the meter on RAW reads %.2f V (oracle about 0 V)" % raw)
+	_leads_off(); await _power(false)
+	# each bridge diode read across its own two pins, the set unplugged: exactly one reads as a short (the engine's D3), the others as diodes
+	var shorts := 0; var goods := 0; var reads: Array = []
+	for p in wb.backend.parts:
+		if str(p.partId) != "1n4007": continue
+		var pn: Array = p.get("pins", [])
+		var ra: float = await _ohms([int(pn[0][0]), int(pn[0][1])], [int(pn[1][0]), int(pn[1][1])])
+		var rb2: float = await _ohms([int(pn[1][0]), int(pn[1][1])], [int(pn[0][0]), int(pn[0][1])])
+		reads.append("%.2f/%.2f" % [ra, rb2])
+		if ra >= 0.0 and ra < 5.0 and rb2 >= 0.0 and rb2 < 5.0: shorts += 1
+		elif ra > 100.0 and (rb2 > 100.0 or rb2 < 0.0): goods += 1
+	ok(shorts == 1 and goods == 3, "R-6: of the four bridge diodes one reads as a short both ways and three read as diodes (%d short, %d good: %s ohm)" % [shorts, goods, str(reads)])
+	_leads_off()
+	# wrong fix 1: the fuse only: the shorted diode is still there
+	ok(_swap(_uid_at("fuse", 13, 2), _item("fuse", null, "1A", "FUSE"), 13, 2, 1), "R-6: a new 1 A fuse goes in")
+	await _power(true); await _step(1.0)
+	ok(not bool(_g().works) and not bool(gd.shown.get("led", true)), "R-6 wrong fix (the fuse only): still dead (%s)" % str(_g().get("note", "")))
+	await _power(false)
+	# the diode too, with a 0.4 A fuse: it opens on the switch-on pulses
+	ok(_swap(_uid_at("1n4007", 15, 14), _item("1n4007", null, "DO41", "D"), 15, 14, 3), "R-6: a new 1N4007 goes in for D3")
+	ok(_swap(_uid_at("fuse", 13, 2), _item("fuse", null, "0.4A", "FUSE"), 13, 2, 1), "R-6: a 0.4 A fuse goes in for the 1 A one")
+	await _power(true); await _step(1.0)
+	ok(not bool(_g().works) and _why_text().contains("0.4 A"), "R-6 wrong fix (0.4 A fuse): the rail is dead again, and the explanation says the fuse is rated 0.4 A (%s)" % _why_text().left(160))
+	await _power(false)
+	ok(_swap(_uid_at("fuse", 13, 2), _item("fuse", null, "1A", "FUSE"), 13, 2, 1), "R-6: the 1 A fuse goes back")
+	await _power(true); await _step(1.5)
+	ok(bool(_g().works) and absf(float(_g().value) - 5.0) < 0.15, "R-6 right fix: the 5 V rail reads %s V, the engine says it works" % str(_g().get("value", "")))
+	ok(str(gd.shown.get("display", "")).begins_with("12") and bool(gd.shown.get("led", false)), "R-6 right fix: the display shows the clock (%s) and the tape lamp is on" % str(gd.shown.get("display", "")))
+	ok(gd.lcd.text == "12:00" and bool(gd.shown.get("display_lit", false)) and gd.lcd.modulate.g > 1.5, "R-6 right fix: the front display shows a lit 12:00 (%s, light %.1f)" % [gd.lcd.text, gd.lcd.modulate.g])
+	ok(_fuse_state() == "intact", "R-6 right fix: the new fuse on the board has a whole element (%s)" % _fuse_state())
+	if not wb.backend.passed: wb.run_test(); await _frames(5)
+	ok(wb.backend.passed, "R-6: the bench passes (%s)" % wb.note.left(70))
+	ok(ResultCheck.mismatches(wb).is_empty(), "R-6: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
+	await _card("R-6", "fixed")
+	wb.hand_back(); await _frames(70); await _step(0.5)
+	ok(wb.case_node.state == "handed" and gd.works, "R-6 goes back closed, the display lit")
+	var nb6 := _find_button("Next job")
+	ok(nb6 != null, "the ticket offers Next job after R-6")
+	if nb6: nb6.pressed.emit()
+	await _frames(10)
+	ok(wb.ticket_id == "R-7", "Next job after R-6 opens R-7 (%s)" % wb.ticket_id)
+
+## ------------------------------------------------------------------------------------------------ R-7
+
+func _r7() -> void:
+	await _arrive("R-7", "pager")
+	var gd: RepairGadget = wb.case_node
+	await _concept("R-7", ["inductor_energy", "boost"])
+	await _size("R-7", Vector3(0.07, 0.015, 0.045), Vector3(0.10, 0.035, 0.07))
+	await _views("R-7", false)
+	await _card("R-7", "as it came")
+	await _power(true); await _step(1.0)
+	ok(not _g().is_empty() and not bool(_g().works) and absf(float(_g().value) - 1.23) < 0.05, "R-7 as it came: OUT is %s V, the pager is silent (%s)" % [str(_g().get("value", "")), str(_g().get("note", ""))])
+	ok(str(gd.shown.get("lcd", "x")) == "" and not bool(gd.shown.get("wobble", true)), "R-7 as it came: the LCD is blank and the body does not move")
+	ok(gd.led_halo != null and not gd.led_halo.visible, "R-7 as it came: no glow round the red lamp")
+	ok(_e(gd.glass_mat) < 0.05 and _e(gd.led_mat) < 0.05, "R-7 as it came: the LCD has no backlight (%.2f) and the red lamp is off (%.1f)" % [_e(gd.glass_mat), _e(gd.led_mat)])
+	await _card("R-7", "silent")
+	await _open("R-7"); await _frames(40)
+	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.05, "R-7 open: the back half is off, the cell, coil and board in sight")
+	await _views("R-7", true)
+	await _card_clear("R-7", "open")
+	var vo: float = await _meter([22, 2], [2, 14])
+	ok(absf(vo - 1.23) < 0.05, "R-7: the meter on OUT reads %.3f V (oracle 1.23 V)" % vo)
+	_leads_off(); await _power(false)
+	var rb: float = await _ohms([9, 5], [9, 9])
+	ok(rb > 5e6 or rb < 0.0, "R-7: the base resistor reads %.0f ohm, far over its 220 (oracle 22 M)" % rb)
+	_leads_off()
+	# wrong fix: 47 k: the base current is far too small
+	var rbu := _uid_at("res-cf", 9, 5)
+	ok(bool(wb.backend.set_value(rbu, 47000.0).get("ok", false)), "R-7: a 47 k resistor goes in for the base")
+	await _power(true); await _step(1.0)
+	ok(not bool(_g().works) and not bool(gd.shown.get("wobble", true)), "R-7 wrong fix (47 k): still silent (%s V)" % str(_g().get("value", "")))
+	await _power(false)
+	ok(bool(wb.backend.set_value(rbu, 220.0).get("ok", false)), "R-7: a fresh 220 ohm goes in")
+	await _power(true); await _step(1.5)
+	ok(bool(_g().works) and absf(float(_g().value) - 3.30) < 0.1, "R-7 right fix: OUT is %s V, the engine says it beeps" % str(_g().get("value", "")))
+	ok(str(gd.shown.get("lcd", "")) == "MSG 1" and bool(gd.shown.get("wobble", false)), "R-7 right fix: the LCD shows the message (%s) and the body shakes" % str(gd.shown.get("lcd", "")))
+	ok(gd.led_halo.visible and _e(gd.led_mat) > 3.5, "R-7 right fix: the red lamp glows with a halo round it (lamp %.1f)" % _e(gd.led_mat))
+	var em_mm: float = gd.lcd.pixel_size * float(gd.lcd.font_size) * 1000.0
+	ok(em_mm >= 10.0 and gd.lcd.text == "MSG 1", "R-7 right fix: the 'MSG 1' text is %.1f mm tall (at least 10 mm: about 16 px at the open pose, the old 7.7 mm read 10 px)" % em_mm)
+	ok(float(Workbench_pose(gd).scale) >= 1.0, "R-7 open: the pager stands forward at full size (scale %.2f)" % float(Workbench_pose(gd).scale))
+	ok(absf(_e(gd.glass_mat) - 1.5) < 0.1 and _e(gd.led_mat) > 2.9, "R-7 right fix: the LCD is backlit (%.2f) and the red lamp is on (%.1f)" % [_e(gd.glass_mat), _e(gd.led_mat)])
+	if not wb.backend.passed: wb.run_test()
+	for _w in 900:   # the bench settles 30 ms per step on this job: a Test takes seconds, not frames
+		if wb.backend.passed: break
+		await process_frame
+	ok(wb.backend.passed, "R-7: the bench passes (%s)" % wb.note.left(70))
+	ok(ResultCheck.mismatches(wb).is_empty(), "R-7: the result equals the engine benchResult %s" % str(ResultCheck.mismatches(wb)))
+	await _card("R-7", "fixed")
+	wb.hand_back(); await _frames(70); await _step(0.5)
+	ok(wb.case_node.state == "handed" and gd.works, "R-7 goes back closed, beeping")
