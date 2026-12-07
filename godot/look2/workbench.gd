@@ -429,7 +429,7 @@ func _new_class(cname: String) -> Node3D:
 const DMM_SCALE := 0.55
 ## 12-07 art read (R-4..R-7): the meter stands 6 cm nearer the camera and 4 cm left of the repair view's place: its jacks are then in front of the
 ## parts bin's front wall, so no lead has to cross the bin's tags (look2_bench_frame_flow). Further right cut its display off; further back it overlapped the posts.
-const DMM_GADGET := Vector3(-0.04, 0.0, 0.06)
+const DMM_GADGET := Vector3(-0.05, 0.0, 0.06)
 const DMM_AT := Vector3(0.13, 0, 0.087)   ## 12-06 round 2: in by the case, wholly in frame; a repair's set view moves it 2 cm in (_layout_for_ticket)
 func _instruments() -> void:
 	scope = _new_class("Scope3D"); psu = _new_class("Psu3D"); dmm = _new_class("Dmm3D"); mcu = _new_class("Mcu3D"); fan = _new_class("Fan3D")
