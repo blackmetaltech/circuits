@@ -704,6 +704,16 @@ func _r4() -> void:
 	wb.run_test(); await _frames(5)
 	var said := "%s %s %s" % [wb.note, str(wb.last_failure), str(wb.backend.last_note)]
 	ok(not wb.backend.passed and said.contains("100 Hz"), "R-4 wrong fix (47 uF): the bench fails the 100 Hz row and says so (%s)" % said.left(140))
+	# H38 (hand play 12-07): a hover rebuilds the UI; the ticket must keep the scroll the player gave it
+	var sc38 := wb.ui.find_child("TicketScroll", true, false) as ScrollContainer
+	if sc38 != null and sc38.get_v_scroll_bar().max_value > sc38.size.y + 40.0:
+		sc38.scroll_vertical = 30; await _frames(2)
+		var before38 := sc38.scroll_vertical
+		wb.hover_tip = "x"; wb.changed.emit(); await _frames(6)
+		var sc38b := wb.ui.find_child("TicketScroll", true, false) as ScrollContainer
+		ok(before38 > 0 and sc38b != null and absi(sc38b.scroll_vertical - before38) <= 2, "R-4 (H38): after a hover rebuild the ticket keeps its scroll (%d, was %d)" % [sc38b.scroll_vertical if sc38b != null else -1, before38])
+	else:
+		ok(false, "R-4 (H38): the ticket after a failed test scrolls (max %.0f, height %.0f)" % [sc38.get_v_scroll_bar().max_value if sc38 != null else -1.0, sc38.size.y if sc38 != null else -1.0])
 	# H32 (hand play 12-07): 220 uF plays at 1 kHz (the panel is green) and fails the 100 Hz row; the panel line names its tone and the Test's bass
 	await _power(false)
 	ok(bool(wb.backend.set_value(cap, 220e-6).get("ok", false)), "R-4: a 220 uF capacitor goes in")
@@ -768,6 +778,8 @@ func _sound(on: bool) -> void:
 
 func _r5() -> void:
 	await _arrive("R-5", "handheld")
+	await _frames(3)
+	ok(wb.scope.position.x < -0.09, "R-5 closed (H37/H38): the scope stands in towards the handheld so its header is whole in a 16:9 frame (x %.3f)" % wb.scope.position.x)
 	var gd: RepairGadget = wb.case_node
 	await _concept("R-5", ["series_drop", "where_lost"])
 	await _size("R-5", Vector3(0.13, 0.025, 0.06), Vector3(0.17, 0.04, 0.09))   # a wide landscape body (12-07 redesign)
@@ -791,6 +803,9 @@ func _r5() -> void:
 		if bool(gd.shown.get("blank", false)): seen_blank = true
 		else: seen_dim = seen_dim or absf(_e(gd.glass_mat) - 0.9 * 0.25) < 0.05
 	ok(seen_dim and (seen_blank == rs), "R-5 sound on, failing: over a restart cycle the screen is dim%s (dim seen %s, blank seen %s, resets %s)" % [" and blank in turn" if rs else " throughout", str(seen_dim), str(seen_blank), str(rs)])
+	var heads49 := []
+	for lb in wb.ui.find_children("*", "Label", true, false): if (lb as Label).text.ends_with(" ticket R-5"): heads49.append((lb as Label).text)
+	ok(heads49 == ["Repair ticket R-5"], "R-5 (H49): the repair ticket is headed 'Repair ticket' %s" % str(heads49))
 	await _card("R-5", "sound on, failing")
 	await _open("R-5"); await _frames(40)
 	var pose5: Array = wb.repair_desk.view_pose(wb.work_pose(1920.0 / 1080.0))
@@ -847,6 +862,7 @@ func _r5_by_hand() -> void:
 	ok(wb.hover_tip.begins_with("Battery spring contact"), "R-5 by hand: the pointer on the old spring names it (%s)" % wb.hover_tip)
 	wb._right_click(mid); await _frames(3)
 	ok(wb.backend.parts.size() == n0 - 1 and wb.note.contains("2 wires"), "R-5 by hand: right-click removes the spring and says its two wires went too (%s)" % wb.note.left(90))
+	ok(wb._vacated.size() == 2 and wb.board._marks.size() == 2, "R-5 by hand (H42): the two holes the old spring stood on are marked (%d marks)" % wb.board._marks.size())
 	var tile := {}
 	var names := []
 	for fam in wb.tray_families():
@@ -859,6 +875,7 @@ func _r5_by_hand() -> void:
 	ok(wb.ray_pad(_px(11, 2)) == Vector2i(11, 2), "R-5 by hand: the pointer finds the hole the old spring stood on")
 	wb._left(true, _px(11, 2)); await _frames(3)
 	ok(wb.backend.parts.size() == n0 and wb.note.to_lower().contains("wire each leg"), "R-5 by hand: the spring is put down in the same place, and the note says to wire each leg (%s)" % wb.note.left(80))
+	ok(wb._vacated.is_empty() and wb.board._marks.is_empty() and not wb.note.contains("not on the marked holes"), "R-5 by hand (H42): put on the marked holes, the marks go and no warning is given")
 	var uid := _uid_at("bat-spring", 11, 2)
 	var pl := {}
 	for p in wb.backend.parts: if str(p.uid) == uid: pl = p
@@ -899,6 +916,7 @@ func _schematic_labels(id: String) -> void:
 
 func _r6() -> void:
 	await _arrive("R-6", "vcr")
+	ok(wb.scope.position.x > -0.02, "R-6: the scope is back at its usual place after R-5 (x %.3f)" % wb.scope.position.x)
 	var gd: RepairGadget = wb.case_node
 	var dk: RepairDesk = wb.repair_desk
 	await _concept("R-6", ["fuse_opens", "ohms_off"])
@@ -914,9 +932,31 @@ func _r6() -> void:
 	wb.read_safety(); await _frames(5)
 	ok(not wb.backend.safety_pending() and dk.panel.is_visible_in_tree(), "R-6: the card is read, the repair card is back")
 	ok(gd.door.transform.origin.distance_to(gd._door_closed.origin) > 0.1, "R-6 open: the lid is off, beside the recorder")
+	# H39 (hand play 12-07): Test before any reading did nothing and said nothing; it must always answer
+	wb.note = ""; wb.run_test(); await _frames(3)
+	ok(wb.note.begins_with("Measure it first") and not wb.backend.passed, "R-6 (H39): Test before a reading says what to do first (%s)" % wb.note.left(80))
+	wb.note = ""; wb.backend.set_dial("V"); wb.backend.set_probe("red", [20, 2]); wb.backend.set_probe("black", [2, 14]); await _frames(3)
+	wb.run_test(); await _frames(3)
+	ok(wb.note.begins_with("Measure it first") and wb.note.contains("switch it on"), "R-6 (H39): a volts reading of the switched-off set does not count, and Test says to switch it on (%s)" % wb.note.left(80))
+	_leads_off()
 	await _views("R-6", true)
 	await _card_clear("R-6", "open")
 	ok(not bool(wb.backend.place(_item("res-cf", 100, "0.25W", "R"), 2, 2, 0).get("ok", true)), "R-6: nothing can be placed on the mains side (the red square)")
+	# H41: the two fuse tiles are told apart by their rating; H40: a burnt part's tip names it and says what right-click does
+	var fnames := []
+	for fam in wb.tray_families(): if str(fam.items[0].partId) == "fuse": fnames.append(str(fam.name))
+	ok("Fuse 0.4 A" in fnames and "Fuse 1 A" in fnames, "R-6 (H41): the two fuse tiles carry their rating %s" % str(fnames))
+	var burnt_tip := ""
+	for p in wb.backend.parts:
+		if bool(p.get("smoked", false)) and str(p.partId) == "fuse":
+			var pm := (_px(int(p.pins[0][0]), int(p.pins[0][1])) + _px(int(p.pins[1][0]), int(p.pins[1][1]))) * 0.5
+			wb._set_pick_hl({}); wb._set_pick_hl(wb._pick_item(pm)); burnt_tip = wb.hover_tip
+	ok(burnt_tip.begins_with("Fuse 1 A, burnt: right-click fits a new one"), "R-6 (H40): the burnt fuse's tip names it and says what right-click does (%s)" % burnt_tip.left(70))
+	# H45: a stale tip goes when the pointer is on bare table
+	wb._set_pick_hl({}); wb.hover_tip = "Fuse 1 A, $0.08 each: click picks it"
+	var mm45 := InputEventMouseMotion.new(); mm45.position = Vector2(get_root().get_visible_rect().size.x * 0.5, 4.0)
+	wb._unhandled_input(mm45); await _frames(2)
+	ok(wb.hover_tip == "", "R-6 (H45): the tray tip does not stay when the pointer is off the tray (%s)" % wb.hover_tip.left(30))
 	await _power(true); await _step(1.0)
 	ok(not _g().is_empty() and not bool(_g().works) and float(_g().value) < 0.5, "R-6 as it came: the 5 V rail reads %s V, dead (%s)" % [str(_g().get("value", "")), str(_g().get("note", ""))])
 	ok(str(gd.shown.get("display", "x")) == "" and not bool(gd.shown.get("led", true)), "R-6 as it came: the display is dark and the tape lamp is off")
@@ -946,6 +986,9 @@ func _r6() -> void:
 	ok(_swap(_uid_at("fuse", 13, 2), _item("fuse", null, "1A", "FUSE"), 13, 2, 1), "R-6: a new 1 A fuse goes in")
 	await _power(true); await _step(1.0)
 	ok(not bool(_g().works) and not bool(gd.shown.get("led", true)), "R-6 wrong fix (the fuse only): still dead (%s)" % str(_g().get("note", "")))
+	# H43: the burnt diode's own explanation reaches the ticket; the generic "arrived burnt" line does not hold the slot
+	wb.run_test(); await _frames(5)
+	ok(str(wb.last_failure.get("text", "")).contains("1N4007") and str(wb.last_failure.get("text", "")).contains("Replace it, and the fuse") and not str(wb.last_failure.get("title", "")).contains("arrived burnt"), "R-6 (H43): fuse only, Test names the burnt diode and the fuse (%s)" % str(wb.last_failure.get("text", "")).left(80))
 	await _power(false)
 	# the diode too, with a 0.4 A fuse: it opens on the switch-on pulses
 	ok(_swap(_uid_at("1n4007", 15, 14), _item("1n4007", null, "DO41", "D"), 15, 14, 3), "R-6: a new 1N4007 goes in for D3")
@@ -956,6 +999,8 @@ func _r6() -> void:
 	ok(_swap(_uid_at("fuse", 13, 2), _item("fuse", null, "1A", "FUSE"), 13, 2, 1), "R-6: the 1 A fuse goes back")
 	await _power(true); await _step(1.5)
 	ok(bool(_g().works) and absf(float(_g().value) - 5.0) < 0.15, "R-6 right fix: the 5 V rail reads %s V, the engine says it works" % str(_g().get("value", "")))
+	var st6: Array = wb.repair_desk._status()
+	ok(str(st6[1]).count("the 5 V rail reads") + str(st6[1]).count("The 5 V rail reads") == 1, "R-6 (H44): the panel says the rail reading once (%s)" % str(st6[1]).left(120))
 	ok(str(gd.shown.get("display", "")).begins_with("12") and bool(gd.shown.get("led", false)), "R-6 right fix: the display shows the clock (%s) and the tape lamp is on" % str(gd.shown.get("display", "")))
 	ok(gd.lcd.text == "12:00" and bool(gd.shown.get("display_lit", false)) and gd.lcd.modulate.g > 1.5, "R-6 right fix: the front display shows a lit 12:00 (%s, light %.1f)" % [gd.lcd.text, gd.lcd.modulate.g])
 	ok(_fuse_state() == "intact", "R-6 right fix: the new fuse on the board has a whole element (%s)" % _fuse_state())

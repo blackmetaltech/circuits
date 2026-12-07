@@ -400,10 +400,22 @@ var _readout: Label
 var _meter: Label
 var _ctl_plate: Control
 
+## H38 (hand play 12-07): every hover changes the tip, the bench says "changed" and the whole UI is built again; the ticket lost its scroll each time.
+## The scroll stays when the same job is rebuilt (a new job, or a ticket closed and opened again, starts at the top).
+var _keep_scroll := 0
+var _result_forget := false   ## set by a new Test: its result is scrolled to again
+func forget_result() -> void: _result_forget = true
+var _keep_scroll_job := ""
 func _rebuild() -> void:
+	var old_sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
+	var job_now := "%s|%s" % [bench.mode, bench.ticket_id]
+	if old_sc != null and is_instance_valid(old_sc): _keep_scroll = old_sc.scroll_vertical; _keep_scroll_job = job_now
+	elif _keep_scroll_job != job_now: _keep_scroll = 0
+	_restore_scroll.call_deferred(_keep_scroll, job_now)
 	if _root: _root.queue_free()
 	_root = Control.new(); add_child(_root); _root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_spec_vals.clear(); _result_sig = ""; _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
+	_spec_vals.clear(); if _keep_scroll_job != job_now or _result_forget: _result_sig = ""   # the Test result is scrolled to once, not on every rebuild (H38)
+	_result_forget = false; _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
 	if bench.mode == "title": _title(); return
 	if schem:
 		var sv := SchematicView.new(); sv.bench = bench; sv.ui = self; _root.add_child(sv); sv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -512,7 +524,8 @@ func _job_card() -> void:
 	var v := _paper(Vector2(30, 26), 430)
 	_card_cap = 0.0
 	var head := HBoxContainer.new(); v.add_child(head)
-	var h1 := _ink(head, "Repair ticket %s" % str(t.get("id", "")), 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var kind_word := "Exam" if bool(t.get("eb", false)) else ("Repair" if bool(bench.backend.bench_q.get("fault", false)) else "Job")   # H49: every ticket was headed "Repair ticket"
+	var h1 := _ink(head, "%s ticket %s" % [kind_word, str(t.get("id", ""))], 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)
 	_ink(v, str(t.get("title", "")), 28, INK, f_semi, false)
 	if bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done:
@@ -990,6 +1003,12 @@ func _refresh_live() -> void:
 	if rsig != _result_sig:
 		_result_sig = rsig
 		if rsig != "": _reveal_results.call_deferred()
+
+func _restore_scroll(v: int, job: String) -> void:
+	if v <= 0: return
+	for i in 3: await get_tree().process_frame
+	var sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null and is_instance_valid(_root) else null
+	if sc != null and "%s|%s" % [bench.mode, bench.ticket_id] == job: sc.scroll_vertical = v
 
 ## H23 (hand play 12-06, 4-4 and 5-4): after a Test the result rows sat below the fold of the ticket. Once the new values are laid out the ticket scrolls so
 ## that its last result row is in view, or its first one when the rows are taller than the box.

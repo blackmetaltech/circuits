@@ -79,3 +79,18 @@ describe('H36 R-7 idea card: the coil text agrees with V x t / L', () => {
     expect(s.text).toContain(`${ideal.toFixed(1)} mA`); expect(s.text).toMatch(/69\.\d mA/); expect(s.text).toMatch(/resistance of the coil/);
   });
 });
+
+describe('H46: leaving a job in the middle keeps the half-built board for the next visit', () => {
+  it('a board edited and left comes back on the next open of the same job, once, and a board left as it arrived parks nothing', () => {
+    const e = open('R-5');
+    ok(e, 'closeTicket'); expect((e.state as NodeState).progress.parked).toBeUndefined();   // untouched: nothing to keep
+    ok(e, 'openTicket', 'R-5');
+    ok(e, 'deletePart', 'x1'); ok(e, 'placePart', 'bat-spring', null, 'steel', 11, 2, 0, false); ok(e, 'wire', [9, 2], [11, 2]);
+    ok(e, 'closeTicket');
+    const r = ok(e, 'openTicket', 'R-5'); expect(r.message).toMatch(/your unfinished board is back/i);
+    const b = q(e, 'board'); expect(b.parts.some((p: any) => p.uid === 'x1')).toBe(false); expect(b.parts.some((p: any) => p.partId === 'bat-spring' && p.x === 11)).toBe(true);
+    expect(b.wires.some((w: any) => !w.fixed && JSON.stringify(w.path).includes('[9,2]'))).toBe(true);
+    ok(e, 'closeTicket'); expect((e.state as NodeState).progress.parked?.['R-5']).toBeDefined();
+    ok(e, 'openTicket', 'R-5'); expect(e.act('undo', []).ok).toBe(false);   // the undo history is not kept, only the board
+  });
+});
