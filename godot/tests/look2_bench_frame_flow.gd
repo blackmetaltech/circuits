@@ -55,6 +55,13 @@ func _leads_clear(wb: Workbench, t: String) -> void:
 			var bad := BenchFrame.leads_over_tags(wb, asp)
 			ok(bool(r1.get("ok", false)) and bool(r2.get("ok", false)) and bad.is_empty(), "%s %.2f: the meter's leads (%s) cross no bin tag %s" % [t, asp, st[0], str(bad)])
 
+## 12-07 art read 4: on R-4 to R-7 the meter's body covers no bin tag at 16:9 and 1.6 (it hid the right-hand column).
+func _meter_clear(wb: Workbench, t: String) -> void:
+	for asp: float in [1920.0 / 1080.0, 1.6]:
+		_pose(wb, asp); root.size = Vector2i(1920, int(1920.0 / asp)); await process_frame
+		var bad := BenchFrame.meter_over_tags(wb, asp)
+		ok(bad.is_empty(), "%s %.2f: the meter's body covers no bin tag %s" % [t, asp, str(bad)])
+
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	var wb := Workbench.new(); root.add_child(wb)
@@ -106,7 +113,7 @@ func _initialize() -> void:
 			ok(br.position.x >= 0.0 and br.end.x <= 1900.0 and br.end.y <= h - 110.0 and not (br.position.x < 480.0 and br.position.y < 450.0), "%s: the board is inside the frame, clear of the ticket (x %d-%d, y %d-%d)" % [tag, br.position.x, br.end.x, br.position.y, br.end.y])
 			ok(br.size.x >= (270.0 if tv else 340.0) and (pr.size == Vector2.ZERO or br.grow(2.0).encloses(pr)), "%s: board %d px wide (%d %% of the frame width); the circuit is %d %% of the board" % [tag, br.size.x, br.size.x / 19.2, pr.get_area() * 100.0 / br.get_area()])
 			if asp > 1.7: aims[t] = wb.g_tgt
-		if t in ["R-4", "R-5", "R-6", "R-7"]: await _leads_clear(wb, t)
+		if t in ["R-4", "R-5", "R-6", "R-7"]: await _leads_clear(wb, t); await _meter_clear(wb, t)
 	var xs := {}
 	for t in aims: xs[snappedf((aims[t] as Vector3).x - wb.board_centre().x, 0.002)] = true
 	ok(xs.size() >= 3, "the aim is per job: %d different aim points across %d jobs" % [xs.size(), aims.size()])

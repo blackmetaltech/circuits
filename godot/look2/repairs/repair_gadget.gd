@@ -253,7 +253,7 @@ func _tray() -> void:
 	for sx in [-1, 1]: for sz in [-1, 1]: _screw(service, Vector3(sx * (w * 0.5 - 0.006), Y_MAT + size.y + 0.0004, sz * (d * 0.5 - 0.006)))
 	MeshKit.add(service, MeshKit.rounded_box(Vector3(w * 0.8, 0.009, 0.0008), 0.0004), MeshKit.mat(Color(0.03, 0.03, 0.03), 0.7), Vector3(0, Y_MAT + size.y * 0.55, d * 0.5 + 0.0002))
 	var warn := "LIVE CHASSIS: USE THE ISOLATION TRANSFORMER" if crt else ("MAINS SIDE SHUT: ISOLATION BOX" if kind == "vcr" else "SERVICE TRAY   ESD SAFE")
-	MeshKit.label(service, warn, 0.000058, Vector3(0.0 if crt else w * float({"boombox": -0.22, "handheld": 0.27}.get(kind, 0.17)), Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
+	MeshKit.label(service, warn, 0.000058, Vector3(0.0 if crt else w * float({"boombox": -0.22, "handheld": 0.22}.get(kind, 0.17)), Y_MAT + size.y * 0.55, d * 0.5 + 0.0009), Color(0.95, 0.90, 0.78), false, Vector3.ZERO)
 	service.visible = false
 	lid = Node3D.new(); add_child(lid)   # the base case's API wants a lid; this one has none to move
 

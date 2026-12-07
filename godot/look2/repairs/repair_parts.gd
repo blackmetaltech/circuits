@@ -153,17 +153,17 @@ static func fuse(n: Part3D) -> void:
 	keep.append(n._body(PartsLab._cylmesh(gr, glen), glass, Vector3(cx, gy, zc)))
 	keep.append(PartsLab._cyl(n, gr + 0.0004, cap, capm, Vector3(cx, y0 + cap * 0.5, zc), Vector3.ZERO, 24))
 	keep.append(PartsLab._cyl(n, gr + 0.0004, cap, capm, Vector3(cx, ytop - cap * 0.5, zc), Vector3.ZERO, 24))
-	var tin := MeshKit.mat(Color(0.93, 0.95, 0.98), 0.35, 0.0, {"emission": Color(0.90, 0.93, 0.98), "emission_energy": 1.1, "normal": 0.0, "rough_tex": false})   # a bright silver wire: a metal one reflects the dark bench and vanishes in the glass, so it is lit from within
+	var tin := MeshKit.mat(Color(0.80, 0.83, 0.88), 0.35, 0.0, {"emission": Color(0.72, 0.76, 0.84), "emission_energy": 0.7, "normal": 0.0, "rough_tex": false})   # a bright silver wire: a metal one reflects the dark bench and vanishes in the glass, so it is lit from within
 	var wy0 := y0 + cap; var wy1 := ytop - cap
 	var ok_wire := Node3D.new(); n.add_child(ok_wire)   # whole: one straight bright wire from cap to cap
-	MeshKit.add(ok_wire, MeshKit.tube(PackedVector3Array([Vector3(cx, wy0, zc), Vector3(cx, wy1, zc)]), 0.0016, 8), tin)
+	MeshKit.add(ok_wire, MeshKit.tube(PackedVector3Array([Vector3(cx, wy0, zc), Vector3(cx, wy1, zc)]), 0.0010, 8), tin)
 	var open_el := Node3D.new(); n.add_child(open_el)   # opened: two burnt stubs with a gap, soot round the gap
 	var burnt := MeshKit.mat(Color(0.04, 0.035, 0.03), 0.8, 0.2)
 	for sd in [-1, 1]:   # each stub: bright wire out of its cap, blackened over its last 2 mm; the two stubs leave a 5 mm gap (about 24 px at 1080p)
 		var wy: float = wy0 if sd < 0 else wy1; var up: float = 1.0 if sd < 0 else -1.0
-		MeshKit.add(open_el, MeshKit.tube(PackedVector3Array([Vector3(cx, wy, zc), Vector3(cx + up * 0.0003, wy + up * 0.0060, zc)]), 0.0016, 8), tin)
-		MeshKit.add(open_el, MeshKit.tube(PackedVector3Array([Vector3(cx + up * 0.0003, wy + up * 0.0060, zc), Vector3(cx + up * 0.0006, wy + up * 0.0080, zc + 0.0003)]), 0.0016, 8), burnt)
-	var soot := MeshKit.mat(Color(0.03, 0.03, 0.035, 0.55), 0.95, 0.0, {"alpha": 0.55, "normal": 0.0, "rough_tex": false})
+		MeshKit.add(open_el, MeshKit.tube(PackedVector3Array([Vector3(cx, wy, zc), Vector3(cx + up * 0.0003, wy + up * 0.0060, zc)]), 0.0010, 8), tin)
+		MeshKit.add(open_el, MeshKit.tube(PackedVector3Array([Vector3(cx + up * 0.0003, wy + up * 0.0060, zc), Vector3(cx + up * 0.0006, wy + up * 0.0080, zc + 0.0003)]), 0.0010, 8), burnt)
+	var soot := MeshKit.mat(Color(0.02, 0.02, 0.025, 0.70), 0.95, 0.0, {"alpha": 0.70, "normal": 0.0, "rough_tex": false})
 	MeshKit.add(open_el, PartsLab._cylmesh(gr * 0.96, 0.0075), soot, Vector3(cx, gy, zc))   # the soot band on the glass round the gap (see-through: the gap shows)
 	for k in [ok_wire, open_el]: for c in (k as Node3D).get_children(): c.set_meta("keep_look", true)
 	for c in keep: (c as Node).set_meta("keep_look", true)

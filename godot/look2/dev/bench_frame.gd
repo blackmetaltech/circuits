@@ -106,6 +106,20 @@ static func leads_over_tags(wb: Workbench, asp: float) -> Array:
 		if hit: out.append(k)
 	return out
 
+## 12-07 (art read 4): the bin tags the meter's body covers on screen (the right-hand column was cut by the nearer meter). Tag indexes; empty is clear.
+static func meter_over_tags(wb: Workbench, asp: float) -> Array:
+	var out: Array = []
+	var hull := dmm_hull(wb, asp)
+	var tags := tag_rects(wb, asp)
+	for i in tags.size():
+		var r: Rect2 = tags[i]
+		var poly := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+		for q in Geometry2D.intersect_polygons(hull, poly):
+			var a := 0.0
+			for j in q.size(): a += (q[j] as Vector2).cross(q[(j + 1) % q.size()]) * 0.5
+			if absf(a) > 4.0: out.append(i); break
+	return out
+
 ## Em height (canvas px, 1920 wide) of each bin tag's text at the camera's pose.
 static func tag_px(wb: Workbench, asp: float) -> Array:
 	var out: Array = []

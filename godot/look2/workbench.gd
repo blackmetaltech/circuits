@@ -429,7 +429,7 @@ func _new_class(cname: String) -> Node3D:
 const DMM_SCALE := 0.55
 ## 12-07 art read (R-4..R-7): the meter stands 6 cm nearer the camera and 4 cm left of the repair view's place: its jacks are then in front of the
 ## parts bin's front wall, so no lead has to cross the bin's tags (look2_bench_frame_flow). Further right cut its display off; further back it overlapped the posts.
-const DMM_GADGET := Vector3(-0.05, 0.0, 0.06)
+const DMM_GADGET := Vector3(-0.05, 0.0, 0.14)
 const DMM_AT := Vector3(0.13, 0, 0.087)   ## 12-06 round 2: in by the case, wholly in frame; a repair's set view moves it 2 cm in (_layout_for_ticket)
 func _instruments() -> void:
 	scope = _new_class("Scope3D"); psu = _new_class("Psu3D"); dmm = _new_class("Dmm3D"); mcu = _new_class("Mcu3D"); fan = _new_class("Fan3D")
@@ -877,8 +877,8 @@ func _layout_for_ticket() -> void:
 	# cannot reach it
 	if sort_box:
 		var crt_job := repair_desk != null and repair_desk.right_bin()   # the television and the newer repairs: a tall card on the left, the bin on the right
-		sort_box.position = REPAIR_BIN_AT if crt_job else SORT_BOX_AT; sort_box.rotation_degrees.y = REPAIR_BIN_YAW if crt_job else 6.0
-		sort_box.front_z = REPAIR_BIN_AT.z if crt_job else SortBox.FRONT_Z; sort_box.position.z = sort_box.front_z - (sort_box.rows * SortBox.CD + SortBox.WALL) * 0.5
+		sort_box.position = (REPAIR_BIN_AT + (REPAIR_BIN_GADGET if not repair_desk.is_crt() else Vector3.ZERO)) if crt_job else SORT_BOX_AT; sort_box.rotation_degrees.y = REPAIR_BIN_YAW if crt_job else 6.0
+		sort_box.front_z = (REPAIR_BIN_AT.z + (REPAIR_BIN_GADGET.z if not repair_desk.is_crt() else 0.0)) if crt_job else SortBox.FRONT_Z; sort_box.position.z = sort_box.front_z - (sort_box.rows * SortBox.CD + SortBox.WALL) * 0.5
 	if mcu: mcu.position = Vector3(-0.21, 0.003, -0.08); mcu.rotation_degrees.y = 20.0   # Sigrid: behind-left of the case, not in the foreground over the rail
 
 ## Drawer rows: the ticket's shoebox (job) or the whole catalogue (free bench), grouped by kind.
@@ -2701,6 +2701,8 @@ func _end_name(pad: Vector2i) -> String:
 const SORT_BOX_AT := Vector3(-0.154, 0.0, 0.127)   ## front left of the case, below the ticket at 1280x800
 const REPAIR_BIN_AT := Vector3(0.115, 0.0, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
 const REPAIR_BIN_YAW := -6.0
+## 12-07 art read 4: on the gadget jobs (not the television) the bin stands this far left and back so the nearer meter does not cover its right-hand column of tags.
+const REPAIR_BIN_GADGET := Vector3(-0.025, 0.0, 0.0)
 const REPAIR_ISO_AT := Vector3(-0.14, 0.0, -0.01)## R-3: the isolation transformer left of the tray
 const REPAIR_ISO_VCR := Vector3(-0.15, 0.0, 0.180)   ## R-6: left of the tray, in front of it, below the repair card (12-07: further back it stood over the recorder's display and tape slot, and on the right it covered the bin's tags)
 const REPAIR_ISO_YAW := 30.0
