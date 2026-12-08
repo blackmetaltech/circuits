@@ -18,7 +18,9 @@ func _frames(n: int) -> void:
 	for i in n: await process_frame
 
 func _open(t: String) -> void:
-	OS.set_environment("CB_L2_TICKET", t); wb.backend.unlock_through(t); wb.start_job(t); await _frames(5)
+	OS.set_environment("CB_L2_TICKET", t); wb.backend.unlock_through(t)
+	wb.start_job(t); await _frames(5)
+	wb.backend.open_ticket(t); wb.sync_board(); wb.changed.emit(); await _frames(3)   # a restart: an exam's locked numbers (kept since round 2, C1) from an earlier check do not carry into this one
 	if wb.primer != null and is_instance_valid(wb.primer): wb.primer.skip(); await _frames(3)
 	wb.open_case(); await create_timer(1.2).timeout; await _frames(10)
 
@@ -176,6 +178,29 @@ func _passed(t: String, w: int, h: int) -> void:
 	ok(hb.size() == 1 and (hb[0] as Control).get_global_rect().end.y <= view.end.y + 1.0, "%s: and so is the way out" % tag)
 	ok(wb.find_child("CoachLine", true, false) == null, "%s: no coach line on a passed ticket" % tag)
 
+## C4 (first-timer 12-08, 1-3): after a failed Test the ticket scrolls so that the coach line (which carries the cause) and the failure both stay in view when they fit
+## in the box together. When they do not, the failure stays whole (H26, _why) and the coach line, which says the same cause, may scroll off.
+func _failed(t: String, w: int, h: int, drop_idx: int) -> void:
+	root.size = Vector2i(w, h); await _frames(4)
+	await _open(t); await _lines(t)
+	wb.backend.delete_part(str(wb.backend.parts[drop_idx].uid)); wb.sync_board(); await _frames(5)
+	wb.run_test(); await _frames(10); await create_timer(0.8).timeout; await _frames(10)
+	var tag := "%s %dx%d (part %d out)" % [t, w, h, drop_idx]
+	var sc := _scroll(); var cl := wb.find_child("CoachLine", true, false) as Control
+	var ft := wb.find_child("FailTitle", true, false) as Control; var fx := wb.find_child("FailText", true, false) as Control
+	ok(sc != null and cl != null and ft != null and fx != null, "%s: the coach line and the failure are on the ticket" % tag)
+	if sc == null or cl == null or ft == null or fx == null: return
+	var view := sc.get_global_rect()
+	var inside := func(c: Control) -> bool:
+		var r := c.get_global_rect(); return r.position.y >= view.position.y - 1.0 and r.end.y <= view.end.y + 1.0
+	var row := cl.get_parent() as Control
+	var last := wb.find_child("FailWhy", true, false) as Control
+	if last == null or not last.is_visible_in_tree(): last = fx
+	var span := last.get_global_rect().end.y - row.get_global_rect().position.y
+	if span <= view.size.y - 8.0: ok(inside.call(row), "%s: the coach line is whole inside the visible part (%d..%d, box %d..%d)" % [tag, int(row.get_global_rect().position.y), int(row.get_global_rect().end.y), int(view.position.y), int(view.end.y)])
+	ok(inside.call(ft) and inside.call(last), "%s: the whole failure is in view" % tag)
+
+
 func _initialize() -> void:
 	OS.set_environment("CB_NOSAVE", "1"); OS.set_environment("CB_PRIMERS_SEEN", "all"); OS.set_environment("CB_MUTE", "1")
 	wb = Workbench.new(); root.add_child(wb)
@@ -189,7 +214,8 @@ func _main() -> void:
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
 		for t in ["1-5", "2-4", "3-4", "4-5", "5-5", "6-7"]: await _exam(t, sz.x, sz.y)
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
-		for t in ["1-1"]: await _passed(t, sz.x, sz.y)
+		for t in ["1-1", "1-2", "3-2"]: await _passed(t, sz.x, sz.y)
+		await _failed("1-3", sz.x, sz.y, 1)
 	for t in ["5-5", "6-7"]: await _retry(t)
 	for sz in [Vector2i(1280, 800), Vector2i(1920, 1080)]:
 		for i in [3, 4, 5]: await _why("5-4", sz.x, sz.y, i)

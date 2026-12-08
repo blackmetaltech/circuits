@@ -37,7 +37,7 @@ func _px(x: int, y: int) -> Vector2: return wb.cam.unproject_position(wb.board.p
 ## the engine's current step text
 func _engine_cur() -> String:
 	var cv: Dictionary = wb.backend.coach_view()
-	return str(cv.steps[cv.cur].text) if int(cv.cur) >= 0 else ""
+	return BenchUI.coach_wording(wb.ticket_id, str(cv.steps[cv.cur].id), str(cv.steps[cv.cur].text)) if int(cv.cur) >= 0 else ""
 
 func _in_view(c: Control) -> bool:
 	var sc := _scroll()
@@ -97,7 +97,7 @@ func _first_job(w: int, h: int) -> void:
 	if _line() == null: ok(false, "%s: the line is still there after the first step" % tag); return
 	var l1 := _line().text
 	ok(l1 != l0 and not l1.contains("sorting box"), "%s: the line changed after the first step (%s)" % [tag, l1.left(60)])
-	ok(BenchUI.nb_units(BenchUI._two_sentences(_engine_cur())) == l1, "%s: and it is the engine's current step (%s | %s)" % [tag, l1.left(40), _engine_cur().left(40)])
+	ok(l1.contains("right-click the LED") and l1.contains("Test (Enter)") and not l1.contains("Ctrl+Z"), "%s: with the resistor in, the LED that arrived burnt is the next thing (%s)" % [tag, l1.left(70)])
 
 ## R-6: the line at the start (a burnt fuse and diode), then the capacitor warning step once those are replaced and the power is on
 func _r6(w: int, h: int) -> void:
@@ -122,6 +122,67 @@ func _exam() -> void:
 	for id in ["1-5", "4-5"]:
 		await _open(id, 1280, 800)
 		_coach_ok(id + " exam")
+
+## Round 2 (first-timer 12-08, C2 and C6): no coach step tells the player to do what only the classic stall did (pick up leads by their tips, clip, press the bench button,
+## the shoebox). Every step of every job is read through the new look's wording.
+const CLASSIC := ["pick up", "metal tip", "by their", "lead by", "Clip the scope", "clip the scope", "Clip a meter", "clip a meter", "clip the meter", "Clip the meter", "bench button", "shoebox", "textbook box"]
+func _wording() -> void:
+	OS.set_environment("CB_L2_TICKET", "R-7")
+	if wb != null and is_instance_valid(wb): wb.queue_free()
+	await _frames(2)
+	wb = Workbench.new(); root.add_child(wb); await _frames(20)
+	wb.backend.unlock_through("R-7")
+	var changed := 0; var left := []
+	for id in Workbench.BENCH_JOBS:
+		if not wb.backend.open_ticket(id): continue
+		if wb.backend.safety_pending(): wb.read_safety()
+		var cv: Dictionary = wb.backend.coach_view()
+		for st in cv.steps:
+			var raw := str(st.text); var neu := BenchUI.coach_wording(id, str(st.id), raw)
+			if neu != raw: changed += 1; print("  reworded %s %s" % [id, st.id])
+			for w in CLASSIC: if neu.contains(w): left.append("%s %s: '%s'" % [id, st.id, w])
+	ok(left.is_empty(), "no coach step in the new look names a classic-stall gesture (%s)" % str(left.slice(0, 4)))
+	ok(changed >= 12, "the wording changed for %d steps" % changed)
+	var w14 := BenchUI.coach_wording("1-4", "open-circuit", "x")
+	ok(w14.contains("Press M") and w14.contains("red") and w14.contains("black") and w14.contains("VP") and w14.contains("GND"), "1-4: the open-circuit step says M, then a hole for red and one for black (%s)" % w14)
+	ok(BenchUI.coach_wording("1-1", "run-bench", "The ticket wants 10 to 20 mA. Press the bench button to run the formal test.").contains("Press Test (Enter)"), "1-1: the test step names the Test key")
+
+## C3: after a failed test the line carries the failure's cause until the board changes
+func _failed_line() -> void:
+	await _open("1-3", 1280, 800)
+	var before := _line().text if _line() != null else ""
+	wb.backend.build_ref("1-3"); wb.sync_board(); await _frames(5)
+	wb.backend.delete_part(str(wb.backend.parts[wb.backend.parts.size() - 1].uid)); wb.sync_board(); await _frames(5)
+	var seen := []
+	for k in 3:
+		wb.run_test(); await _frames(10); await create_timer(0.8).timeout; await _frames(10)
+		var fl := wb.last_failure
+		var cause := str(fl.get("text", ""))
+		var cut := cause.find(". ")
+		var first := cause.substr(0, cut + 1) if cut > 0 else cause
+		ok(not fl.is_empty() and _line() != null and BenchUI.nb_units(first) == _line().text, "1-3 test %d, which does not pass: the line is the failure's first sentence (%s | %s)" % [k + 1, first.left(50), _line().text.left(50) if _line() != null else "none"])
+		seen.append(_line().text if _line() != null else "")
+	ok(seen[0] != before and seen[0] == seen[2], "1-3: it is not the line from before the test, and it stays through the failed tests")
+	wb.backend.build_ref("1-3"); wb.sync_board(); await _frames(6)
+	ok(_line() == null or _line().text != seen[0], "1-3: when the board changes the line goes back to the engine's step")
+
+## C6: 1-1 once the resistor is in and wired the line names the Test key, not a bench button
+func _run_step() -> void:
+	await _open("1-1", 1280, 800)
+	wb.backend.build_ref("1-1"); wb.sync_board(); wb.changed.emit(); await _frames(8)
+	var l := _line()
+	ok(l != null and l.text.contains("Test") and not l.text.contains("bench button"), "1-1: with the build in, the line says to press Test (%s)" % (l.text if l != null else "none"))
+
+## C7: a part that arrived burnt is said to have arrived burnt, with no undo advice, on every repair that arrives with one
+func _arrived() -> void:
+	for id in ["1-1", "R-1", "R-2", "R-3", "R-4", "R-5", "R-6", "R-7"]:
+		await _open(id, 1280, 800)
+		if wb.backend.arrived_burnt.is_empty(): continue
+		var l := _line()
+		ok(l != null and not l.text.contains("Ctrl+Z") and l.text.contains("arrived burnt"), "%s: parts arrived burnt, so the line says so and gives no undo advice (%s)" % [id, l.text.left(70) if l != null else "none"])
+	await _open("R-6", 1280, 800)
+	var rl := _line()
+	ok(rl != null and rl.text.to_lower().contains("find out why"), "R-6: the line says to find out why before swapping (%s)" % (rl.text if rl != null else "none"))
 
 func _hidden() -> void:
 	# case shut: the card is the arrival line and the Open the case key
@@ -156,6 +217,10 @@ func _main() -> void:
 		await _first_job(sz.x, sz.y)
 		await _r6(sz.x, sz.y)
 	await _repairs()
+	await _wording()
+	await _failed_line()
+	await _run_step()
+	await _arrived()
 	await _exam()
 	await _hidden()
 	OS.unset_environment("CB_L2_TICKET")

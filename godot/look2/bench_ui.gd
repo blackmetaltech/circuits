@@ -605,10 +605,39 @@ func _job_card() -> void:
 	_predict_slip(v, t)
 ## 0.7.1 (H47, H51): Wren's current step on the ticket, the way the classic stall's slip showed it: one line, the step that is active now, and
 ## the same rule (an active step, a job on the bench, not once it has passed). The engine's words are used as they are, cut to two sentences, except
-## where they name the classic stall's things: a repair that arrives with a burnt part has nothing to undo, and the parts are in the sorting box.
+## where they name the classic stall's gestures (pick up the leads by their tips, clip the scope, the bench button, the shoebox): coach_wording gives
+## what works in this look (round 2, C2 and C6: M then a hole for red and one for black; P then a hole; the Test key; the sorting box).
 const COACH_NEW := {
-	"1-1|undo-smoke": "The LED burned: no resistor limits the current. Right-click the straight wire to the LED to take it out, then fit a resistor from the sorting box (lower left).",
+	"1-1|see-dots": "See the dots? Their speed is the current. Press M, then click a hole on one LED leg for the red lead and a hole on the other leg for the black, and read the milliamps.",
+	"1-2|probe": "Switch on, then press M and click a hole on each side of an LED for the red and the black lead. Is the current the same in all three?",
+	"1-3|measure": "Measure the heater: press M, click the OUT pad for the red lead and the GND pad for the black, dial on V. The heater is a fixed 50 ohm element and needs 7.85 to 8.4 V across it. What do you read?",
+	"1-4|open-circuit": "Now measure the pack with nothing connected. Press M, click the VP + hole for the red lead and the GND - hole for the black, then read the open-circuit volts.",
+	"2-1|measure": "Measure OUT with the meter: press M, click the OUT pad for the red lead and the GND pad for the black, dial on V. The ticket wants 3.3 V give or take 2 %. Is the ADC's 10 kilohm pulling it down?",
+	"2-3|voc": "Measure the sealed box: press M, click its BOX pad for the red lead and the GND pad for the black, dial on V. Nothing is connected to it, so no current flows: that is its open-circuit voltage.",
+	"R-1|motor": "Measure the motor: press M, click MOT for the red lead and GND for the black. 3.0 V is 2400 rpm.",
 }
+const COACH_SWAP := [
+	["Clip the scope (or the meter) on node A, anywhere on that node,", "Press P (scope probe) or M (meter leads), then click a hole on node A,"],
+	["Clip the scope on ", "Press P, then click "], ["clip the scope on ", "press P, then click "],
+	["Press the bench button to run", "Press Test (Enter) to run"], ["then run the bench", "then press Test (Enter)"], ["Run the bench", "Press Test (Enter)"],
+	["clip the meter on each LED leg", "press M and click a hole on each side of an LED for the red and the black lead"],
+	["from the shoebox", "from the sorting box"], ["from the textbook box", "from the sorting box"],
+]
+static func coach_wording(ticket: String, step_id: String, text: String) -> String:
+	var k := "%s|%s" % [ticket, step_id]
+	if COACH_NEW.has(k): return str(COACH_NEW[k])
+	for p in COACH_SWAP: text = text.replace(str(p[0]), str(p[1]))
+	return text
+
+## Round 2 (C7): parts that came in burnt were not burnt by the player, so there is nothing to undo: say they arrived burnt and to find out why first.
+const ARRIVED_1_1 := "The LED arrived burnt: no resistor limits the current. Right-click the straight wire to the LED to take it out, then fit a resistor from the sorting box (lower left)."
+static func arrived_line(ticket: String, step_id: String, text: String) -> String:
+	if ticket == "1-1" and step_id == "undo-smoke": return ARRIVED_1_1
+	if ticket == "1-1": return "The LED arrived burnt. With the resistor in, right-click the LED to fit a fresh one, then press Test (Enter)."
+	var cut := text.find(" burned:")
+	var who := text.substr(0, cut) if cut > 0 else "The burnt parts"
+	return "%s arrived burnt. Find out why before you swap anything: measure what fed them, then right-click one to fit a fresh part." % who
+
 func _coach_line(v: VBoxContainer) -> void:
 	var b = bench.backend
 	if b.passed or not b.ENGINE: return
@@ -616,13 +645,20 @@ func _coach_line(v: VBoxContainer) -> void:
 	var ci := int(cv.get("cur", -1))
 	if ci < 0: return
 	var st: Dictionary = cv.steps[ci]
-	var txt := str(st.text)
-	var key := "%s|%s" % [bench.ticket_id, str(st.get("id", ""))]
-	if COACH_NEW.has(key) and not b.arrived_burnt.is_empty(): txt = str(COACH_NEW[key])
+	var sid := str(st.get("id", ""))
+	var txt := coach_wording(bench.ticket_id, sid, str(st.text))
+	var one := false
+	var f: Dictionary = bench.last_failure
+	if not b.arrived_burnt.is_empty() and b.smoked.is_empty() and (sid in ["burned", "undo-smoke"] or str(st.text).contains(" burned:")):
+		txt = arrived_line(bench.ticket_id, sid, str(st.text)); one = true   # nothing the player did: no undo advice (whole: a part's "no. 3" is not a sentence end)
+	elif not f.is_empty() and not bool(f.get("arrived", false)) and str(f.get("text", "")).strip_edges() != "":
+		# round 2 (C3, 1-3): after a failed test the line says what the engine found, until the board changes (the edit clears the failure)
+		var ft := str(f.text); var cut := ft.find(". ")
+		txt = ft.substr(0, cut + 1) if cut > 0 else ft; one = true
 	if txt.strip_edges() == "": return
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); row.name = "CoachRow"; v.add_child(row)
 	var tg := _ink(row, "Coach", 16, RED_INK, f_type, false); tg.name = "CoachTag"; tg.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var ln := _ink(row, _two_sentences(txt), 17, INK, f_sans); ln.name = "CoachLine"; ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ln := _ink(row, txt if one else _two_sentences(txt), 17, INK, f_sans); ln.name = "CoachLine"; ln.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 ## The failure, right under the checks (audit A3: it sat under the stakes lines and ran down over the parts bin).
 func _failure(v: VBoxContainer, short: bool) -> void:
@@ -1053,11 +1089,37 @@ func _reveal_results() -> void:
 		var val: Label = _spec_vals[id][1]
 		if is_instance_valid(val) and val.visible and val.text != "": rows.append(val)
 	if rows.is_empty(): return
+	if _settle_scroll(sc, rows): return
 	sc.ensure_control_visible(rows[rows.size() - 1])
 	var view := sc.get_global_rect()
 	var first: Label = rows[0]
 	if first.get_global_rect().position.y < view.position.y: sc.scroll_vertical += int(first.get_global_rect().position.y - view.position.y) - 4
 	_reveal_failure(sc)
+
+## Round 2 (C4, C5): after a Test the ticket scrolls to what the player needs first. A pass: the PASSED stamp (and the checks under it, when they fit with it). A
+## fail: the whole failure (H26), and the coach line, which carries the cause, with it when both fit in the box. Returns true when it set the scroll.
+func _settle_scroll(sc: ScrollContainer, rows: Array) -> bool:
+	if _root == null: return false
+	var passed: bool = bench.backend.passed
+	var anchor: Control = _root.find_child("PassStamp", true, false) as Control if passed else _root.find_child("CoachRow", true, false) as Control
+	if anchor == null or not anchor.is_visible_in_tree(): return false
+	var view := sc.get_global_rect()
+	var base := view.position.y - float(sc.scroll_vertical)   # the content's top, in screen pixels
+	var a_top := anchor.get_global_rect().position.y - base
+	var ends: Array = []
+	if passed: ends.append((rows[rows.size() - 1] as Control).get_global_rect().end.y - base)
+	else:
+		var last := _root.find_child("FailWhy", true, false) as Control
+		if last == null or not last.is_visible_in_tree(): last = _root.find_child("FailText", true, false) as Control
+		if last != null and last.is_visible_in_tree(): ends.append(last.get_global_rect().end.y - base)
+		ends.append((rows[rows.size() - 1] as Control).get_global_rect().end.y - base)
+	# a pass: the stamp, with the checks under it when they fit. A fail: the whole failure first (H26), the coach line with it when they fit together
+	var want := maxf(a_top - 4.0, 0.0)
+	for e in ends:
+		if float(e) - a_top <= view.size.y - 8.0: want = maxf(float(e) - view.size.y + 6.0, 0.0); break
+	if not passed and not ends.is_empty(): want = maxf(float(ends[0]) - view.size.y + 6.0, 0.0)
+	sc.scroll_vertical = int(minf(want, maxf(a_top - 4.0, 0.0)) if passed else want)
+	return true
 
 func _reveal_message() -> void:
 	for i in 3: await get_tree().process_frame
