@@ -14,7 +14,10 @@ extends SceneTree
 const STILL_D2_MAX := 0.05     ## still camera, d2 (fixed build, software: 0.000-0.027)
 const STILL_ABA_MAX := 0.08    ## still camera, blinks per 1000 pixel-frames (fixed: 0-0.048, the highest R-1, whose cassette reels turn)
 const ORBIT_DEG := 0.25        ## the orbit, degrees a second: about 0.15 px a frame at 720p, so smooth edges barely change and a z-fight or shimmer stands out
-const ORBIT_ABA_MAX := 0.12    ## slow orbit, blinks per 1000 pixel-frames (fixed: 0.032-0.038, R-1 0.094; 0.7.0: free 0.135, 3-1 0.252, R-1 0.576)
+## slow orbit, blinks per 1000 pixel-frames, per renderer; R-1 apart (its cassette reels turn). Fixed build / 0.7.0, 1280x720:
+##   software: 0.030-0.038, R-1 0.093 / 0.076-0.403, R-1 0.526      GPU high: 0.055-0.064, R-1 0.108 / 0.207-0.749, R-1 1.142
+const ORBIT_ABA_MAX := {"gl_compatibility": 0.06, "forward_plus": 0.09}
+const ORBIT_ABA_MAX_R1 := {"gl_compatibility": 0.12, "forward_plus": 0.14}
 const ORBIT_TILE_MAX := 1.0    ## slow orbit, d2 of the worst of 4x3 tiles (fixed: at most 0.711)
 var fails := 0
 var checks := 0
@@ -64,7 +67,9 @@ func _bench(name: String, setup: Callable) -> void:
 	if not s.is_empty() and not o.is_empty():
 		ok(float(s.d2_mean) <= STILL_D2_MAX and float(s.aba) <= STILL_ABA_MAX, "%s: a still camera shows a still picture (d2 %.3f <= %.2f, blinks %.3f <= %.2f per 1000)" % [name, float(s.d2_mean), STILL_D2_MAX, float(s.aba), STILL_ABA_MAX])
 		ok(float(o.d1_mean) > 0.05, "%s: the orbit phase really moved the picture (d1 %.3f)" % [name, float(o.d1_mean)])
-		ok(float(o.aba) <= ORBIT_ABA_MAX, "%s: nothing blinks while the camera turns (%.3f <= %.2f blinks per 1000 pixel-frames)" % [name, float(o.aba), ORBIT_ABA_MAX])
+		var rm := RenderingServer.get_current_rendering_method()
+		var cap: float = float((ORBIT_ABA_MAX_R1 if name == "R-1" else ORBIT_ABA_MAX).get(rm, 0.06))
+		ok(float(o.aba) <= cap, "%s: nothing blinks while the camera turns (%.3f <= %.2f blinks per 1000 pixel-frames, %s)" % [name, float(o.aba), cap, rm])
 		ok(float(o.worst_tile.d2) <= ORBIT_TILE_MAX, "%s: no patch shimmers while the camera turns (worst tile d2 %.3f <= %.2f)" % [name, float(o.worst_tile.d2), ORBIT_TILE_MAX])
 	if wb.backend.has_method("stop_live_worker"): wb.backend.stop_live_worker()
 	wb.queue_free(); await process_frame; await process_frame
