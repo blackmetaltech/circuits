@@ -197,9 +197,19 @@ func _env() -> void:
 		env.ssao_enabled = true; env.ssao_radius = 0.12; env.ssao_intensity = 1.6; env.ssao_power = 1.4; env.ssao_detail = 0.8
 	if quality == "high":
 		env.ssil_enabled = true; env.ssil_radius = 0.4; env.ssil_intensity = 0.8
-		env.ssr_enabled = true; env.ssr_max_steps = 48; env.ssr_fade_in = 0.15; env.ssr_fade_out = 2.0
+		# 12-10 flicker (owner: "a lot of flickering in many places"; docs/look2/FLICKER.md): screen-space reflections shimmered on the
+		# rough mat, desk and board whenever the camera moved (blinks per 1000 pixel-frames on a slow orbit 0.132 -> 0.056 without them;
+		# more steps, roughness quality, depth tolerance did not cure it). The reflections come from one box-projected probe over the
+		# bench instead, rendered once: the same look (mean 0.98 grey levels apart), nothing to shimmer.
+		env.ssr_enabled = false
+		var rp := ReflectionProbe.new(); rp.name = "BenchReflections"; rp.size = Vector3(2.0, 1.4, 1.6); rp.position = Vector3(0, 0.35, 0.05)
+		rp.box_projection = true; rp.update_mode = ReflectionProbe.UPDATE_ONCE; rp.enable_shadows = true; rp.mesh_lod_threshold = 0.0
+		add_child(rp)
 		env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.012; env.volumetric_fog_albedo = Color(0.9, 0.85, 0.8); env.volumetric_fog_length = 6.0
 		env.volumetric_fog_ambient_inject = 0.0
+		# 12-10 flicker: the fog's temporal reprojection is meant to be resolved by TAA; without TAA (off since 12-06) its jitter showed as
+		# grain on a still camera (still-frame second difference 0.040 -> 0.012). Each frame's fog is now computed on its own.
+		env.volumetric_fog_temporal_reprojection_enabled = false
 	we.environment = env; add_child(we)
 
 func _room() -> void:
