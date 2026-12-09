@@ -108,6 +108,12 @@ Minimum 33 checks.
   - The testbed is caught only since the ceiling went per renderer: the first single ceiling of 0.12 let its 0.076 pass. Run on the
     0.7.0 tree: `FAIL testbed: nothing blinks while the camera turns (0.076 <= 0.06 ...)`.
 
+## Pictures
+- [flicker/hero-before-after.jpg](flicker/hero-before-after.jpg): the hero clip, frame 17, 0.7.0 and fixed. Below them, the tag in
+  frames 17 and 18: in 0.7.0 it sinks into the mat for a frame; fixed, it stays.
+- [flicker/ssr-vs-probe.jpg](flicker/ssr-vs-probe.jpg): 3-1, high tier, screen-space reflections and the probe that replaced them,
+  for the art director's read.
+
 ## Site clips and README GIFs
 `scripts/record-media.sh <clip|all>` re-records them from this build:
 - **Capture:** the GPU, high tier, a 1280x720 window as the 0.7.0 clips had, the movie writer at 24 fps.
