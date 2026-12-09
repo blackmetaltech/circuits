@@ -67,6 +67,7 @@ var _cap_world := Vector3.ZERO
 var _lead_yaw := INF
 var _tape_pos := 0.0
 var _disc_t := 0.0
+var _clk := 0.0   ## the gadget's own clock (live() dt): its blinks and pulses follow pause and a fixed-step recorder, not the wall clock
 var _roll := 0.0
 var _attached := false
 var works := false            ## what the last live() showed (the flow reads it)
@@ -682,6 +683,7 @@ func _follow_lead() -> void:
 
 ## g: the engine's gadget query ({} when off); powered: the bench is on. Presentation only.
 func live(g: Dictionary, powered: bool, dt: float) -> void:
+	_clk += dt
 	var on := powered and not g.is_empty()
 	works = on and bool(g.get("works", false))
 	var ratio := float(g.get("ratio", 0.0)) if on else 0.0
@@ -701,7 +703,7 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 			if disc: disc.rotation.y = -_disc_t * rps * TAU
 			if not on: _set_lcd("")
 			elif spins: _set_lcd("01  %d:%02d" % [int(_disc_t) / 60, int(_disc_t) % 60])
-			else: _set_lcd("no disc" if fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.6 else "")
+			else: _set_lcd("no disc" if fmod(_clk, 1.0) < 0.6 else "")
 			var lm: StandardMaterial3D = get_meta("cd_lens", null)
 			if lm: lm.emission_energy_multiplier = (clampf(float(g.get("extra", 0.0)) / 5.0, 0.0, 1.4) * 2.5) if on else 0.0
 			shown["disc_rps"] = rps
@@ -714,7 +716,7 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 				var amount := float(g.get("amount", 0.0)); var ripple := float(g.get("extra", 0.0))
 				var shrink := 1.0 if works else lerpf(0.55, 0.92, clampf(amount, 0.0, 1.0))
 				var bars := 0.0 if works else clampf(ripple / 35.0, 0.0, 0.85)   # 26 V of ripple: dark bars plain to see; in spec: none
-				var flick := 1.0 if works else (0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.013)))
+				var flick := 1.0 if works else (0.55 + 0.45 * absf(sin(_clk * 13.0)))
 				_screen(flick * (1.0 if works else 0.8), shrink, bars)
 		"boombox":
 			var amp := [clampf(float(g.get("extra", 0.0)) / 1.2, 0.0, 1.4), clampf(float(g.get("value", 0.0)) / 1.2, 0.0, 1.4)] if on else [0.0, 0.0]
@@ -729,7 +731,7 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 			var low := float(g.get("extra", 0.0)) if on else 0.0
 			var reset := on and bool(g.get("resets", false))
 			var bright := 0.0 if not on else (1.0 if works else 0.25)   # failing: the screen runs at a quarter light and shows no picture
-			var blank := reset and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.12   # the game restarts: a blank frame every 0.5 s between the tries
+			var blank := reset and fmod(_clk, 0.5) < 0.12   # the game restarts: a blank frame every 0.5 s between the tries
 			_wob += dt * (1.0 if on and not blank else 0.0)
 			if sprite: sprite.position.x = (int(_wob / 0.4) % 3 - 1) * 0.0030
 			var picture := on and not blank   # failing: the picture shows at a quarter light (art read 12-07), gone for the blank frame of each restart
@@ -750,7 +752,7 @@ func live(g: Dictionary, powered: bool, dt: float) -> void:
 			_glass(1.0 if works else 0.0, Color(0.784, 0.878, 0.439), 1.5)   # backlit yellow-green once the message comes
 			if lcd: lcd.text = "MSG 1" if works else ""
 			if led_mat: _lamp(led_mat, works, 4.0)
-			if led_halo: led_halo.visible = works; led_halo.scale = Vector3.ONE * (1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.012))   # the beep pulse
+			if led_halo: led_halo.visible = works; led_halo.scale = Vector3.ONE * (1.0 + 0.12 * sin(_clk * 12.0))   # the beep pulse
 			_wob += dt
 			var sh := 0.0006 if works else 0.0
 			body.position = _base_pos + Vector3(sin(_wob * 83.0) * sh, 0.0, cos(_wob * 97.0) * sh)

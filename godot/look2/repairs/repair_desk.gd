@@ -224,7 +224,10 @@ func arcs_state() -> Array:
 	return out
 
 ## the motor's pulley turns with the rpm; the pickup's lens glows while the laser lases
+var _clk := 0.0   ## the parts' own clock (dt): cone and arc pulses follow pause and a fixed-step recorder, not the wall clock
+
 func _parts_live(dt: float) -> void:
+	_clk += dt
 	var on := not gadget_q.is_empty()
 	for u in wb.parts3d:
 		var n: Part3D = wb.parts3d[u]
@@ -234,13 +237,13 @@ func _parts_live(dt: float) -> void:
 		if n.anim.has("cone"):   # R-4: the speakers on the board move with their channel (left of column 12, right of it)
 			var right := int(n.part.get("x", 0)) >= 12
 			var a := clampf(float(gadget_q.get("value" if right else "extra", 0.0)) / 1.2, 0.0, 1.4) if on and gadget.kind == "boombox" else 0.0
-			(n.anim.cone as Node3D).position.y = 0.0038 + sin(Time.get_ticks_msec() * 0.044) * 0.0010 * a
+			(n.anim.cone as Node3D).position.y = 0.0038 + sin(_clk * 44.0) * 0.0010 * a
 			if gadget.kind == "boombox":
 				if not _arcs.has(u) or not is_instance_valid(_arcs[u]): _arcs[u] = _make_arcs(n)
 				var arcs: Node3D = _arcs[u]
 				arcs.visible = a > 0.5
 				# top_level keeps the part's turn at the moment it is set: upright and facing the player is set each frame, with a slow pulse
-				arcs.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (1.0 + 0.05 * sin(Time.get_ticks_msec() * 0.008))), (n.anim.cone as Node3D).global_position + Vector3(0, 0.0095, 0))
+				arcs.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (1.0 + 0.05 * sin(_clk * 8.0))), (n.anim.cone as Node3D).global_position + Vector3(0, 0.0095, 0))
 		if n.anim.has("glow"):
 			var mw := float(gadget_q.get("extra", 0.0)) if on and gadget.kind == "cd" else 0.0
 			(n.anim.glow as StandardMaterial3D).emission_energy_multiplier = clampf(mw / 5.0, 0.0, 1.4) * 2.0
