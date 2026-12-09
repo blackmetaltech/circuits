@@ -268,6 +268,7 @@ func _tape() -> void:
 	_tone(m, 0.78)   # the bench lamp is close: the pale plastic read white
 	door = m.get_node_or_null("portable_cassette_player_lid")
 	if door: _tint(door, Color(0.30, 0.31, 0.35))   # art read 12-06 (grey on grey): the door a smoked charcoal frame, the body stays pale
+	_sink_glass(m, 0.0003)
 	var cas: Node3D = m.get_node_or_null("portable_cassette_player_casette")
 	if cas:   # the loose cassette goes into the well behind the door
 		cas.position = Vector3(-0.001, 0.019, 0.0095)
@@ -322,6 +323,19 @@ func _tone(n: Node, k: float) -> void:
 			var d := src.duplicate() as StandardMaterial3D
 			var a := src.albedo_color.a * (0.45 if src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 1.0)   # the window: see the cassette through it
 			d.albedo_color = Color(src.albedo_color.r * k, src.albedo_color.g * k, src.albedo_color.b * k, a)
+			mi.set_surface_override_material(i, d)
+
+## 12-10 flicker: the model's glass surfaces lie on the frame's bevels (the door window's edge on its frame), so the two z-fought in
+## stripes whenever the camera moved (look2_flicker_flow, R-1). Each glass surface is drawn `depth` metres back along its normals.
+func _sink_glass(n: Node, depth: float) -> void:
+	for c in n.get_children(): _sink_glass(c, depth)
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i) as StandardMaterial3D
+			if mat == null or mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED: continue
+			var d := mat.duplicate() as StandardMaterial3D
+			d.grow = true; d.grow_amount = -depth
 			mi.set_surface_override_material(i, d)
 
 ## multiply a model's (already toned) materials by a colour: one material is shared by body and door, so the door gets its own copies

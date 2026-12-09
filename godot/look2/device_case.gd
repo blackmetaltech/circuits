@@ -129,7 +129,8 @@ func build(inner: Vector2, ticket_id: String, title: String, customer: String) -
 	lid.transform = _lid_closed
 	# paper work-order tag on the mat at the case's front-left corner, tied to it with string; matte, not white, so the lamp does not blow it out
 	tag = Node3D.new(); add_child(tag)
-	tag.position = Vector3(-size.x * 0.5 - 0.040, -0.0155, size.z * 0.5 - 0.012); tag.rotation.y = deg_to_rad(-8.0)
+	tag.position = Vector3(-size.x * 0.5 - 0.040, -0.0148, size.z * 0.5 - 0.012); tag.rotation.y = deg_to_rad(-8.0)
+	# y: its underside 0.1 mm over the mat (at -0.0155 its top was flush with the mat top and the two z-fought whenever the camera moved)
 	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0006, 0.040), 0.001), MeshKit.mat(Color(0.62, 0.54, 0.36), 0.96, 0.0, {"normal": 0.5}))
 	MeshKit.add(tag, MeshKit.rounded_box(Vector3(0.066, 0.0007, 0.008), 0.0005), MeshKit.mat(Color(0.62, 0.16, 0.10), 0.9), Vector3(0, 0.0001, -0.016))
 	var hole := TorusMesh.new(); hole.inner_radius = 0.0018; hole.outer_radius = 0.0028
