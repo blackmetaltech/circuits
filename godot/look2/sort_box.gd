@@ -38,7 +38,9 @@ func _shell(n_rows: int) -> void:
 	for c in _shell_root.get_children(): c.queue_free()
 	var shell := MeshKit.mat(Color(0.16, 0.30, 0.36), 0.35, 0.0, {"normal": 0.1})   # blue-grey polypropylene
 	var w := COLS * CW + WALL; var d := n_rows * CD + WALL
-	MeshKit.add(_shell_root, MeshKit.rounded_box(Vector3(w + 0.006, 0.003, d + 0.006), 0.003, 2), shell, Vector3(0, 0.0015, 0))
+	# 12-10 flicker: 3.4 mm, not 3: the box stands on the desk inside the 3 mm ESD mat, and a 3 mm floor's lip round the walls was flush with
+	# the mat top, so the two z-fought whenever the camera moved (look2_flicker_flow); the cells' own floors sit on it at 3.0-3.8 mm
+	MeshKit.add(_shell_root, MeshKit.rounded_box(Vector3(w + 0.006, 0.0034, d + 0.006), 0.003, 2), shell, Vector3(0, 0.0017, 0))
 	for c in COLS + 1:
 		MeshKit.add(_shell_root, MeshKit.rounded_box(Vector3(WALL, H, d), 0.0006, 1), shell, Vector3(-w * 0.5 + c * CW + WALL * 0.5, H * 0.5, 0))
 	for r in n_rows + 1:

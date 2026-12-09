@@ -2715,8 +2715,8 @@ func _end_name(pad: Vector2i) -> String:
 
 ## ------------------------------------------------------------------------------------------------ the sorting box (the parts tray)
 
-const SORT_BOX_AT := Vector3(-0.154, 0.003, 0.127)   ## front left of the case, below the ticket at 1280x800; y: on the ESD mat (3 mm), not sunk into it (its floor was flush with the mat top and z-fought)
-const REPAIR_BIN_AT := Vector3(0.115, 0.003, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
+const SORT_BOX_AT := Vector3(-0.154, 0.0, 0.127)   ## front left of the case, below the ticket at 1280x800
+const REPAIR_BIN_AT := Vector3(0.115, 0.0, 0.09)  ## R-3: right of the tray, z = the box's front edge (its repair card docks on the left; clear of the probe cable's run)
 const REPAIR_BIN_YAW := -6.0
 ## 12-07 art read 4: on the gadget jobs (not the television) the bin stands this far left and back so the nearer meter does not cover its right-hand column of tags.
 const REPAIR_BIN_GADGET := Vector3(-0.025, 0.0, 0.0)
