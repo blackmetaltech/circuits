@@ -14,6 +14,7 @@ look2_ch1_flow 155
 look2_ch23_flow 139
 look2_ch45_flow 260
 look2_ch6_flow 198
+look2_flicker_flow 33
 look2_frame_flow 72
 look2_pad_flow 22
 look2_pins_flow 14

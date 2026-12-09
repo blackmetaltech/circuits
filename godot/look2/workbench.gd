@@ -603,7 +603,10 @@ func clear_of_instruments(from: Vector3, want: Vector3) -> Vector3:
 		best = from + (w - from) * 0.96
 	return best
 
+var _drift := float(OS.get_environment("CB_DRIFT")) if OS.get_environment("CB_DRIFT") != "" else 0.0   ## QA/measurement hook: a slow orbit, degrees a second
+
 func _update_camera(dt: float) -> void:
+	if _drift != 0.0: g_yaw += deg_to_rad(_drift) * dt
 	var k := 1.0 - exp(-dt * 6.0)
 	tgt = tgt.lerp(g_tgt, k); yaw = lerp_angle(yaw, g_yaw, k); pitch = lerpf(pitch, g_pitch, k); dist = lerpf(dist, g_dist, k)
 	var off := Vector3(0, 0, dist).rotated(Vector3.RIGHT, pitch).rotated(Vector3.UP, yaw)
