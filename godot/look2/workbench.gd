@@ -215,15 +215,16 @@ func _env() -> void:
 var reflections: ReflectionProbe   ## the high tier's bench reflections (rendered once; again after the case opens or closes)
 
 ## The probe renders once, so it kept the bench as it was when it rendered: opened, the case's inside and the meter stayed lit as if
-## the lid were on (art director 12-10; up to 64 grey levels against a probe that renders every frame). After the case or the gadget
-## changes state and its lid or door has settled (their tweens run 0.8-0.9 s), it renders for a few frames and goes back to once.
+## the lid were on (art director 12-10; up to 65 grey levels). After the case or the gadget changes state and its lid or door has
+## settled (their tweens run 0.8-0.9 s), the probe is moved by a tenth of a millimetre, which is how a render-once probe is told to
+## render again (at its own quality; switching it to render-every-frame for a few frames lit the bench 3 levels brighter for 0.45 s).
+var reflections_renders := 0   ## how many times refresh_reflections() asked the probe to render again (look2_flicker_flow)
 func refresh_reflections(after := 1.2) -> void:
 	if reflections == null: return
 	await get_tree().create_timer(after).timeout
 	if not is_instance_valid(reflections): return
-	reflections.update_mode = ReflectionProbe.UPDATE_ALWAYS
-	for i in 8: await get_tree().process_frame
-	if is_instance_valid(reflections): reflections.update_mode = ReflectionProbe.UPDATE_ONCE
+	reflections.position.y += 0.0001 if reflections_renders % 2 == 0 else -0.0001
+	reflections_renders += 1
 
 func _room() -> void:
 	var wood := StandardMaterial3D.new()
