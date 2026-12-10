@@ -204,13 +204,26 @@ func _env() -> void:
 		env.ssr_enabled = false
 		var rp := ReflectionProbe.new(); rp.name = "BenchReflections"; rp.size = Vector3(2.0, 1.4, 1.6); rp.position = Vector3(0, 0.35, 0.05)
 		rp.box_projection = true; rp.update_mode = ReflectionProbe.UPDATE_ONCE; rp.enable_shadows = true; rp.mesh_lod_threshold = 0.0
-		add_child(rp)
+		add_child(rp); reflections = rp
 		env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.012; env.volumetric_fog_albedo = Color(0.9, 0.85, 0.8); env.volumetric_fog_length = 6.0
 		env.volumetric_fog_ambient_inject = 0.0
 		# 12-10 flicker: the fog's temporal reprojection is meant to be resolved by TAA; without TAA (off since 12-06) its jitter showed as
 		# grain on a still camera (still-frame second difference 0.040 -> 0.012). Each frame's fog is now computed on its own.
 		env.volumetric_fog_temporal_reprojection_enabled = false
 	we.environment = env; add_child(we)
+
+var reflections: ReflectionProbe   ## the high tier's bench reflections (rendered once; again after the case opens or closes)
+
+## The probe renders once, so it kept the bench as it was when it rendered: opened, the case's inside and the meter stayed lit as if
+## the lid were on (art director 12-10; up to 64 grey levels against a probe that renders every frame). After the case or the gadget
+## changes state and its lid or door has settled (their tweens run 0.8-0.9 s), it renders for a few frames and goes back to once.
+func refresh_reflections(after := 1.2) -> void:
+	if reflections == null: return
+	await get_tree().create_timer(after).timeout
+	if not is_instance_valid(reflections): return
+	reflections.update_mode = ReflectionProbe.UPDATE_ALWAYS
+	for i in 8: await get_tree().process_frame
+	if is_instance_valid(reflections): reflections.update_mode = ReflectionProbe.UPDATE_ONCE
 
 func _room() -> void:
 	var wood := StandardMaterial3D.new()
@@ -848,6 +861,8 @@ func _after_open() -> void:
 		case_node.build(Vector2((board.w + 3) * P, (board.h + 3) * P), str(backend.ticket.get("id", "")), str(backend.ticket.get("title", "")), str(backend.ticket.get("customer", "")))
 		case_node.global_position = board.to_global(c)
 		case_node.set_state("closed", false)
+		case_node.state_changed.connect(func(_s): refresh_reflections())
+		refresh_reflections(0.2)   # a new job's case and parts: the probe sees the bench the job starts with
 		if case_node is RepairGadget: repair_desk = RepairDesk.new(); add_child(repair_desk); repair_desk.setup(self, case_node)   # chapter 9 hook
 	_layout_for_ticket()
 	_cables()

@@ -82,6 +82,14 @@ func _high_tier_settings() -> void:
 	ok(wb.quality == "high" and not wb.env.ssr_enabled, "high tier: no screen-space reflections (they shimmered on the mat and board while the camera moved)")
 	ok(wb.find_children("*", "ReflectionProbe", true, false).size() >= 1, "high tier: the bench reflections come from a probe rendered once")
 	ok(wb.env.volumetric_fog_enabled and not wb.env.volumetric_fog_temporal_reprojection_enabled, "high tier: volumetric fog without temporal reprojection (its jitter showed as grain without TAA)")
+	# art director 12-10: the probe rendered once at load kept the closed case; it must render again after the case opens
+	await _job(wb, "3-1")
+	var seen_always := false
+	for i in 240:   # up to 4 s of frames: the refresh waits for the lid (1.2 s) and renders for 8 frames
+		await process_frame
+		if wb.reflections and wb.reflections.update_mode == ReflectionProbe.UPDATE_ALWAYS: seen_always = true
+		if seen_always and wb.reflections.update_mode == ReflectionProbe.UPDATE_ONCE: break
+	ok(seen_always and wb.reflections.update_mode == ReflectionProbe.UPDATE_ONCE, "high tier: the probe renders again after the case opens, then goes back to once")
 	OS.set_environment("CB_QUALITY", "")
 	if wb.backend.has_method("stop_live_worker"): wb.backend.stop_live_worker()
 	wb.queue_free(); await process_frame
