@@ -62,10 +62,12 @@ moon's shadow, the shadow atlas (16/32 bit, quadrant subdivision), and no TAA to
 |---|---|
 | 03aa77b | The tag 0.1 mm over the mat; the cassette's glass surfaces drawn 0.3 mm back along their normals (`_sink_glass`). |
 | d45356a | The parts box (and the repair bin) back where 0.7.0 had them, with a 3.4 mm floor whose top is 0.4 mm over the mat. Lifting the whole box moved its tags 2 px and broke look2_bench_frame_flow. |
+| 87d72f7 | The parts-box floor inside the walls' footprint (0.4 mm in a side). It had always been 6 mm wider and deeper than the walls; raised it showed as a pale slab (art director). |
 | c1a3a17 | High tier: one box-projected ReflectionProbe over the bench, rendered once, in place of SSR (a still of 3-1 differs by 0.98 grey levels on average; a few small warm glints go). The fog's temporal reprojection is off, the fog stays. |
+| 143347e, 363c920 | The probe renders again after the case or gadget opens or closes (1.2 s after, when the lid has settled), by moving it 0.1 mm. Rendered only at load it kept the closed case's light on the opened case and the meter (3-1 frame 149: 1.10 grey levels over the case, up to 65). 143347e did it with 8 frames of render-every-frame, which filters less and lit the bench 2.8 levels brighter for 0.45 s; 363c920 replaced that. Now equal to a probe rendered with the case open (max 3 levels), no pulse. |
 | 0211824 | The gadgets' blinks and pulses read a clock summed from `live()`'s dt; same rates. |
 | 79f46b8 | look2_flicker_flow, `CB_DRIFT`, scripts/godot-xvfb.sh, scripts/flicker-flow-gpu.sh. |
-| a613084 | The site clips, posters and README GIFs re-recorded (scripts/record-media.sh, scripts/poster-match.py). |
+| a613084, da1e167 | The site clips, posters and README GIFs re-recorded (scripts/record-media.sh, scripts/poster-match.py); again after 87d72f7 and 363c920. |
 | 838f554 | The flow's orbit ceiling per renderer, R-1 apart (the testbed is covered). |
 
 **Paused:** RepairDesk calls `gadget.live()` every frame and does not look at `Workbench.paused` (the scope's RUN/STOP, the only pause;
@@ -96,17 +98,21 @@ nothing sets `get_tree().paused`).
 
 ## The regression check
 `look2_flicker_flow` is in scripts/flows.sh, run through scripts/godot-xvfb.sh: Xvfb, 1280x720, Compatibility, `LP_NUM_THREADS=4`.
-Minimum 33 checks.
 - **Benches:** 1-1, 1-3, 3-1, R-1, the free bench and the testbed, each case open and powered, the live simulation on its worker.
   `FLICKER_JOBS` and `FLICKER_ONLY` choose others.
 - **Ceilings,** set from the fixed build. Never raise one to make a run pass.
   - still: d2 <= 0.05, blinks <= 0.08 per 1000;
   - orbit: blinks <= 0.06 on software and <= 0.09 on the GPU high tier; R-1 <= 0.12 / 0.14, because its reels turn;
   - orbit: worst-tile d2 <= 1.0.
-- **Settings checks** for the high tier, which only a GPU renders: no SSR, a reflection probe, fog without temporal reprojection.
+- **Settings checks** for the high tier, which only a GPU renders: no SSR, a reflection probe, fog without temporal reprojection, and
+  the probe asked to render again after the case opens (staying render-once). Minimum 34 checks.
 - 0.7.0 fails it on every bench on software (1-1 0.252, 1-3 0.403, 3-1 0.250, R-1 0.526, free 0.135, testbed 0.076).
   - The testbed is caught only since the ceiling went per renderer: the first single ceiling of 0.12 let its 0.076 pass. Run on the
     0.7.0 tree: `FAIL testbed: nothing blinks while the camera turns (0.076 <= 0.06 ...)`.
+
+## Last full run
+`scripts/flows.sh` after every change here: 35 of 35 flows pass (look2_flicker_flow 34, look2_bench_frame_flow 662,
+look2_still_flow 25, look2_repairs_flow 494, look2_wires_flow 974).
 
 ## Pictures
 - [flicker/hero-before-after.jpg](flicker/hero-before-after.jpg): the hero clip, frame 17, 0.7.0 and fixed. Below them, the tag in
@@ -126,19 +132,20 @@ after the move, because the move itself is motion and reads about the same in bo
 
 | File | Whole clip | Still or after the move | Size KB |
 |---|---|---|---|
-| job-loop.mp4 (hero) | 1.255 -> 1.061 | start, frames 0-30: 2.679 -> 0.007 (worst tile 14.57 -> 0.11); frames 60-299: 0.14 -> 0.026 | 311 -> 1350 |
-| job-loop.webm | 1.248 -> 1.024 | start, frames 0-30: 2.569 -> 0.013 | 367 -> 1031 |
-| dimmer.mp4 | 1.009 -> 1.207 | from frame 70: 0.139 -> 0.134 | 176 -> 776 |
-| dimmer.webm | 1.029 -> 1.119 | from frame 70: 0.180 -> 0.154 | 247 -> 635 |
-| wb-swap-3-1.gif | 6.024 -> 1.885 | | 3124 -> 2698 |
-| wb-burn-1-1.gif | 8.366 -> 4.071 | from frame 36: 3.977 -> 0.847 | 2601 -> 2559 |
-| wb-pick-1-1.gif | 9.728 -> 4.167 | from frame 45: 5.065 -> 0.384 | 2398 -> 2358 |
-| wb-measure-2-1.gif | 3.277 -> 0.141 | | 1171 -> 396 |
-| wb-supply-2-3.gif | 2.823 -> 0.099 | | 1108 -> 221 |
-| wb-testbed-dimmer.gif | 6.724 -> 2.384 | from frame 36: 2.950 -> 0.512 | 2921 -> 2824 |
-| wb-testbed-fan.gif | 5.988 -> 1.871 | | 1686 -> 863 |
+| job-loop.mp4 (hero) | 1.255 -> 1.055 | start, frames 0-30: 2.679 -> 0.009 (worst tile 14.57 -> 0.10); frames 60-299: 0.140 -> 0.028 | 311 -> 1349 |
+| job-loop.webm | 1.248 -> 1.019 | start, frames 0-30: 2.569 -> 0.017; frames 60-299: 0.128 -> 0.030 | 367 -> 1035 |
+| dimmer.mp4 | 1.009 -> 1.187 | from frame 70: 0.139 -> 0.134 | 176 -> 773 |
+| dimmer.webm | 1.029 -> 1.120 | from frame 70: 0.180 -> 0.154 | 247 -> 632 |
+| wb-swap-3-1.gif | 6.024 -> 1.851 | | 3124 -> 2669 |
+| wb-burn-1-1.gif | 8.366 -> 4.056 | from frame 36: 3.977 -> 1.124 | 2601 -> 2582 |
+| wb-pick-1-1.gif | 9.728 -> 4.266 | from frame 45: 5.065 -> 0.379 | 2398 -> 2387 |
+| wb-measure-2-1.gif | 3.277 -> 0.149 | | 1171 -> 412 |
+| wb-supply-2-3.gif | 2.823 -> 0.099 | | 1108 -> 232 |
+| wb-testbed-dimmer.gif | 6.724 -> 2.362 | from frame 36: 2.950 -> 0.507 | 2921 -> 2856 |
+| wb-testbed-fan.gif | 5.988 -> 1.874 | | 1686 -> 863 |
 
-- **Hero:** the 0.7.0 clip's still start blinked mostly on the repair tag (z-fight) and the low bitrate (about 200 kbit/s).
+- **Hero:** the 0.7.0 clip's still start blinked mostly on the repair tag (z-fight) and the low bitrate (about 200 kbit/s). In the
+  new one the case region steps once by 1 grey level at clip frame 67 (the probe takes in the opened case) and holds.
 - **Dimmer:** the video barely flickered before; what moves in it now is the knob, the strip brightening and the camera's move.
 - **GIFs:** the old ones had a palette per frame and error-diffusion dither, which changes every frame; the mostly still ones
   (measure, supply) shrink to a fifth now that unchanged areas are not re-sent.
