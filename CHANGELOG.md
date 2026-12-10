@@ -2,6 +2,18 @@
 
 All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow publishes the section whose heading contains `[x.y.z]`.
 
+## [0.7.1] - 2026-12-10 · "Flicker fix"
+The bench no longer flickers while the camera moves. Nothing else changed.
+
+### Fixed
+- The parts box, the repair tag on the mat and the cassette player's door had surfaces on the same plane, so they flickered when the camera moved. They are now a fraction of a millimetre apart.
+- High tier: the reflections on the mat, desk and board shimmered. They now come from one reflection probe over the bench, drawn again after a case or gadget opens or closes. The fog's grain on a still camera is gone.
+- The repair gadgets' blinks and pulses (CD "no disc", television, handheld restart, pager, boombox) ran on the wall clock. They now run on the game clock, at the same rates.
+
+### Changed
+- The site's job clip and dimmer clip and the README animations are recorded again from this build.
+- New test look2_flicker_flow and a flicker meter (`scripts/flicker-meter.py`). `scripts/flows.sh` runs 35 flows. Method and numbers: docs/look2/FLICKER.md.
+
 ## [0.7.0] - 2026-12-08 · "New Look"
 The bench has a new look: leads lie like leads, every instrument and case is redrawn, and idea cards come before new ideas. Chapter 6 and seven repair jobs on old gadgets are in.
 

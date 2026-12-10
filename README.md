@@ -4,7 +4,7 @@
 
 Customers bring broken devices to your bench. Open them, measure them, swap the faulty parts, and hand them back.
 
-> **v0.7.0, pre-alpha.** A new look: leads lie like leads on the mat, and every case and instrument is redrawn. Six chapters (30 jobs) and seven repair jobs on old gadgets play on the 3D bench. A testbed of six devices lets you break them on purpose. Linux, Windows and macOS (untested) builds on the [releases page](https://github.com/blackmetaltech/circuits/releases/latest).
+> **v0.7.1, pre-alpha.** A new look: leads lie like leads on the mat, and every case and instrument is redrawn. Six chapters (30 jobs) and seven repair jobs on old gadgets play on the 3D bench. A testbed of six devices lets you break them on purpose. Linux, Windows and macOS (untested) builds on the [releases page](https://github.com/blackmetaltech/circuits/releases/latest).
 
 ![A burnt LED is replaced and burns again on 9 V: the ticket bills the part plus a $1.50 courier](docs/readme/wb-burn-1-1.gif)
 
