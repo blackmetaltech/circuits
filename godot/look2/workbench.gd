@@ -140,8 +140,7 @@ const QUALITY_FILE := "user://quality.txt"
 ## The title's Graphics keys: remember the tier and rebuild the bench with it (the detected tier is the default).
 func set_quality_saved(q: String) -> void:
 	if OS.get_environment("CB_NOSAVE") == "":
-		var f := FileAccess.open(QUALITY_FILE, FileAccess.WRITE)
-		if f: f.store_string(q); f.close()
+		BmSave.write_text(QUALITY_FILE, q)
 	if get_parent() and get_parent().has_method("set_look"): get_parent().call_deferred("set_look", "workbench")
 
 func _pick_quality() -> String:
@@ -2080,14 +2079,14 @@ func _flow(dt: float) -> void:
 func set_cute(on: bool) -> void:
 	cute = on
 	if not _nosave():
-		var cf := ConfigFile.new(); cf.load("user://look2.cfg"); cf.set_value("look", "cute", on); cf.save("user://look2.cfg")
+		var cf := ConfigFile.new(); cf.load("user://look2.cfg"); cf.set_value("look", "cute", on); BmSave.write_text("user://look2.cfg", cf.encode_to_text())
 	note = "Cute mode on: beads ride every wire that carries current, at the engine's speed." if on else "Cute mode off."
 	changed.emit()
 
 func set_sound(on: bool) -> void:
 	sfx.enabled = on
 	if not _nosave():
-		var cf := ConfigFile.new(); cf.load("user://look2.cfg"); cf.set_value("audio", "sound", on); cf.save("user://look2.cfg")
+		var cf := ConfigFile.new(); cf.load("user://look2.cfg"); cf.set_value("audio", "sound", on); BmSave.write_text("user://look2.cfg", cf.encode_to_text())
 	if on: sfx.play("tick")
 	changed.emit()
 
@@ -3237,9 +3236,7 @@ func save_build(slot: int) -> void:
 		parts.append({"partId": str(p.partId), "value": p.get("value", null), "variant": str(p.get("variant", "")), "kind": str(p.get("kind", "")), "x": int(p.x), "y": int(p.y), "rot": int(p.get("rot", 0))})
 	var wires: Array = []
 	for w in backend.wires: wires.append({"path": w.path})
-	var f := FileAccess.open(_build_path(slot), FileAccess.WRITE)
-	if f == null: note = "Could not save build %d." % slot; changed.emit(); return
-	f.store_string(JSON.stringify({"v": 1, "parts": parts, "wires": wires})); f.close()
+	if not BmSave.write_text(_build_path(slot), JSON.stringify({"v": 1, "parts": parts, "wires": wires})): note = "Could not save build %d." % slot; changed.emit(); return
 	note = "Saved build %d: %d parts, %d wires." % [slot, parts.size(), wires.size()]; changed.emit()
 func load_build(slot: int) -> void:
 	if not has_build(slot): return

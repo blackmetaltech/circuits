@@ -36,5 +36,4 @@ static func mark(cards: Array) -> void:
 	load_file()
 	for cd in cards: ids[str((cd as Dictionary).get("id", ""))] = true
 	if _persist():
-		var f := FileAccess.open(FILE, FileAccess.WRITE)
-		if f: f.store_string(JSON.stringify(ids.keys())); f.close()
+		BmSave.write_text(FILE, JSON.stringify(ids.keys()))

@@ -13,6 +13,7 @@ extends Control
 const S = preload("res://stall/stall_style.gd")
 const EB = preload("res://stall/engine_bench.gd")
 const SAVE := "user://circuits_stall.cfg"
+var _saves_panel: BmSavesPanel   # the Saves panel of the settings page, while it is open
 const TOP_SCALE := 0.88            ## perspective: the far (top) edge of the board is this fraction as wide as the near edge
 const DEPTH := 0.94                ## vertical foreshortening of the board
 
@@ -234,6 +235,7 @@ func _on_page(id: String, arg: String) -> void:
 		"toggle:sound": sound = not sound; _apply_prefs(); _save(); _refresh_pages()
 		"vol+": volume = clampf(volume + 0.1, 0.0, 1.0); _apply_prefs(); _save(); _refresh_pages()
 		"vol-": volume = clampf(volume - 0.1, 0.0, 1.0); _apply_prefs(); _save(); _refresh_pages()
+		"saves": if not is_instance_valid(_saves_panel): _saves_panel = BmSavesPanel.open(self)   # export / import / snapshots (BLACKMETAL kit)
 		"ticket": start_ticket(arg)
 		"goto:title": go_title()
 		"codex": pages.codex_i = int(arg)
@@ -260,7 +262,7 @@ func _save() -> void:
 	var c := ConfigFile.new()
 	c.set_value("prefs", "cute", cute); c.set_value("prefs", "reduced", reduced); c.set_value("prefs", "sound", sound); c.set_value("prefs", "volume", volume)
 	c.set_value("progress", "wallet", wallet); c.set_value("progress", "done", done.keys())
-	c.save(SAVE)
+	BmSave.write_text(SAVE, c.encode_to_text())   # atomic, with backups (BLACKMETAL kit)
 
 ## ------------------------------------------------------------------------------------------------------------------ events from the bench
 
@@ -951,6 +953,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			elif pages.mode == "map": pages.show_page("title"); phase = "title"
 		KEY_N: if phase == "bench" and pages.mode != "safety": pages.show_page("notebook" if pages.mode == "" else "")
 		KEY_F1: if pages.mode != "safety": pages.show_page("settings")
+		KEY_S: if pages.mode == "settings": _on_page("saves", "")   # settings page: S opens Saves
 		KEY_C: _on_page("toggle:cute", "")
 		KEY_TAB: if phone: scope_open = not scope_open
 		KEY_T: if phase == "bench" and pages.mode == "": _toggle_camera()

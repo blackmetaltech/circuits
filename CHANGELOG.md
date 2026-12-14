@@ -2,6 +2,14 @@
 
 All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow publishes the section whose heading contains `[x.y.z]`.
 
+## Unreleased
+
+### Added
+- Saves you can move and trust: the BLACKMETAL kit is in. Settings has a "saves" button (key S on the settings page) to export every save as one `.bmsave` file, import one back (checked whole first, current saves kept), or return to an automatic snapshot. A damaged save file is repaired from a backup at start. The launch screen shows the BLACKMETAL banner, and the launcher's graphics options (`--bm-*`) are applied.
+
+### Changed
+- The game's own files (progress and settings, bench builds, primer memory, look and quality) are written atomically with three backups.
+
 ## [0.7.1] - 2026-12-10 · "Flicker fix"
 The bench no longer flickers while the camera moves. Nothing else changed.
 

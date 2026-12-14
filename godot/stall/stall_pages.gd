@@ -617,4 +617,6 @@ func _settings(a: float) -> void:
 	var done_r := Rect2(r.get_center() + Vector2(-80, q.end.y - 84), Vector2(160, 52))
 	var dh := _btn(done_r, "close")
 	S.rr(self, Rect2(Vector2(-80, q.end.y - 84), Vector2(160, 52)), 26, S.INK if dh else Color(S.INK, 0.85)); S.text(self, f, "done", Vector2(-34, q.end.y - 46), 32, S.PAPER)
+	var sh := _btn(Rect2(r.get_center() + Vector2(100, q.end.y - 84), Vector2(180, 52)), "saves")   # export / import / snapshots (BLACKMETAL kit)
+	S.rr_line(self, Rect2(Vector2(100, q.end.y - 84), Vector2(180, 52)), 26, S.INK if sh else Color(S.INK, 0.6), 2.0); S.text(self, f, "saves", Vector2(150, q.end.y - 46), 32, S.INK)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

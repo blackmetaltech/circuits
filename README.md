@@ -108,6 +108,9 @@ core/               cobanana-core submodule: bridge, saves, settings, layout, QA
 | a UI flow | `godot --headless --path godot -s res://tests/ch5_engine_flow.gd` |
 | screenshots and testers | `core/qa/README.md` |
 
+## Saves
+Settings has a "saves" button: Export saves writes everything into one `.bmsave` file (to move to another computer or keep a copy), Import saves brings one back after checking it whole and snapshotting what you have, and automatic snapshots can be restored from the same panel. The addon is `godot/addons/blackmetal` (shared kit, copied by `kit/sync.sh`; do not edit it here).
+
 ## Status and known gaps
 - Hand play so far was by the build's own testers. Nobody has listened to the sounds, and pad and touch were not played by hand on the repair jobs.
 - No coach lines in the new look. The meter's range knob is only reachable in view 5.

@@ -25,8 +25,7 @@ func _ready() -> void:
 ## "classic" = the 2D repair stall with all five chapters. Remembered in user://look.txt.
 const LOOK_FILE := "user://look.txt"
 func set_look(look: String) -> void:
-	var f := FileAccess.open(LOOK_FILE, FileAccess.WRITE)
-	if f: f.store_string(look); f.close()
+	BmSave.write_text(LOOK_FILE, look)
 	for c in get_children(): c.queue_free()
 	scene = null
 	await get_tree().process_frame
