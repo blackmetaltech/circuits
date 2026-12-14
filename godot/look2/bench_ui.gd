@@ -34,6 +34,7 @@ func _ready() -> void:
 	_rebuild()
 
 func _process(_dt: float) -> void:
+	if BenchMobile.is_mobile() and Engine.get_process_frames() % 30 == 0 and str(BenchMobile.safe_margins()) != _safe_sig: _rebuild()   # the phone was turned: the notch is on the other side
 	if bench.mode != "title":
 		_refresh_live(); queue_redraw()
 		if bench.tool in ["wire", "red", "black", "probe"]: _place_tip()
@@ -57,7 +58,7 @@ func bin_off() -> bool:
 func _bin_key() -> void:
 	if not _bin_was_off: return
 	var hb := HBoxContainer.new(); _root.add_child(hb); hb.name = "BinKey"
-	hb.position = Vector2(24.0, get_viewport().get_visible_rect().size.y - 170.0)   # bottom left, above the rail (the bin's own corner)
+	hb.position = Vector2(24.0 + _sl(), _canvas_h() - 16.0 - _rail_h - 82.0 * _tk())   # bottom left, above the rail (the bin's own corner)
 	_key(hb, "Parts bin", func(): bench.set_view(2), "2", true)
 
 func toggle_schematic() -> void: schem = not schem; _rebuild()
@@ -77,6 +78,9 @@ func _panel(pos: Vector2, size: Vector2, accent := Color(0, 0, 0, 0)) -> PanelCo
 ## Canvas font size that lands at >= 16 real pixels in this window (the canvas stretches: at 1280x800 one canvas px is 0.67 px).
 var fs_win_w := 0   ## a flow sets this to stand for a window width (resize_flow); 0 = the real window
 func fs(n: int) -> int:
+	# a phone or tablet reports physical pixels (2400 x 1080 on a 6 inch screen), so 16 of them is no size at all: there the floor
+	# is in dp (BenchMobile.TEXT_DP), which is the same finger-and-eye size on every screen
+	if fs_win_w <= 0 and BenchMobile.is_mobile(): return maxi(n, int(ceil(BenchMobile.TEXT_DP * BenchMobile.dp())))
 	if fs_win_w <= 0 and DisplayServer.get_name() == "headless": return n   # no screen pixels to protect; the flows lay out at the design size
 	var vis := get_viewport().get_visible_rect().size
 	var k := float(_win_w()) / maxf(vis.x, 1.0)
@@ -209,7 +213,9 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 	b.add_theme_font_override("font", f_semi); set_fs(b, 18)
 	var cap_w := 0.0
 	var cap: PanelContainer = null
-	if key != "" and _caps:
+	if _touch():   # a finger needs 48 dp each way; the keycap legend names a keyboard key, which a touch screen does not have
+		b.custom_minimum_size = Vector2(BenchMobile.TARGET_DP, BenchMobile.TARGET_DP) * BenchMobile.dp()
+	if key != "" and _caps and not _touch():
 		var ks := fs(16)
 		cap = PanelContainer.new(); cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var csb := StyleBoxFlat.new(); csb.bg_color = Color(0, 0, 0, 0.22) if not primary else Color(0, 0, 0, 0.14)
@@ -371,7 +377,7 @@ func _exam_card(v: Control, t: Dictionary) -> void:
 		fc.draw.connect(func(): ExamFigure.draw(fc, Rect2(Vector2.ZERO, fc.size), fig, Color(0.10, 0.14, 0.34), [], false))   # the slip's own size: 300 px keeps its hand labels at 16 px
 
 func _ink(parent: Node, text: String, size := 19, col := INK, font: Font = null, wrap := true) -> Label:
-	return _lab(parent, nb_units(text), maxi(size, 16), col, font if font else f_type, wrap)
+	return _lab(parent, nb_units(BenchMobile.words(text)), maxi(size, 16), col, font if font else f_type, wrap)
 
 ## A number keeps its unit on the same line: "2 %" never wraps as "2 / %" (Sigrid, 0.4.1 at 1280x800). The space after a digit
 ## becomes a no-break space when a unit follows (%, V, A, ohm, W, F, H, Hz, s with an SI prefix); "E1 and E2" is left alone.
@@ -421,14 +427,21 @@ func _rebuild() -> void:
 	_restore_scroll.call_deferred(_keep_scroll, job_now)
 	if _root: _root.queue_free()
 	_root = Control.new(); add_child(_root); _root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_safe = BenchMobile.safe_margins(); _safe_sig = str(_safe)
 	_spec_vals.clear(); if _keep_scroll_job != job_now or _result_forget: _result_sig = ""   # the Test result is scrolled to once, not on every rebuild (H38)
 	_result_forget = false; _drawer_sig = ""; _status = null; _readout = null; _meter = null; _ctl_plate = null
-	if bench.mode == "title": _title(); return
+	if bench.mode == "title":
+		_title()
+		if bench.quit_ask: _quit_plate()
+		return
 	if schem:
 		var sv := SchematicView.new(); sv.bench = bench; sv.ui = self; _root.add_child(sv); sv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_job_card()
 	_bin_key()
 	_tools()   # the parts tray is a sorting box on the bench and power/test are keys on the bench supply (phase C): no 2D panels
+	if _touch(): _touch_bar()
+	if view_menu and _touch(): _view_plate()
+	if bench.pause_menu: _pause_plate()
 
 ## Views 3 (scope) and 4 (device) are for looking: the tray goes away and the ticket folds to its heading, so nothing covers them.
 func _focus_view() -> bool: return bench.view in [3, 4] and bench.mode == "job"
@@ -444,36 +457,43 @@ func _title() -> void:
 	# 12-06 (Sigrid: a flat strip down the whole left edge, the bench a crop behind it): a plate the size of its keys, set in from the
 	# corner, so the bench shows on every side of it
 	var sw := clampf(vs.x * 0.25, 420.0, 560.0)
-	strip.custom_minimum_size = Vector2(sw, 0); strip.position = Vector2(maxf(vs.x * 0.045, 24.0), maxf(vs.y * 0.08, 24.0))
+	var phone := BenchMobile.form() == "phone"   # a phone on its side is 390 dp tall: the five keys with their lines do not fit, so the lines go
+	if phone: sw = clampf(vs.x * 0.30, 420.0, 760.0)
+	strip.custom_minimum_size = Vector2(sw, 0); strip.position = Vector2(maxf(vs.x * 0.045, 24.0) + _sl(), (maxf(vs.y * 0.08, 24.0) if not phone else 20.0) + _st())
 	v.add_theme_constant_override("separation", 10)
 	_lab(v, "CIRCUITS", 56, TXT, f_engr)
-	_lab(v, "A repair bench for electronics.", 19, Color(0.80, 0.82, 0.84), f_sans, true)
-	var gap := Control.new(); gap.custom_minimum_size = Vector2(0, 14); v.add_child(gap)
+	if not phone:
+		_lab(v, "A repair bench for electronics.", 19, Color(0.80, 0.82, 0.84), f_sans, true)
+		var gap := Control.new(); gap.custom_minimum_size = Vector2(0, 14); v.add_child(gap)
 	var dim := Color(0.70, 0.73, 0.76)
 	var first: Button
 	if not title_settings:
 		first = _key(v, "Jobs", func(): bench.start_job(), "", true)
-		_lab(v, "Six chapters with an exam at the end of each, then old gadgets to repair.", 17, dim, f_sans, true)
+		if not phone: _lab(v, "Six chapters with an exam at the end of each, then old gadgets to repair.", 17, dim, f_sans, true)
 		_key(v, "Testbed", func(): Testbed.load_device(bench, "torch"))
-		_lab(v, "Six devices to probe, break and step through.", 17, dim, f_sans, true)
+		if not phone: _lab(v, "Six devices to probe, break and step through.", 17, dim, f_sans, true)
 		_key(v, "Free bench", func(): bench.start_free())
-		_lab(v, "Any part, the supply, the scope and the meter.", 17, dim, f_sans, true)
-		var fill := Control.new(); fill.custom_minimum_size = Vector2(0, 18); v.add_child(fill)
+		if not phone: _lab(v, "Any part, the supply, the scope and the meter.", 17, dim, f_sans, true)
+		var fill := Control.new(); fill.custom_minimum_size = Vector2(0, 18 if not phone else 4); v.add_child(fill)
 		_key(v, "Settings", func(): title_settings = true; _rebuild())
-		_key(v, "Quit", func(): bench.get_tree().quit())
+		if not BenchMobile.is_mobile(): _key(v, "Quit", func(): bench.get_tree().quit())   # a phone app is left with Home or Back, which asks first
 	else:
 		_eng(v, "Settings", 17)
 		first = _key(v, "Showcase: 5-1 Fan Driver", func(): bench.start_job("5-1"))
-		_key(v, "Classic 2D look", func(): bench.get_parent().call("set_look", "classic") if bench.get_parent().has_method("set_look") else null)
+		# the classic 2D stall is laid out for a mouse and keyboard only: it is not offered on a phone or tablet
+		if not BenchMobile.is_mobile(): _key(v, "Classic 2D look", func(): bench.get_parent().call("set_look", "classic") if bench.get_parent().has_method("set_look") else null)
 		_lab(v, "Graphics", 17, dim, f_sans)
 		var qrow := HFlowContainer.new(); qrow.add_theme_constant_override("h_separation", 8); qrow.add_theme_constant_override("v_separation", 6); v.add_child(qrow)
-		for q in ["high", "medium", "low"]:
+		for q in bench.quality_tiers():
 			var qq: String = q
 			_key(qrow, qq.capitalize(), func(): bench.set_quality_saved(qq), "", false, bench.quality == qq)
 		var row2 := HFlowContainer.new(); row2.add_theme_constant_override("h_separation", 8); row2.add_theme_constant_override("v_separation", 6); v.add_child(row2)
 		_key(row2, "Cute on" if bench.cute else "Cute off", func(): bench.set_cute(not bench.cute), "", false, bench.cute)
 		_key(row2, "Sound on" if bench.sfx.enabled else "Sound off", func(): bench.set_sound(not bench.sfx.enabled), "", false, bench.sfx.enabled)
-		var fill2 := Control.new(); fill2.custom_minimum_size = Vector2(0, 18); v.add_child(fill2)
+		# export, import and snapshots of every save (the BLACKMETAL kit's panel; the classic stall's settings page has the same key)
+		# (loaded when pressed, not named as a type: the panel's script names the BM autoload, which a flow started as a script does not have at compile time)
+		_key(row2, "Saves", func(): if not is_instance_valid(_saves_panel): _saves_panel = load("res://addons/blackmetal/bm_saves_panel.gd").call("open", bench)).name = "SavesKey"
+		var fill2 := Control.new(); fill2.custom_minimum_size = Vector2(0, 18 if not phone else 4); v.add_child(fill2)
 		_key(v, "Back", func(): title_settings = false; _rebuild())
 	first.call_deferred("grab_focus")
 	_lab(v, "v%s" % str(ProjectSettings.get_setting("application/config/version", "")), 15, Color(0.56, 0.60, 0.65), f_mono)
@@ -482,7 +502,7 @@ func _title() -> void:
 ## hand; the card only gathers them.
 func _testbed_card() -> void:
 	var d: Dictionary = Testbed.device(str(bench.testbed_device))
-	var fv := _paper(Vector2(30, 26), 430)
+	var fv := _paper(Vector2(30 + _sl(), 26 + _st()), 430)
 	_ink(fv, "TESTBED", 17, RED_INK, f_type, false)
 	_ink(fv, str(d.get("name", "")), 28, INK, f_semi, false)
 	_ink(fv, str(d.get("what", "")), 17, INK, f_sans)
@@ -511,7 +531,7 @@ func _job_card() -> void:
 	if bench.mode == "free" and str(bench.testbed_device) != "":
 		_testbed_card(); return
 	if bench.mode == "free":
-		var fv := _paper(Vector2(30, 26), 430)
+		var fv := _paper(Vector2(30 + _sl(), 26 + _st()), 430)
 		_ink(fv, "Free bench", 17, RED_INK, f_type, false)
 		_ink(fv, "Open testbed", 28, INK, f_semi, false)
 		_ink(fv, "Pick any part from the sorting box. OUTPUT on the bench supply powers the board. The drawer tab shows more parts.", 17, INK, f_sans)
@@ -528,13 +548,24 @@ func _job_card() -> void:
 		return
 	var done: bool = bench.backend.passed and not bench.handed and bench.mode == "job" and not bench.case_closed()
 	_card_cap = 450.0 if (done or not bench.last_failure.is_empty()) else 0.0   # audit A3: the result card is at most 450 px tall; the rest scrolls
-	var v := _paper(Vector2(30, 26), 430)
+	var v := _paper(Vector2(30 + _sl(), 26 + _st()), 430)
 	_card_cap = 0.0
 	var head := HBoxContainer.new(); v.add_child(head)
 	var kind_word := "Exam" if bool(t.get("eb", false)) else ("Repair" if bool(bench.backend.bench_q.get("fault", false)) else "Job")   # H49: every ticket was headed "Repair ticket"
 	var h1 := _ink(head, "%s ticket %s" % [kind_word, str(t.get("id", ""))], 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)
+	# a phone's screen is a third of the ticket's design height: the ticket folds to its heading and back, so the bench can be seen whole
+	# (a tab on the ticket's right edge, so the heading keeps its one line)
+	var can_fold: bool = BenchMobile.form() == "phone" and not bench.case_closed() and not bench.handed and not bench.backend.safety_pending()
+	if can_fold:
+		var tab := HBoxContainer.new(); tab.name = "FoldTab"; _root.add_child(tab)
+		var paper: Control = v.get_parent().get_parent()
+		tab.position = paper.position + Vector2(paper.custom_minimum_size.x + 10.0, 6.0)
+		_key(tab, "Show" if ticket_folded else "Fold", func(): ticket_folded = not ticket_folded; _rebuild()).name = "FoldKey"
 	_ink(v, str(t.get("title", "")), 28, INK, f_semi, false)
+	if ticket_folded and can_fold:
+		if done or not bench.last_failure.is_empty(): _ink(v, "Passed. Show the ticket to hand it back." if done else str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
+		return
 	if bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done:
 		var hb := _key(v, "How it works", func(): bench.show_primers(), "I"); hb.name = "HowItWorks"
 	if _focus_view():
@@ -871,7 +902,8 @@ static func si_value(t: String, unit: String) -> float:
 	var p := u.substr(0, maxi(0, u.length() - unit.length()))
 	return float(parts[0]) * float({"k": 1e3, "": 1.0, "m": 1e-3, "µ": 1e-6}.get(p, 1.0))
 
-func _canvas_h() -> float: return get_viewport().get_visible_rect().size.y
+## The bottom edge the interface stands on: the canvas height, less what a phone's gesture bar or rounded corners cover.
+func _canvas_h() -> float: return get_viewport().get_visible_rect().size.y - _sb()
 
 ## The tool rail: keycaps along the bottom edge, the view keys engraved at its start.
 const RAIL_GAP := 5.0   ## 0.7 (Sigrid): 8 px wrapped one key onto a second row at 1280 wide
@@ -880,7 +912,7 @@ const RAIL_GAP := 5.0   ## 0.7 (Sigrid): 8 px wrapped one key onto a second row 
 var _caps := true
 func _tools() -> void:
 	if bench.handed: return
-	_caps = true
+	_caps = not _touch()
 	_tools_row()
 	if not _rail_fits():
 		_caps = false
@@ -897,7 +929,9 @@ func _tools_row() -> void:
 	var pc: Control = v.get_parent()
 	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", RAIL_GAP); h.add_theme_constant_override("v_separation", 6); v.add_child(h)
 	# 0.7 (Sigrid): at the end of the rail "VIEWS 1-5" wrapped alone onto a second row; at its start a wrap carries a key instead
-	var vk := _eng(h, "Views 1-5", 16); vk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if _touch(): _key(h, "View", func(): view_menu = not view_menu; _rebuild(), "", false, view_menu).name = "ViewKey"   # keys 1-5 have no keyboard here: the View key opens them
+	else:
+		var vk := _eng(h, "Views 1-5", 16); vk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_key(h, "Power", func(): bench.toggle_power(), "Space", false, bench.backend.powered)
 	if bench.mode == "job": _key(h, "Test", func(): bench.run_test(), "Enter", false)
 	for sl in bench.backend.selectors:
@@ -916,11 +950,11 @@ func _tools_row() -> void:
 	_key(h, "Meter leads", func(): bench.set_tool("red"), "M", false, bench.tool in ["red", "black"])
 	_key(h, "Undo", func(): bench.undo(), "Ctrl+Z")
 	_key(h, "Schematic", func(): toggle_schematic(), "Tab", false, schem)
-	_key(h, "Menu", func(): bench.back_to_title())
+	_key(h, "Menu", func(): bench.back_to_title() if not _touch() else bench.set_pause(true))   # a finger slips: on a touch screen Menu pauses and asks
 	# 0.6: below 1280 px wide the rail was wider than the canvas. Scaling it down (the first fix) made the text about 11 px at
 	# 1078 wide (Sigrid), so it wraps to a second row instead. A flow container learns its height only after layout, so the rows
 	# are counted here from the keys' own widths, and the plate is placed at once.
-	var vw := get_viewport().get_visible_rect().size.x
+	var vw := get_viewport().get_visible_rect().size.x - _sl() - _sr()
 	var pad_x := pc.get_combined_minimum_size().x - h.get_combined_minimum_size().x   # the plate's margins round the keys
 	var avail := vw - 24.0 - pad_x
 	var widths: Array = []; var row_h := 0.0
@@ -936,7 +970,7 @@ func _tools_row() -> void:
 	h.custom_minimum_size = Vector2(width, rows * row_h + (rows - 1) * 6.0)
 	pc.reset_size()
 	var psz := pc.get_combined_minimum_size()
-	pc.position = Vector2((vw - psz.x) * 0.5, _canvas_h() - 16.0 - psz.y)
+	pc.position = Vector2(_sl() + (vw - psz.x) * 0.5, _canvas_h() - 16.0 - psz.y)
 	_rail_h = psz.y; _rail_rows = rows
 	# the hover tip and the meter reading sit on their own plate above the rail: a long tip used to widen the rail past the
 	# window and push Power and Test off the left edge at 1280 x 800 (phase C GPU shot of 2-3)
@@ -945,6 +979,7 @@ func _tools_row() -> void:
 	if tip == "" and bench.thermal: tip = bench.thermal_text()
 	var tv := _plate(Vector2.ZERO, "")
 	_tip_plate = tv.get_parent(); _rail_nodes.append(_tip_plate)
+	tip = BenchMobile.words(tip)
 	_tip_label = _eng(tv, tip, 16); _tip_label.add_theme_color_override("font_color", AMBER)   # 0.4.1: a small mirror; the meter's own face carries the reading
 	if tip == bench.thermal_text() and bench.thermal: _tip_label.text = tip   # the thermal camera's line in normal case (Sigrid)
 	(_tip_plate as Control).visible = tip != ""
@@ -965,13 +1000,16 @@ func _place_tip() -> void:
 	if _tip_plate == null or not is_instance_valid(_tip_plate): return
 	_tip_plate.reset_size()
 	var sz := _tip_plate.get_combined_minimum_size()
-	_tip_plate.position = Vector2((1920 - sz.x) * 0.5, _canvas_h() - 16.0 - _rail_h - 10.0 - sz.y)
+	_tip_plate.position = Vector2((_centre_x() * 2.0 - sz.x) * 0.5, _canvas_h() - 16.0 - _rail_h - 10.0 - sz.y)
+	# on a touch screen what a tap lit is under the middle of the screen, where the hand also is: its name goes to the top edge
+	if _touch(): _tip_plate.position = Vector2(clampf(get_viewport().get_visible_rect().size.x - _sr() - 16.0 - sz.x, _sl() + 8.0, INF), _st() + 12.0)
 	# 0.6 (Tess saw the pad name once, by accident: it sat at the bottom, far from where she looked): with a wire, lead or probe in
 	# hand the name of the pad follows the cursor
 	if bench.tool in ["wire", "red", "black", "probe"] and bench.hover_pad.x >= 0 and bench.hover_tip != "":
 		var vr := get_viewport().get_visible_rect().size
 		var mp := get_global_mouse_position() + Vector2(34, 30)
-		_tip_plate.position = Vector2(clampf(mp.x, 8.0, vr.x - sz.x - 8.0), clampf(mp.y, 8.0, _canvas_h() - _rail_h - 24.0 - sz.y))
+		if bench.touch != null and bench.touch.aiming(): mp = bench.touch.aim + Vector2(-sz.x * 0.5, -sz.y - 40.0 * BenchMobile.dp())   # above the ring, which is above the finger
+		_tip_plate.position = Vector2(clampf(mp.x, 8.0 + _sl(), vr.x - sz.x - 8.0 - _sr()), clampf(mp.y, 8.0 + _st(), _canvas_h() - _rail_h - 24.0 - sz.y))
 
 var _tip_label: Label
 func _refresh_live() -> void:
@@ -1222,3 +1260,107 @@ class SchematicView extends Control:
 		if absf(dir.y) > 0.7: lp = Vector2(mid.x + 26.0, mid.y + 6.0) if nrm.x > 0.0 else Vector2(mid.x - 26.0 - lw, mid.y + 6.0)
 		else: lp = Vector2(mid.x - lw * 0.5, mid.y + 32.0)
 		_label_part(font, lp, lab)
+
+
+## ------------------------------------------------------------------------------------------------ phones and tablets
+## The touch form of the interface (BenchMobile.touch_ui(): a phone, a tablet, CB_TOUCH=1, or after the first finger on a touch
+## screen). Keys are 48 dp or more and carry no keyboard legend; the keys that only a keyboard, the wheel or the right button had
+## are on a second plate above the rail (the touch bar), shown only while they apply; the five views are behind the View key.
+## Everything stands inside the safe area (BenchMobile.safe_margins(): the notch, the rounded corners, the gesture bar).
+var _saves_panel: Node          ## the kit's saves panel (BmSavesPanel) while it is open (the title's Settings)
+var view_menu := false       ## the five view keys are up (the rail's View key, touch only)
+var ticket_folded := false   ## a phone: the ticket shows its heading only (its Fold key)
+var _safe := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+var _safe_sig := ""
+
+func _touch() -> bool: return BenchMobile.touch_ui()
+func _tk() -> float: return BenchMobile.dp() if _touch() else 1.0   ## the scale of a touch key against the desktop's
+func _sl() -> float: return float(_safe.get("left", 0.0))
+func _st() -> float: return float(_safe.get("top", 0.0))
+func _sr() -> float: return float(_safe.get("right", 0.0))
+func _sb() -> float: return float(_safe.get("bottom", 0.0))
+## The middle of the width the interface may use (the desktop's canvas is 1920 wide).
+func _centre_x() -> float:
+	if not BenchMobile.is_mobile(): return 960.0
+	return _sl() + (get_viewport().get_visible_rect().size.x - _sl() - _sr()) * 0.5
+
+const VIEW_NAMES := ["Whole bench", "Work", "Scope", "Device", "Board from above"]
+
+## The keys a touch screen has no other way to press, above the rail, only while each applies:
+##   a part in hand      Rotate (R), Value - and + ([ and ], Shift+wheel)
+##   a part or wire lit  Value - and + (Shift+wheel), Remove (right-click)
+##   a slide wire        Jockey left and right (the arrow keys), Step (J)
+##   the supply's VOLTAGE knob tapped   Volts - and + (the wheel over it)
+func _touch_bar() -> void:
+	if bench.handed or bench.mode == "title" or bench.case_closed(): return
+	var keys: Array = []   # [text, callable, primary]
+	var lit: Dictionary = bench.lit()
+	if bench.tool == "place":
+		keys.append(["Rotate", func(): bench.rotate_in_hand(), false])
+		if bench.hand_has_values():
+			keys.append(["Value -", func(): bench.step_in_hand(-1), false]); keys.append(["Value +", func(): bench.step_in_hand(1), false])
+	elif bench.tool == "select" and not lit.is_empty():
+		if bench.lit_has_values():
+			keys.append(["Value -", func(): bench.step_lit_value(-1), false]); keys.append(["Value +", func(): bench.step_lit_value(1), false])
+		keys.append(["Remove", func(): bench.remove_lit(), false])
+	if bench.has_jockey():
+		keys.append(["Jockey <", func(): bench.jockey_step(-bench.backend.jockey_step_mm()), false]); keys.append(["Jockey >", func(): bench.jockey_step(bench.backend.jockey_step_mm()), false])
+		keys.append(["Step %s mm" % String.num(bench.backend.jockey_step_mm()), func(): bench.jockey_cycle(), false])
+	if bench.touch != null and bench.touch.knob == "psu_volt":
+		keys.append(["Volts -", func(): bench.supply_step(-0.1), false]); keys.append(["Volts +", func(): bench.supply_step(0.1), false])
+	if keys.is_empty(): return
+	# a column at the right edge, above the rail: under the right thumb of a hand that holds the phone, and off the board
+	var v := _plate(Vector2.ZERO, ""); var pc: Control = v.get_parent(); pc.name = "TouchBar"
+	v.add_theme_constant_override("separation", int(RAIL_GAP * 2.0))
+	for k in keys: _key(v, str(k[0]), k[1], "", bool(k[2]))
+	pc.reset_size()
+	var sz := pc.get_combined_minimum_size()
+	pc.position = Vector2(get_viewport().get_visible_rect().size.x - _sr() - 16.0 - sz.x, maxf(_st() + 8.0, _canvas_h() - 16.0 - _rail_h - 10.0 - sz.y))
+
+## The five views (keys 1-5 on a keyboard), named, over the rail's View key.
+func _view_plate() -> void:
+	var v := _plate(Vector2.ZERO, ""); var pc: Control = v.get_parent(); pc.name = "ViewPlate"
+	pc.z_index = 20   # over the ticket's fade strip, which draws as a top-level item
+	v.add_theme_constant_override("separation", int(RAIL_GAP * 2.0))
+	for i in VIEW_NAMES.size():
+		var n := i + 1
+		_key(v, str(VIEW_NAMES[i]), func(): view_menu = false; bench.set_view(n), "", false, bench.view == n)
+	pc.reset_size()
+	var sz := pc.get_combined_minimum_size()
+	var vk := _root.find_child("ViewKey", true, false) as Control
+	var x := (vk.get_parent() as Control).position.x + (vk.get_parent().get_parent() as Control).position.x if vk != null else _sl() + 24.0   # the rail's keys are placed after layout: its plate's corner is known now
+	x = clampf(x, _sl() + 8.0, get_viewport().get_visible_rect().size.x - _sr() - sz.x - 8.0)
+	pc.position = Vector2(x, maxf(_st() + 8.0, _canvas_h() - 16.0 - _rail_h - 10.0 - sz.y))
+
+## A plate in the middle of the screen over a dimmed bench, which takes every touch and click (a modal).
+func _modal(title: String, line: String) -> VBoxContainer:
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.55); dim.mouse_filter = Control.MOUSE_FILTER_STOP; dim.name = "ModalDim"
+	_root.add_child(dim); dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); dim.z_index = 20
+	var v := _plate(Vector2.ZERO, ""); var pc: Control = v.get_parent(); pc.name = "Modal"; pc.z_index = 21
+	v.add_theme_constant_override("separation", 12)
+	_lab(v, title, 34, TXT, f_engr)
+	if line != "": _lab(v, line, 19, Color(0.80, 0.82, 0.84), f_sans, true).custom_minimum_size = Vector2(clampf(get_viewport().get_visible_rect().size.x * 0.3, 420.0, 760.0), 0)
+	_centre.call_deferred(pc)
+	return v
+
+func _centre(pc: Control) -> void:
+	if not is_instance_valid(pc): return
+	pc.reset_size()
+	var vs := get_viewport().get_visible_rect().size
+	var sz := pc.get_combined_minimum_size()
+	pc.position = Vector2(_centre_x() - sz.x * 0.5, _st() + maxf(8.0, (vs.y - _st() - _sb() - sz.y) * 0.5))
+
+## Paused: Back on a phone, the rail's Menu on a touch screen, and the app coming back from the background. The simulation holds.
+func _pause_plate() -> void:
+	var v := _modal("Paused", "The bench holds as it is.")
+	var first := _key(v, "Resume", func(): bench.set_pause(false), "", true); first.name = "Resume"
+	_key(v, "Sound on" if bench.sfx.enabled else "Sound off", func(): bench.set_sound(not bench.sfx.enabled), "", false, bench.sfx.enabled)
+	_key(v, "Leave to the title", func(): bench.pause_menu = false; bench.back_to_title()).name = "Leave"
+	first.call_deferred("grab_focus")
+
+## Back on the title: the game asks before it leaves, and Back again stays.
+func _quit_plate() -> void:
+	var v := _modal("Leave CIRCUITS?", "Finished jobs are saved.")
+	var first := _key(v, "Stay", func(): bench.quit_ask = false; _rebuild(), "", true); first.name = "Stay"
+	_key(v, "Leave", func(): bench.get_tree().quit()).name = "LeaveGame"
+	first.call_deferred("grab_focus")

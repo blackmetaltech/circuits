@@ -7,7 +7,13 @@ All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow
 ### Added
 - Saves you can move and trust: the BLACKMETAL kit is in. Settings has a "saves" button (key S on the settings page) to export every save as one `.bmsave` file, import one back (checked whole first, current saves kept), or return to an automatic snapshot. A damaged save file is repaired from a backup at start. The launch screen shows the BLACKMETAL banner, and the launcher's graphics options (`--bm-*`) are applied.
 
+- Touch on the 3D bench, for phones and tablets (not yet built or played on a device; see `docs/look2/TOUCH.md`). A tap is a click and lights a part or wire; a long press on the lit one removes it. One finger moves the view; two fingers move, zoom, turn and tilt it. A part, wire end or lead in hand is aimed a little above the finger and goes down where the finger lifts; holding still with the Wire tool starts a wire. On a touch screen the keys are 48 dp or larger, a View key opens the five views, and Rotate, Value, Remove, Jockey and Volts keys show beside the board while they apply.
+- Phones: the interface keeps clear of the notch and the gesture bar, type has a least size in dp, the ticket folds to its heading, and the title drops its Quit key. Android's Back closes what is open, then pauses the bench, and asks before leaving on the title. When the app goes to the background the bench pauses, an open campaign job is saved, and the frame rate is held down.
+- The 3D bench's Settings has a Saves key (the same panel as the classic look's).
+- A pause plate on the bench (Back, or Menu on a touch screen): Resume, sound, leave to the title.
+
 ### Changed
+- Graphics tiers follow the renderer: SSAO, SSIL, volumetric fog and the reflection probe are only asked for on Forward+ (desktops). On the Mobile renderer the tiers are medium and low, a phone or tablet starts on low, depth of field is off and MSAA is 2x at most.
 - The game's own files (progress and settings, bench builds, primer memory, look and quality) are written atomically with three backups.
 
 ## [0.7.1] - 2026-12-10 · "Flicker fix"

@@ -104,6 +104,10 @@ func _ready() -> void:
 	var cl := CanvasLayer.new(); cl.add_child(ui); add_child(cl)
 	cl.visible = OS.get_environment("CB_NOUI") == ""   # 0.7: CB_NOUI=1 hides the ticket and rail, for site stills (Sigrid: "a control hint is not a selling line")
 	pad = PadCursor.new(); pad.bench = self; cl.add_child(pad)   # phase C: the gamepad drives a cursor ring and the bench's own keys
+	touch = BenchTouch.new(); touch.bench = self; touch.name = "Touch"; add_child(touch)   # fingers: tap, drag, long press, pinch (look2/touch_layer.gd)
+	var bm := BenchMobile.bm()
+	if bm != null and bm.has_signal("back_requested"):   # the BLACKMETAL kit: Android's Back, and the app leaving and coming back
+		bm.connect("back_requested", on_back); bm.connect("focus_lost", _on_focus_lost); bm.connect("focus_gained", _on_focus_gained)
 	backend = EngineBench.new()
 	# 0.6: the live simulation on a worker thread in a real window (5-1 held frames for 23-28 ms on the main thread). Headless test
 	# flows step synchronously so their reads follow their steps; CB_SYNC_LIVE=1 forces the old path for comparison.
@@ -150,10 +154,20 @@ func _pick_quality() -> String:
 	if method == "gl_compatibility": return "low"
 	if FileAccess.file_exists(QUALITY_FILE):
 		var saved := FileAccess.get_file_as_string(QUALITY_FILE).strip_edges()
+		if saved == "high" and not desktop_renderer(): saved = "medium"   # a save carried over from a desktop: the phone has no high tier
 		if saved in ["high", "medium", "low"]: return saved
+	if not desktop_renderer() or BenchMobile.is_mobile(): return "low"   # a phone or tablet starts on the low tier; Settings offers medium
 	var dev := RenderingServer.get_video_adapter_name().to_lower()
 	if dev.contains("nvidia") or dev.contains("rtx") or dev.contains("radeon rx"): return "high"
 	return "medium"
+
+## True on Forward+ (desktops). The Mobile renderer (Android, iOS: project.godot `rendering_method.mobile`) and Compatibility have no
+## SSAO, SSIL or volumetric fog, and the high tier is those three plus the reflection probe: without Forward+ there is no high tier,
+## and the environment never asks for an effect the renderer does not have.
+static func desktop_renderer() -> bool: return RenderingServer.get_current_rendering_method() == "forward_plus"
+
+## The tiers Settings offers on this renderer.
+func quality_tiers() -> Array: return ["high", "medium", "low"] if desktop_renderer() else ["medium", "low"]
 
 ## Anti-aliasing per tier: high = 4x MSAA, no TAA (12-06: with TAA, a powered bench blinked every 16 frames, the length of its jitter cycle, the parts bin worst: look2_still_flow); medium = 2x MSAA; low = 2x MSAA on Compatibility, FXAA elsewhere.
 func _aa() -> void:
@@ -166,6 +180,7 @@ func _aa() -> void:
 			# had no AA at all); there it gets 2x MSAA, which Compatibility supports
 			if RenderingServer.get_current_rendering_method() == "gl_compatibility": vp.msaa_3d = Viewport.MSAA_2X; vp.use_taa = false
 			else: vp.msaa_3d = Viewport.MSAA_DISABLED; vp.use_taa = false; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	if BenchMobile.is_mobile() and vp.msaa_3d > Viewport.MSAA_2X: vp.msaa_3d = Viewport.MSAA_2X   # a phone's GPU: 2x at most (the kit's rule for the launcher profile)
 	if OS.get_environment("CB_AA") == "none": vp.msaa_3d = Viewport.MSAA_DISABLED; vp.use_taa = false   # measurement hook
 
 ## Low tier (integrated GPUs, Deck class, the Compatibility renderer): one soft lamp shadow at a small atlas, no moon shadow,
@@ -192,9 +207,10 @@ func _env() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.0
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.04; env.glow_hdr_threshold = 1.1; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = 0.95
-	if quality != "low":
+	var fwd := desktop_renderer()
+	if quality != "low" and fwd:
 		env.ssao_enabled = true; env.ssao_radius = 0.12; env.ssao_intensity = 1.6; env.ssao_power = 1.4; env.ssao_detail = 0.8
-	if quality == "high":
+	if quality == "high" and fwd:
 		env.ssil_enabled = true; env.ssil_radius = 0.4; env.ssil_intensity = 0.8
 		# 12-10 flicker (owner: "a lot of flickering in many places"; docs/look2/FLICKER.md): screen-space reflections shimmered on the
 		# rough mat, desk and board whenever the camera moved (blinks per 1000 pixel-frames on a slow orbit 0.132 -> 0.056 without them;
@@ -474,7 +490,9 @@ func _call(n: Object, m: String, args := []) -> Variant:
 func _camera() -> void:
 	cam = Camera3D.new(); cam.fov = 38.0; cam.near = 0.01; cam.far = 20.0; add_child(cam)
 	cam_attr = CameraAttributesPractical.new()
-	cam_attr.dof_blur_far_enabled = quality != "low"; cam_attr.dof_blur_near_enabled = quality == "high"; cam_attr.dof_blur_amount = 0.06
+	# depth of field is a desktop effect: the Mobile renderer has it, but at a phone's fill rate it costs more than the whole bench
+	var dof := desktop_renderer() and not BenchMobile.is_mobile()
+	cam_attr.dof_blur_far_enabled = quality != "low" and dof; cam_attr.dof_blur_near_enabled = quality == "high" and dof; cam_attr.dof_blur_amount = 0.06
 	cam.attributes = cam_attr
 
 func board_centre() -> Vector3:
@@ -1916,8 +1934,8 @@ func _process(dt: float) -> void:
 	if mode == "title":
 		g_yaw += dt * 0.05
 		return
-	if not paused: backend.step(dt)
-	if hover_tip != "" and ui != null and ui.panel_at(get_viewport().get_mouse_position()): hover_tip = ""; changed.emit()   # H45: the pointer is on a panel or key: no tip from the board is still true
+	if not paused and not pause_menu: backend.step(dt)
+	if hover_tip != "" and not BenchMobile.touched and ui != null and ui.panel_at(get_viewport().get_mouse_position()): hover_tip = ""; changed.emit()   # H45: the pointer is on a panel or key: no tip from the board is still true
 	wire_us = 0
 	var tp0 := _wnow()
 	_rope_collect()
@@ -2406,6 +2424,12 @@ func _clear_wire_preview() -> void:
 var _drag_button := 0   ## the button that started the current drag (only its release ends it)
 func _unhandled_input(e: InputEvent) -> void:
 	if mode == "title": return
+	if pause_menu:   # the pause plate is up: nothing reaches the bench; Esc is Back
+		if e is InputEventKey and e.pressed and not e.echo and (e as InputEventKey).keycode == KEY_ESCAPE: on_back(); get_viewport().set_input_as_handled()
+		return
+	# a finger also arrives as a mouse (Godot's emulation, which the keys of the interface need); on the bench the touch layer reads
+	# the finger itself, so its mouse copy is dropped here
+	if e is InputEventMouse and e.device == InputEvent.DEVICE_ID_EMULATION: return
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT: get_viewport().gui_release_focus()   # H22: a click on the bench gives a text field's focus back
@@ -2488,8 +2512,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_P: set_tool("probe2" if k.shift_pressed and has_tool("scope-ch2") else "probe")
 			KEY_M: set_tool("red")
 			KEY_ESCAPE: esc()
-			KEY_R:
-				if tool == "place": place_rot = (place_rot + 1) % 4; _hover(get_viewport().get_mouse_position())
+			KEY_R: rotate_in_hand()
 			KEY_O: open_case()
 			KEY_LEFT: jockey_step(-(0.1 if k.shift_pressed else (10.0 if k.ctrl_pressed else backend.jockey_step_mm())))
 			KEY_RIGHT: jockey_step(0.1 if k.shift_pressed else (10.0 if k.ctrl_pressed else backend.jockey_step_mm()))
@@ -2500,11 +2523,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_T: toggle_thermal()
 			KEY_H: if backend.passed and not handed: hand_back()
 			KEY_I: show_primers()
-			KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
-				if tool == "place":
-					for fam in tray_families():
-						if str(fam.items[0].partId) == str(place_item.get("partId", "")) and str(fam.items[0].variant) == str(place_item.get("variant", "")):
-							tray_step(_fam_key(fam), fam.items, tray_index(fam) + (1 if kc == KEY_BRACKETRIGHT else -1))
+			KEY_BRACKETLEFT, KEY_BRACKETRIGHT: step_in_hand(1 if kc == KEY_BRACKETRIGHT else -1)
 			KEY_SPACE: toggle_power()
 			KEY_ENTER, KEY_KP_ENTER: run_test()
 			KEY_Z:
@@ -2595,9 +2614,9 @@ func _left(pressed: bool, mp: Vector2) -> void:
 				_wire_click = true; note = "Wire from here: click the other end, or drag. Esc cancels."; changed.emit(); return
 			wire_from = Vector2i(-1, -1); _wire_click = false; _clear_wire_preview(); changed.emit()
 
-func _right_click(mp: Vector2) -> void:
+func _right_click(mp: Vector2, lit_item := {}) -> void:
 	if tool != "select": esc(); return
-	var it := _pick_item(mp)
+	var it: Dictionary = lit_item if not lit_item.is_empty() else _pick_item(mp)   # the touch keys act on what is lit, wherever the finger is now
 	# 0.7 (Leo): right-click took whatever was under the pointer. It removes only what is lit (the tip names it first).
 	if it.is_empty() or str(it.get("id", "")) != str(_pick_hl.get("id", "")): return
 	if it.kind == "part" and backend.replace_burnt(str(it.id)):
@@ -3347,13 +3366,13 @@ static func decade_index(values: Array, i: int, dir: int) -> int:
 		if d < bd: bd = d; best = k
 	return best
 
-func _wheel_value(mp: Vector2, dir: int, plain := false, decade := false) -> bool:
+func _wheel_value(mp: Vector2, dir: int, plain := false, decade := false, lit_item := {}) -> bool:
 	if not (mb_wheel_ok()): return false
-	var it := _pick_item(mp)
+	var it: Dictionary = lit_item if not lit_item.is_empty() else _pick_item(mp)   # the touch keys step what is lit
 	if it.is_empty() or str(it.kind) != "part": return false
 	# 0.6 (Tess: "I rolled the wheel over the board and the resistor turned into 1 k"): a wheel that sweeps over a part while zooming
 	# zooms. The value steps only once the pointer has rested on the part (its tip showing) for a moment.
-	if str(it.id) != str(_pick_hl.get("id", "")) or Time.get_ticks_msec() - _pick_hl_ms < 350: return false
+	if str(it.id) != str(_pick_hl.get("id", "")) or (lit_item.is_empty() and Time.get_ticks_msec() - _pick_hl_ms < 350): return false
 	var part := {}
 	for p in backend.parts: if str(p.uid) == str(it.id): part = p
 	if str(part.get("kind", "")) == "POT" and not bool(part.get("fixed", false)):
@@ -3403,3 +3422,98 @@ func _step_in_hand(dir: int, decade := false) -> bool:
 
 func mb_wheel_ok() -> bool: return backend.has_method("set_value") and mode in ["job", "free"]
 
+
+## ------------------------------------------------------------------------------------------------ phones and tablets
+## The touch keys of the interface (BenchUI) and the touch layer call the bench's own actions below; each is what a key or the
+## mouse already does. Back and the app's focus come from the BLACKMETAL kit (BenchMobile.bm()).
+var touch: BenchTouch
+var pause_menu := false      ## the pause plate is up: the simulation holds and nothing reaches the bench
+var quit_ask := false        ## the title asks before leaving (Back on the title)
+var low_power := false       ## the app is in the background (a phone): no simulation, the frame rate held down
+
+## Where the pointer is: the finger's aim point while a finger is down (the ghost and the ring sit above the finger), else the mouse.
+func pointer_pos() -> Vector2:
+	return touch.aim if touch != null and touch.aiming() else get_viewport().get_mouse_position()
+
+## R: the part in hand turns a quarter.
+func rotate_in_hand() -> void:
+	if tool == "place": place_rot = (place_rot + 1) % 4; _hover(pointer_pos())
+
+## [ and ]: the part in hand becomes the next or previous one of its family in the box.
+func step_in_hand(dir: int) -> void:
+	if tool != "place": return
+	for fam in tray_families():
+		if str(fam.items[0].partId) == str(place_item.get("partId", "")) and str(fam.items[0].variant) == str(place_item.get("variant", "")):
+			tray_step(_fam_key(fam), fam.items, tray_index(fam) + dir)
+
+## True when the part in hand has other values in the box.
+func hand_has_values() -> bool:
+	if tool != "place" or place_item.is_empty(): return false
+	for fam in tray_families():
+		if _fam_key(fam) == str(place_item.get("partId", "")) + "|" + str(place_item.get("variant", "")): return (fam.items as Array).size() > 1
+	return false
+
+## What is lit on the board (a tap lights a part or a wire, as the pointer's rest does with a mouse): {} or {kind, id, label}.
+func lit() -> Dictionary: return _pick_hl
+
+## True when the lit part has a value the box can change (Shift+wheel with a mouse).
+func lit_has_values() -> bool:
+	if _pick_hl.is_empty() or str(_pick_hl.get("kind", "")) != "part": return false
+	for p in backend.parts:
+		if str(p.uid) == str(_pick_hl.id): return str(p.get("kind", "")) == "POT" or (p.get("value", null) != null and not bool(p.get("fixed", false)))
+	return false
+
+## Shift+wheel over the lit part, as a key.
+func step_lit_value(dir: int) -> void:
+	if not _pick_hl.is_empty(): _wheel_value(Vector2.ZERO, dir, false, false, _pick_hl)
+
+## Right-click on the lit part or wire, as a key: it is removed (a burnt part is replaced first).
+func remove_lit() -> void:
+	if tool == "select" and not _pick_hl.is_empty(): _right_click(Vector2.ZERO, _pick_hl)
+
+## True once the supply's VOLTAGE knob was tapped (the wheel over it, with a mouse): the touch bar shows Volts - and +.
+func supply_adjustable() -> bool:
+	return mode in ["job", "free"] and touch != null and touch.knob == "psu_volt"
+
+## True when the board has a slide wire (2-2, 2-4): the arrow keys and J on a keyboard.
+func has_jockey() -> bool: return mode in ["job", "free"] and not backend.slide_part().is_empty()
+
+## The pause plate: Back on a phone, Esc while it is up, and the app coming back from the background.
+func set_pause(on: bool) -> void:
+	on = on and mode != "title"
+	if pause_menu == on: return
+	pause_menu = on
+	if on and touch != null: touch.cancel()
+	changed.emit()
+
+## Android's Back (and the Back key of the pause plate): the topmost thing closes; with nothing open the bench pauses; the title
+## asks before the game leaves. It never quits by itself.
+func on_back() -> void:
+	if quit_ask: quit_ask = false; changed.emit(); return
+	if pause_menu: set_pause(false); return
+	if mode == "title":
+		if ui != null and ui.title_settings: ui.title_settings = false
+		else: quit_ask = true
+		changed.emit(); return
+	if primer_open(): primer.skip(); return
+	if ui != null and ui.view_menu: ui.view_menu = false; changed.emit(); return
+	if ui != null and ui.schem: ui.toggle_schematic(); return
+	if tool != "select" or not _pick_hl.is_empty(): esc(); return
+	set_pause(true)
+
+## The app left the foreground. On a phone the system may end it there without a word: the campaign is saved at once (the kit's
+## snapshot that follows holds what is on disk), the simulation holds behind the pause plate and the frame rate is held down.
+## A desktop window that loses focus goes on as before (a scope left running beside a datasheet is a use, not an accident).
+func _on_focus_lost() -> void:
+	if not BenchMobile.is_mobile(): return
+	low_power = true
+	OS.low_processor_usage_mode = true
+	if mode == "title": return
+	set_pause(true)
+	if _campaign and mode == "job" and not _nosave() and not _showcase and CH1.has(ticket_id): backend.save_game()
+
+func _on_focus_gained() -> void:
+	if not low_power: return
+	low_power = false
+	OS.low_processor_usage_mode = false
+	changed.emit()   # the pause plate stays up: the player says when the bench runs again
