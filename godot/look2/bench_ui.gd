@@ -38,6 +38,8 @@ func _process(_dt: float) -> void:
 	if bench.mode != "title":
 		_refresh_live(); queue_redraw()
 		if bench.tool in ["wire", "red", "black", "probe"]: _place_tip()
+		_place_sel_bar()
+		if _toast_until > 0 and Time.get_ticks_msec() > _toast_until: _toast_until = 0; _rebuild()
 		var off := bin_off()
 		if off != _bin_was_off: _bin_was_off = off; _rebuild()
 
@@ -439,7 +441,7 @@ func _rebuild() -> void:
 	_job_card()
 	_bin_key()
 	_tools()   # the parts tray is a sorting box on the bench and power/test are keys on the bench supply (phase C): no 2D panels
-	if _touch(): _touch_bar()
+	if _touch(): _touch_bar(); _sel_bar()
 	if view_menu and _touch(): _view_plate()
 	if bench.pause_menu: _pause_plate()
 
@@ -949,6 +951,7 @@ func _tools_row() -> void:
 	if bench.mode in ["job", "free"] and bench.has_tool("scope-ch2"): _key(h, "Scope CH2", func(): bench.set_tool("probe2"), "Shift+P", false, bench.tool == "probe2")
 	_key(h, "Meter leads", func(): bench.set_tool("red"), "M", false, bench.tool in ["red", "black"])
 	_key(h, "Undo", func(): bench.undo(), "Ctrl+Z")
+	if _touch(): _key(h, "Redo", func(): bench.redo()).disabled = bench.backend.redo_depth <= 0   # Ctrl+Y on a keyboard
 	_key(h, "Schematic", func(): toggle_schematic(), "Tab", false, schem)
 	_key(h, "Menu", func(): bench.back_to_title() if not _touch() else bench.set_pause(true))   # a finger slips: on a touch screen Menu pauses and asks
 	# 0.6: below 1280 px wide the rail was wider than the canvas. Scaling it down (the first fix) made the text about 11 px at
@@ -975,6 +978,15 @@ func _tools_row() -> void:
 	# the hover tip and the meter reading sit on their own plate above the rail: a long tip used to widen the rail past the
 	# window and push Power and Test off the left edge at 1280 x 800 (phase C GPU shot of 2-3)
 	var tip: String = bench.hover_tip
+	if _touch() and bench.mode in ["job", "free"]:
+		# a phone's ticket is folded or far from the hand: what the bench just said (a wire drawn, refused, dropped, an undo) shows
+		# on the tip plate for a few seconds, and a begun wire says what it waits for until it ends
+		if bench.note != _note_seen:
+			_note_seen = bench.note
+			_toast_until = Time.get_ticks_msec() + TOAST_MS if bench.note != "" and _note_job == bench.ticket_id else 0
+			_note_job = bench.ticket_id
+		if tip == "" and bench.wire_from.x >= 0: tip = "Wire from %s: tap the other end" % bench._end_name(bench.wire_from)
+		elif tip == "" and _toast_until > 0: tip = _two_sentences(bench.note)
 	if tip == "" and bench.backend.dial != "OFF": tip = _meter_tip()
 	if tip == "" and bench.thermal: tip = bench.thermal_text()
 	var tv := _plate(Vector2.ZERO, "")
@@ -1269,6 +1281,10 @@ class SchematicView extends Control:
 ## Everything stands inside the safe area (BenchMobile.safe_margins(): the notch, the rounded corners, the gesture bar).
 var _saves_panel: Node          ## the kit's saves panel (BmSavesPanel) while it is open (the title's Settings)
 var view_menu := false       ## the five view keys are up (the rail's View key, touch only)
+const TOAST_MS := 3500
+var _note_seen := ""
+var _note_job := ""
+var _toast_until := 0
 var ticket_folded := false   ## a phone: the ticket shows its heading only (its Fold key)
 var _safe := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 var _safe_sig := ""
@@ -1287,22 +1303,22 @@ func _centre_x() -> float:
 const VIEW_NAMES := ["Whole bench", "Work", "Scope", "Device", "Board from above"]
 
 ## The keys a touch screen has no other way to press, above the rail, only while each applies:
+##   a wire begun        Cancel
+##   the view moved      Top view (the board from above again, north up)
 ##   a part in hand      Rotate (R), Value - and + ([ and ], Shift+wheel)
-##   a part or wire lit  Value - and + (Shift+wheel), Remove (right-click)
+## (what a lit part or wire takes, Delete, Undo and its values, hangs beside it: _sel_bar)
 ##   a slide wire        Jockey left and right (the arrow keys), Step (J)
 ##   the supply's VOLTAGE knob tapped   Volts - and + (the wheel over it)
 func _touch_bar() -> void:
 	if bench.handed or bench.mode == "title" or bench.case_closed(): return
 	var keys: Array = []   # [text, callable, primary]
 	var lit: Dictionary = bench.lit()
+	if bench.wire_from.x >= 0: keys.append(["Cancel", func(): bench.wire_cancel(), true])
+	if bench.mode in ["job", "free"] and bench.board != null and not bench.in_top_view(): keys.append(["Top view", func(): bench.set_view(5), false])
 	if bench.tool == "place":
 		keys.append(["Rotate", func(): bench.rotate_in_hand(), false])
 		if bench.hand_has_values():
 			keys.append(["Value -", func(): bench.step_in_hand(-1), false]); keys.append(["Value +", func(): bench.step_in_hand(1), false])
-	elif bench.tool == "select" and not lit.is_empty():
-		if bench.lit_has_values():
-			keys.append(["Value -", func(): bench.step_lit_value(-1), false]); keys.append(["Value +", func(): bench.step_lit_value(1), false])
-		keys.append(["Remove", func(): bench.remove_lit(), false])
 	if bench.has_jockey():
 		keys.append(["Jockey <", func(): bench.jockey_step(-bench.backend.jockey_step_mm()), false]); keys.append(["Jockey >", func(): bench.jockey_step(bench.backend.jockey_step_mm()), false])
 		keys.append(["Step %s mm" % String.num(bench.backend.jockey_step_mm()), func(): bench.jockey_cycle(), false])
@@ -1312,10 +1328,73 @@ func _touch_bar() -> void:
 	# a column at the right edge, above the rail: under the right thumb of a hand that holds the phone, and off the board
 	var v := _plate(Vector2.ZERO, ""); var pc: Control = v.get_parent(); pc.name = "TouchBar"
 	v.add_theme_constant_override("separation", int(RAIL_GAP * 2.0))
-	for k in keys: _key(v, str(k[0]), k[1], "", bool(k[2]))
+	for k in keys: _key(v, str(k[0]), k[1], "", bool(k[2])).name = "Key" + str(k[0]).replace(" ", "")
 	pc.reset_size()
 	var sz := pc.get_combined_minimum_size()
 	pc.position = Vector2(get_viewport().get_visible_rect().size.x - _sr() - 16.0 - sz.x, maxf(_st() + 8.0, _canvas_h() - 16.0 - _rail_h - 10.0 - sz.y))
+
+## What a tap lit (a wire, a part): its keys hang beside it on the board, Delete first, so the thing and what can be done with it
+## are in one place. The plate follows the lit thing while the view moves (_place_sel_bar) and keeps off it: above it where there
+## is room, below it otherwise.
+var _sel_plate: Control
+func _sel_bar() -> void:
+	_sel_plate = null
+	var lit: Dictionary = bench.lit()
+	if bench.handed or bench.case_closed() or bench.tool != "select" or lit.is_empty(): return
+	var v := _plate(Vector2.ZERO, ""); var pc: Control = v.get_parent(); pc.name = "SelBar"; pc.z_index = 10
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", int(RAIL_GAP * 2.0)); v.add_child(h)
+	_key(h, "Delete", func(): bench.remove_lit(), "", true).name = "KeyDelete"
+	_key(h, "Undo", func(): bench.undo()).name = "KeyUndo"
+	if bench.lit_has_values():
+		_key(h, "Value -", func(): bench.step_lit_value(-1)); _key(h, "Value +", func(): bench.step_lit_value(1))
+	pc.reset_size()
+	_sel_plate = pc
+	_place_sel_bar()
+
+func _place_sel_bar() -> void:
+	if _sel_plate == null or not is_instance_valid(_sel_plate): return
+	var box := sel_rect()
+	if box.size.x < 0.0: _sel_plate.visible = false; return
+	_sel_plate.visible = true
+	var vr := get_viewport().get_visible_rect().size
+	var sz := _sel_plate.get_combined_minimum_size()
+	var lo := Vector2(_sl() + 8.0, _st() + 8.0); var hi := Vector2(maxf(lo.x, vr.x - _sr() - sz.x - 8.0), maxf(lo.y, _canvas_h() - _rail_h - 24.0 - sz.y))
+	var gap := 20.0 * BenchMobile.dp()
+	box = box.grow(gap)
+	# above it, else below it, else right of it, else left of it: the first place where the plate is whole and off the lit thing
+	var c := box.get_center()
+	for at: Vector2 in [Vector2(c.x - sz.x * 0.5, box.position.y - sz.y), Vector2(c.x - sz.x * 0.5, box.end.y), Vector2(box.end.x, c.y - sz.y * 0.5), Vector2(box.position.x - sz.x, c.y - sz.y * 0.5)]:
+		var p := at.clamp(lo, hi)
+		_sel_plate.position = p
+		if not Rect2(p, sz).intersects(box.grow(-gap * 0.5)): return
+
+## Where the lit part or wire is on the canvas (its legs or corners); a negative size with nothing lit or none of it in view.
+func sel_rect() -> Rect2:
+	var pts: Array = bench.lit_points()
+	var box := Rect2(0, 0, -1, -1)
+	for w: Vector3 in pts:
+		if bench.cam.is_position_behind(w): continue
+		var q: Vector2 = bench.cam.unproject_position(w)
+		box = Rect2(q, Vector2.ZERO) if box.size.x < 0.0 else box.expand(q)
+	return box
+
+## The room the interface leaves the bench: inside the safe area, above the rail, and beside the ticket: right of it or below
+## it, whichever shows a board of `aspect` (width over height) larger. The top view fits the board into it (Workbench.top_pose).
+func free_rect(aspect := 1.4) -> Rect2:
+	var vr := get_viewport().get_visible_rect().size
+	var l := _sl() + 8.0; var t := _st() + 8.0
+	var r := vr.x - _sr() - 8.0; var b := _canvas_h() - 16.0 - _rail_h - 8.0
+	if r - l < 64.0 or b - t < 64.0: return Rect2(Vector2.ZERO, vr)
+	var card := _root.find_child("TicketCard", true, false) as Control if _root != null and is_instance_valid(_root) else null
+	if card != null and card.is_visible_in_tree():
+		var side := Rect2(card.position.x + maxf(card.size.x, card.custom_minimum_size.x) + 12.0, t, 0, b - t); side.size.x = r - side.position.x
+		var under := Rect2(l, card.position.y + card.size.y + 12.0, r - l, 0); under.size.y = b - under.position.y
+		var best := Rect2(); var best_s := 0.0
+		for c: Rect2 in [side, under]:
+			var s := minf(c.size.x / aspect, c.size.y)
+			if c.size.x > 64.0 and c.size.y > 64.0 and s > best_s: best_s = s; best = c
+		if best_s > 0.0: return best
+	return Rect2(l, t, r - l, b - t)
 
 ## The five views (keys 1-5 on a keyboard), named, over the rail's View key.
 func _view_plate() -> void:
@@ -1325,6 +1404,8 @@ func _view_plate() -> void:
 	for i in VIEW_NAMES.size():
 		var n := i + 1
 		_key(v, str(VIEW_NAMES[i]), func(): view_menu = false; bench.set_view(n), "", false, bench.view == n)
+	# two fingers zoom and slide; they turn the view only with this on (a turn that comes with every pinch is not wanted on a board)
+	_key(v, "Turn: on" if not BenchTouch.turn_locked else "Turn: off", func(): BenchTouch.turn_locked = not BenchTouch.turn_locked; _rebuild(), "", false, not BenchTouch.turn_locked).name = "TurnKey"
 	pc.reset_size()
 	var sz := pc.get_combined_minimum_size()
 	var vk := _root.find_child("ViewKey", true, false) as Control

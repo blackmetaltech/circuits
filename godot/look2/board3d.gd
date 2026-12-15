@@ -117,11 +117,15 @@ func set_hover(gx: int, gy: int, on: bool, col := Color(0.91, 0.64, 0.24)) -> vo
 		_hover.position = pad_local(gx, gy) + Vector3(0, 0.0004, 0)
 		(_hover.material_override as StandardMaterial3D).albedo_color = col; (_hover.material_override as StandardMaterial3D).emission = col
 
-func set_marks(pads: Array, col := Color(0.4, 0.8, 1.0)) -> void:
+## `big`: a wider ring that shows through what stands over it (the first end of a wire a finger began, among the target rings).
+func set_marks(pads: Array, col := Color(0.4, 0.8, 1.0), big := false) -> void:
 	for m in _marks: m.queue_free()
 	_marks.clear()
 	for p in pads:
-		var mi := MeshKit.add(self, _ring_mesh, _glow(col), pad_local(int(p[0]), int(p[1])) + Vector3(0, 0.0004, 0))
+		var mat := _glow(col)
+		if big: mat.no_depth_test = true; mat.render_priority = 3
+		var mi := MeshKit.add(self, _ring_mesh, mat, pad_local(int(p[0]), int(p[1])) + Vector3(0, 0.0004, 0))
+		if big: mi.scale = Vector3(1.7, 1.0, 1.7)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.set_meta(CableRoute.META_NONE, true)
 		_marks.append(mi)
 

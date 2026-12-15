@@ -89,6 +89,7 @@ var last_result: Dictionary = {}    ## benchResult() after the last run
 var dangling: Array = []            ## wire ends that touch no leg: [{wid, pad: [x, y]}] (bench().dangling)
 var open_pins: Array = []           ## part legs with nothing wired to them
 var undo_depth := 0
+var redo_depth := 0
 var last_note := ""                 ## the engine's sentence for the last edit (wire landing, removed wires, undo)
 var wallet_minor := 0
 var wallet_text := "$0.00"
@@ -492,6 +493,15 @@ func undo() -> Dictionary:
 	last_note = str(r.get("message", ""))
 	return {"ok": bool(r.get("ok", false)), "msg": last_note}
 
+## The edit the last undo took back, again (the engine's redo stack: bench().redoDepth). A burnt part is healed as by undo.
+func redo() -> Dictionary:
+	var r := _act("redo")
+	if r.get("ok", false):
+		smoked.clear(); _smoke_seen.clear(); _after_edit()
+		if powered: _refresh_live()
+	last_note = str(r.get("message", ""))
+	return {"ok": bool(r.get("ok", false)), "msg": last_note}
+
 func set_power(on: bool) -> void:
 	if powered == on: return
 	var r := _act("power", [on])
@@ -607,7 +617,7 @@ func _refresh_board() -> void:
 	dangling = []
 	for d in bench_q.get("dangling", []): dangling.append({"wid": str(d.wid), "pad": [int(d.pad[0]), int(d.pad[1])]})
 	open_pins = bench_q.get("openPins", [])
-	undo_depth = int(bench_q.get("undoDepth", 0))
+	undo_depth = int(bench_q.get("undoDepth", 0)); redo_depth = int(bench_q.get("redoDepth", 0))
 	wires = []
 	for w in bench_q.get("wires", []):
 		var path: Array = []

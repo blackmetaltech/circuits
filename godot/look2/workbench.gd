@@ -521,6 +521,9 @@ func set_view(v: int, snap := false) -> void:
 		1:   # 0.4.1 (Sigrid): device, scope, supply and meter all in frame at 16:9 and 16:10; tests/look2_frame_flow.gd holds it
 			var asp1 := get_viewport().get_visible_rect().size.aspect()
 			g_tgt = board_centre() + Vector3(V1_TGT.x, V1_TGT.y, V1_TGT.z); g_yaw = deg_to_rad(V1_YAW); g_pitch = deg_to_rad(V1_PITCH); g_dist = V1_DIST * (1.78 / clampf(asp1, 1.3, 2.4))
+		5 when BenchMobile.touch_ui() and board != null:
+			var tp := top_pose()
+			g_tgt = tp[0]; g_yaw = tp[1]; g_pitch = tp[2]; g_dist = tp[3]
 		5:
 			var bb := _used_bounds()
 			# the board sits above the tray: aim below its centre and pull back on narrow (16:10) windows
@@ -538,6 +541,25 @@ func set_view(v: int, snap := false) -> void:
 	if snap: tgt = g_tgt; yaw = g_yaw; pitch = g_pitch; dist = g_dist
 	_view_pose = [g_tgt, g_yaw, g_pitch, g_dist]
 	if ui: ui.call_deferred("_rebuild")
+
+## The working view of a touch screen (view 5 there, and where an opened case goes): the board from straight above, north up, as
+## large as the room the interface leaves (right of the ticket, above the rail, inside the safe area). A finger then moves it
+## flat: one finger slides it, two zoom about the point between them (look2/touch_layer.gd). [target, yaw, pitch, distance]
+const TOP_PITCH := -86.0
+const TOUCH_DIST_MIN := 0.07   ## a finger may come this close (a hole is then about 45 dp on a phone); the wheel stops at 0.12
+const TOUCH_DIST_MAX := 1.6
+func top_pose() -> Array:
+	var vs := get_viewport().get_visible_rect().size
+	var sx := (board.w + 2) * P; var sz := (board.h + 3) * P   # the board and the connectors' tags round it
+	var free: Rect2 = ui.free_rect(sx / sz) if ui != null and ui.has_method("free_rect") else Rect2(Vector2.ZERO, vs)
+	var t := tan(deg_to_rad(cam.fov * 0.5))
+	var d := clampf(maxf(sz / (2.0 * t * free.size.y / vs.y), sx / (2.0 * t * vs.aspect() * free.size.x / vs.x)), TOUCH_DIST_MIN, TOUCH_DIST_MAX)
+	var k := 2.0 * t * d / vs.y   # metres under one canvas pixel
+	var off := free.get_center() - vs * 0.5
+	return [board_centre() - Vector3(off.x * k, 0.0, off.y * k), 0.0, deg_to_rad(TOP_PITCH), d]
+
+## True while the camera stands where the top view put it (the touch bar's Top view key shows when it does not).
+func in_top_view() -> bool: return view == 5 and not _cam_moved()
 
 ## View 2's camera goal for a window aspect: [target, yaw, pitch, distance] (look2_frame_flow measures the case with it).
 ## 0.7 (audit A5, game lead: the board comes first): the distance is solved per job so the open case is CASE_SHARE of the width; the aim is
@@ -720,7 +742,7 @@ func case_closed() -> bool: return case_node != null and case_node.state != "ope
 func open_case() -> void:
 	if case_node == null or case_node.state == "open": return
 	case_node.set_state("open"); note = str(OPEN_LINE.get(ticket_id, "Case open. The board is on the bench.")) + (" Your unfinished board is back." if backend.resumed else ""); if sfx: sfx.play("clack")
-	set_view(2); changed.emit()
+	set_view(5 if BenchMobile.touch_ui() else 2); changed.emit()   # a finger works on the board from above (TOUCH.md)
 
 ## After a pass: the lid goes back on and the fan goes home running.
 func hand_back() -> void:
@@ -1711,7 +1733,7 @@ func _rope_publish() -> void:
 		elif rp.polished and not rp.pub_pol: _rope_wake_after(rp)   # its line was faired and polished at rest: the leads laid after it are asked again
 		rp.pub_pol = rp.polished
 	_rope_jobs = []
-	if _preview_stale and wire_preview != null and wire_from.x >= 0 and tool == "wire": preview_wire_to(_preview_pad)
+	if _preview_stale and wire_preview != null and wire_from.x >= 0 and tool == "wire" and _preview_pad.x >= 0: preview_wire_to(_preview_pad)
 	_preview_stale = false
 	for k in _bind_pending:   # meshes bound while the batch ran, to ropes the batch did not touch
 		var rb: Rope = _ropes.get(k, null)
@@ -2227,12 +2249,18 @@ func _smoke_at(p: Vector3) -> void:
 ## screen, so a bare hole the player aims at is still a bare hole.
 const PIN_PICK_PX := 14.0
 const PIN_LEG_H := 0.004
-func _pin_near(mp: Vector2) -> Vector2i:
+## The leg, connector (and, with `ends`, wire end) nearest the pointer. A mouse reaches 14 px or 0.4 pad; a finger passes its own
+## `reach` in canvas pixels (the touch layer: 24 dp, a 48 dp target round every pin, the nearest one winning).
+func _pin_near(mp: Vector2, reach := -1.0, ends := false) -> Vector2i:
 	var up := board.global_transform.basis.y.normalized()
-	var pitch := cam.unproject_position(board.pad_world(1, 0)).distance_to(cam.unproject_position(board.pad_world(0, 0)))
-	var reach := minf(PIN_PICK_PX, 0.4 * pitch)
+	if reach < 0.0: reach = minf(PIN_PICK_PX, 0.4 * pad_pitch_px())
 	var best := Vector2i(-1, -1); var best_d := reach
-	for t in connect_targets():
+	var cands: Array = connect_targets()
+	if ends:
+		for w in backend.wires:
+			var wp: Array = w.path
+			if wp.size() >= 2: cands.append(wp[0]); cands.append(wp[wp.size() - 1])
+	for t in cands:
 		var c := Vector2i(int(t[0]), int(t[1]))
 		var w := board.pad_world(c.x, c.y)
 		var r0 := cam.unproject_position(w + up * 0.0003)
@@ -2244,11 +2272,27 @@ func _pin_near(mp: Vector2) -> Vector2i:
 		if d < best_d: best_d = d; best = c
 	return best
 
+## Canvas pixels between two neighbouring holes at the middle of the board, as the camera stands now.
+func pad_pitch_px() -> float:
+	if board == null or cam == null: return 1.0
+	var cx := int(board.w / 2); var cy := int(board.h / 2)
+	return maxf(cam.unproject_position(board.pad_world(cx + 1, cy)).distance_to(cam.unproject_position(board.pad_world(cx, cy))), 1.0)
+
+## A finger's reach in canvas pixels while the touch layer asks (0: a mouse). With it a wire end, lead or probe goes to the nearest
+## leg, connector or wire end inside the reach; `finger_pins_only` (a wire begun from Select) then takes nothing else, so a finger
+## that misses every pin ends no wire on an empty hole.
+var finger_reach := 0.0
+var finger_pins_only := false
+## The leg, connector or wire end a finger at `mp` means, or (-1, -1).
+func touch_target(mp: Vector2, reach: float) -> Vector2i:
+	return _pin_near(mp, reach, true) if board != null else Vector2i(-1, -1)
+
 func ray_pad(mp: Vector2) -> Vector2i:
 	if board == null: return Vector2i(-1, -1)
 	if tool in ["wire", "red", "black", "probe", "probe2"]:
-		var near := _pin_near(mp)
+		var near := _pin_near(mp) if finger_reach <= 0.0 else _pin_near(mp, finger_reach, true)
 		if near.x >= 0: return near
+		if finger_reach > 0.0 and finger_pins_only: return Vector2i(-1, -1)
 	var o := cam.project_ray_origin(mp); var d := cam.project_ray_normal(mp)
 	var hit = board.plane_world().intersects_ray(o, d)
 	if hit == null: return Vector2i(-1, -1)
@@ -2334,18 +2378,20 @@ func _cam_moved() -> bool:
 	if _view_pose.size() < 4: return false
 	return g_tgt.distance_to(_view_pose[0]) > 0.002 or absf(g_yaw - float(_view_pose[1])) > 0.01 or absf(g_pitch - float(_view_pose[2])) > 0.01 or absf(g_dist - float(_view_pose[3])) > 0.002
 
-func set_tool(t: String) -> void:
+func set_tool(t: String, keep_view := false) -> void:
 	# 0.6 (Tess, 15 minutes on 1-1): in the wide views the battery hid its own leads. A wire, lead or probe tool picked there moves
 	# the camera to the top-down board view (key 5); keys 1-4 still go back.
 	# Rui (0.6 replay): the jump threw away his zoom; it happens only while the camera still sits where the view key put it.
-	if t in ["wire", "red", "black", "probe", "probe2"] and tool != t and view in [1, 2] and not _cam_moved() and mode in ["job", "free"] and board != null and not case_closed():
+	if not keep_view and t in ["wire", "red", "black", "probe", "probe2"] and tool != t and view in [1, 2] and not _cam_moved() and mode in ["job", "free"] and board != null and not case_closed():
 		set_view(5)
 	tool = t
 	# BUGS R13: the hover highlight is only kept up in select mode; a part lit before a tool was picked stayed "lit" under it, and the
 	# next Esc then blocked that stale part, so the part's readout and Shift+wheel were dead until a second Esc
 	if t != "select" and not _pick_hl.is_empty(): _set_pick_hl({})
 	if t != "place": _clear_ghost()
-	wire_from = Vector2i(-1, -1); _wire_click = false; _clear_wire_preview()   # any tool change (W again, Esc) drops a half-drawn wire
+	if t == "select" and BenchMobile.touch_ui() and _pick_hl.is_empty() and hover_tip != "": hover_tip = ""; _pad_tip_shown = false   # no pointer rests anywhere: the last leg's name is not true any more
+	if wire_from.x >= 0 and board: board.set_marks([])   # (the ring on a begun wire's first end)
+	wire_from = Vector2i(-1, -1); _wire_click = false; wire_quick = false; finger_pins_only = false; _clear_wire_preview()   # any tool change (W again, Esc) drops a half-drawn wire
 	_refresh_targets()
 	changed.emit()
 
@@ -2392,6 +2438,37 @@ func _commit_wire(a: Vector2i, b: Vector2i) -> bool:
 		_refused(); return false
 	return true
 
+## A finger's wire (look2/touch_layer.gd). It begins on a leg, connector or wire end: every pad an end can go to lights, the first
+## end keeps a ring, the note says what to do and the touch bar shows Cancel. `quick`: begun from Select (no Wire key first); the
+## bench is back on Select when the wire is drawn or dropped.
+var wire_quick := false
+func wire_begin(pad: Vector2i, quick := false) -> void:
+	if pad.x < 0 or board == null: return
+	if tool != "wire": set_tool("wire", true)
+	else: board.set_marks([])
+	wire_quick = quick; finger_pins_only = quick
+	wire_from = pad; _wire_click = true; _clear_wire_preview()
+	board.set_marks([[pad.x, pad.y]], Color(0.96, 0.62, 0.16), true)
+	note = "Wire from %s. Tap the other end, or drag to it." % _end_name(pad)
+	hover_tip = ""; changed.emit()
+
+## The other end. False when there is none to draw or the bench refused it (a short: the note says why, the wire stays in hand).
+func wire_end(pad: Vector2i) -> bool:
+	if wire_from.x < 0 or pad.x < 0 or pad == wire_from: return false
+	if not _commit_wire(wire_from, pad): changed.emit(); return false
+	_wire_done(); return true
+
+func wire_cancel(why := "Wire dropped.") -> void:
+	if wire_from.x < 0: return
+	note = why; _wire_done()
+
+func _wire_done() -> void:
+	var quick := wire_quick
+	wire_from = Vector2i(-1, -1); _wire_click = false; _clear_wire_preview(); hover_tip = ""; _pad_tip_shown = false
+	if board: board.set_marks([]); board.set_hover(0, 0, false)
+	if quick: set_tool("select", true)
+	else: changed.emit()
+
 ## The wire being drawn, from wire_from to `pad` (the pointer's pad).
 var _preview_pad := Vector2i(-1, -1)   ## the pad the wire being drawn goes to (it is drawn again when a lead it hops over changes: _rope_publish)
 var _preview_stale := false
@@ -2418,6 +2495,17 @@ func preview_wire_to(pad: Vector2i) -> void:
 		wire_preview = MeshKit.add(self, MeshKit.tube(w, 0.0011, 8), MeshKit.mat(Color(0.91, 0.64, 0.24), 0.4, 0.0, {"alpha": 0.7, "emission": Color(0.91, 0.64, 0.24), "emission_energy": 0.6}))
 		wire_preview.set_meta(CableRoute.META_CABLE, true)
 
+## The wire being drawn while the finger is between legs: from wire_from to a point of the bench, a plain arc (no routing).
+func preview_wire_free(b: Vector3) -> void:
+	_clear_wire_preview(); _preview_pad = Vector2i(-1, -1); _preview_stale = false
+	if wire_from.x < 0 or board == null: return
+	var a := board.pad_world(wire_from.x, wire_from.y) + Vector3(0, 0.002, 0)
+	b.y = a.y
+	if a.distance_to(b) < 0.001: return
+	var line := MeshKit.round_corners(PackedVector3Array([a, (a + b) * 0.5 + Vector3(0, 0.008, 0), b]), 0.01, 6)
+	wire_preview = MeshKit.add(self, MeshKit.tube(line, 0.0011, 8), MeshKit.mat(Color(0.91, 0.64, 0.24), 0.4, 0.0, {"alpha": 0.8, "emission": Color(0.91, 0.64, 0.24), "emission_energy": 0.9}))
+	wire_preview.set_meta(CableRoute.META_CABLE, true)
+
 func _clear_wire_preview() -> void:
 	if wire_preview: wire_preview.queue_free(); wire_preview = null
 
@@ -2430,6 +2518,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	# a finger also arrives as a mouse (Godot's emulation, which the keys of the interface need); on the bench the touch layer reads
 	# the finger itself, so its mouse copy is dropped here
 	if e is InputEventMouse and e.device == InputEvent.DEVICE_ID_EMULATION: return
+	if e is InputEventMouse: finger_reach = 0.0   # a real mouse on a touch laptop: its own reach again
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT: get_viewport().gui_release_focus()   # H22: a click on the bench gives a text field's focus back
@@ -2527,7 +2616,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_SPACE: toggle_power()
 			KEY_ENTER, KEY_KP_ENTER: run_test()
 			KEY_Z:
-				if k.ctrl_pressed: undo()
+				if k.ctrl_pressed and k.shift_pressed: redo()
+				elif k.ctrl_pressed: undo()
+			KEY_Y:
+				if k.ctrl_pressed: redo()
 			KEY_PERIOD: if paused: backend._act("advance", [1]); backend._refresh_live(); backend._rebuild_model()
 		get_viewport().set_input_as_handled()
 
@@ -2640,12 +2732,18 @@ func _right_click(mp: Vector2, lit_item := {}) -> void:
 
 ## What the pointer is over on the board, in board pad units: the nearest removable part (its body runs between its first and
 ## last leg) within 0.7 pad, else the nearest wire within 0.45 pad. Used for right-click removal and its hover highlight.
-func _pick_item(mp: Vector2) -> Dictionary:
+## A finger passes `finger_px`, its reach in canvas pixels: both distances grow to that (1.5 pad at most), so a wire seen from far
+## above is still as wide as a fingertip.
+func _pick_item(mp: Vector2, finger_px := 0.0) -> Dictionary:
 	if board == null: return {}
+	var part_reach := 0.7; var wire_reach := 0.45
+	if finger_px > 0.0:
+		var fr := finger_px / pad_pitch_px()
+		part_reach = clampf(fr, 0.7, 1.5); wire_reach = clampf(fr, 0.45, 1.5)
 	var o := cam.project_ray_origin(mp); var dir := cam.project_ray_normal(mp)
 	# a part's body stands above its pads: test the ray at several heights so a click on the body as drawn finds it
 	# (at board level alone the hit fell behind the part and the player had to click 10 to 14 px low)
-	var best := {}; var bd := 0.7
+	var best := {}; var bd := part_reach
 	var body_t := {}; var tall := {}; var tall_t := -1.0   # the ray's distance to each part's drawn body, and the nearest tall one (H33)
 	var qs: Array = []
 	for h in [0.0, 0.002, 0.004, 0.006, 0.008, 0.010, 0.013, 0.018, 0.024]:   # 0.6: up to a panel knob's top
@@ -2680,7 +2778,7 @@ func _pick_item(mp: Vector2) -> Dictionary:
 			best = tall; bd = minf(bd, 0.3)
 	# a wire beside a part wins when the cursor is nearer the wire (Noor: right-click on a wire next to a resistor removed the resistor)
 	var part_d := bd
-	bd = minf(0.45, part_d - 0.05) if not best.is_empty() else 0.45
+	bd = minf(wire_reach, part_d - 0.05) if not best.is_empty() else wire_reach
 	for w in backend.wires:
 		if bool(w.get("fixed", false)): continue
 		var path: Array = w.path
@@ -2892,6 +2990,17 @@ func _shot_test() -> void:   # CB_TEST_AT hook: the bench's own power key, then 
 
 func undo() -> void:
 	var r := backend.undo(); note = str(r.get("msg", ""))
+	_after_history()
+
+## The edit Undo took back, again (Ctrl+Y, Ctrl+Shift+Z, the rail's Redo key on a touch screen).
+func redo() -> void:
+	var r := backend.redo(); note = str(r.get("msg", ""))
+	_after_history()
+
+func _after_history() -> void:
+	if BenchMobile.touch_ui():   # a finger's wire and a tap's light do not follow the pointer: they end here
+		if wire_from.x >= 0: wire_cancel(note)
+		if not _pick_hl.is_empty(): _set_pick_hl({})   # what was lit may be gone
 	if board: board.set_marks([])
 	capture_until = 0.0; _call(scope, "clear_capture"); last_failure = {}
 	changed.emit()
@@ -3455,6 +3564,18 @@ func hand_has_values() -> bool:
 
 ## What is lit on the board (a tap lights a part or a wire, as the pointer's rest does with a mouse): {} or {kind, id, label}.
 func lit() -> Dictionary: return _pick_hl
+
+## The legs of the lit part or the corners of the lit wire, on the bench (the touch form hangs Delete and Undo beside them).
+func lit_points() -> Array:
+	var out: Array = []
+	if _pick_hl.is_empty() or board == null: return out
+	var pts: Array = []
+	if str(_pick_hl.get("kind", "")) == "part":
+		for p in backend.parts: if str(p.uid) == str(_pick_hl.id): pts = p.pins
+	else:
+		for w in backend.wires: if str(w.wid) == str(_pick_hl.id): pts = w.path
+	for q in pts: out.append(board.pad_world(int(q[0]), int(q[1])))
+	return out
 
 ## True when the lit part has a value the box can change (Shift+wheel with a mouse).
 func lit_has_values() -> bool:

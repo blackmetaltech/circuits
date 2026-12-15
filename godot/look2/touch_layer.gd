@@ -1,70 +1,97 @@
 class_name BenchTouch
 extends Node
-## Fingers on the bench (phones, tablets, touch laptops). Every gesture ends in an action the bench already has for the mouse
-## (Workbench._left, _hover, _right_click, the camera goals), so the rules of the bench stay in one place. The keys of the interface
-## are ordinary Controls: they take a finger through Godot's mouse emulation before anything gets here (_unhandled_input), and the
-## bench drops the emulated mouse copy of a finger (Workbench._unhandled_input).
+## Fingers on the bench (phones, tablets, touch laptops). Rewritten after the first play on a phone (owner: "no easy way to connect
+## two things with wire or select and delete a wire ... two finger is weird and rotation and translation are not canonical"):
+## the board is worked on from above, the view moves the way a map does, and a wire needs no tool first. docs/look2/TOUCH.md.
 ##
-##   One finger, nothing in hand (Select)
-##     tap                 a click: bench keys (OUTPUT, TEST, the dial), a box compartment (the part is in hand), the closed case.
-##                         On a part or a wire it lights it, and the rail's Value and Remove keys act on it
-##     drag                moves the view (from a box compartment: carries the part to the board; on the slide wire: the jockey)
-##     long press          on a part or wire: lights it; on the lit one: removes it (a right-click). 0.45 s
-##     double tap          on the empty bench: the view key's pose again
-##   One finger, a part, wire or lead in hand
-##     touch and drag      aims: the ghost and the ring sit AIM_DP above the finger, so the finger does not hide the hole
-##     lift                puts it down there (a part goes in, a lead goes on, a wire end is set: tap, then tap the other end)
-##     hold still 0.25 s   with the Wire tool on a hole: the wire starts there; drag to the other end and lift
-##   Two fingers
-##     drag                moves the view          pinch   zooms          twist   turns the view
-##     both up or down, side by side               tilts the view
+##   The view (any tool)
+##     one finger from an empty place   slides the view; the bench stays under the finger
+##     two fingers                      ONE thing until a finger lifts: zoom about the point between them and slide with them, or
+##                                      (only with Turn on, the View key's plate) turn about that point. No tilt: View has the poses
+##     double tap on an empty place     the view as its key set it (from above, after the case is opened)
+##   Wires (Select, or the Wire key for several wires and for ends on empty holes)
+##     tap a leg, connector or wire end   a wire begins there: every pad an end can go to lights, the touch bar shows Cancel
+##     tap another                        the wire is drawn. A tap anywhere else, or Cancel, drops it
+##     tap the first one again            drops it and lights the part or wire that leg belongs to
+##     or drag from the first to the second and lift; a drag that ends on no leg drops the wire
+##     a finger means the nearest leg within PIN_DP (a 48 dp target); the tip above the finger names it
+##   Select
+##     tap a wire or a part body        lights it; Delete and Undo hang beside it. A tap on the empty board puts the light out
+##     long press                       lights it; on the lit one: removes it
+##   A part in hand                     touch and drag aims AIM_DP above the finger, lift puts it down
+##   Meter leads, scope probes          tap a leg, or drag to it and lift: the nearest leg, as a wire end
 ##
-## A second finger ends whatever the first was doing without a click. Sizes are in dp (BenchMobile.dp()).
+## A drag that starts on a leg is a wire (or aims a lead); a drag that starts anywhere else moves the view: the two never mix.
+## Every gesture ends in an action the bench already has for the mouse, so the bench's rules stay in one place. The keys of the
+## interface are ordinary Controls and take a finger through Godot's mouse emulation; the bench drops that mouse copy
+## (Workbench._unhandled_input). A press reaches this node only when no Control took it (_unhandled_input); the drags and the lift
+## of a finger it holds are taken before the interface (_input), so a slide does not die where the finger crosses a key.
+## Sizes are in dp (BenchMobile.dp()).
 
 const SLOP_DP := 9.0          ## a finger that moved less than this has not moved
-const AIM_DP := 44.0          ## the ghost and the ring sit this far above the finger
-const LONG_MS := 450
-const WIRE_HOLD_MS := 250
-const DOUBLE_MS := 320
+const AIM_DP := 44.0          ## a part in hand: the ghost sits this far above the finger
+const PIN_DP := 24.0          ## a finger means the nearest leg within this (a 48 dp target)
+const PICK_DP := 20.0         ## a wire or a part is this wide under a finger, at least
+const PIN_TOOLS := ["wire", "red", "black", "probe", "probe2"]
 
+## Two fingers turn the view only with this off (the View key's plate has the switch). Off by default: on a board seen from above
+## a turn is rarely meant, and a pinch that also turns is the "weird" of the first phone play.
+static var turn_locked := true
+
+var long_ms := 450            ## a finger this long in one place is a long press
+var double_ms := 320          ## two taps this close are a double tap (a flow drawn by a software renderer needs longer)
 var bench: Workbench
 var fingers := {}             ## touch index -> canvas position
-var stroke := ""              ## "" | pending | pan | aim | wire | tray_pending | tray | jockey | multi | dead
-var aim := Vector2.ZERO       ## where the finger's stroke points (above the finger while something is in hand)
-var knob := ""                ## the bench knob the last tap chose ("psu_volt"): the rail shows its - and + keys
+var stroke := ""              ## "" | pending | pan | pin | wire | aim | tray_pending | tray | jockey | multi | dead
+var aim := Vector2.ZERO       ## where the finger's stroke points (above the finger while a part is in hand)
+var knob := ""                ## the bench knob the last tap chose ("psu_volt"): the touch bar shows its - and + keys
 var taps := 0                 ## counters a flow reads
 var long_presses := 0
 var _down_at := Vector2.ZERO
 var _down_ms := 0
 var _moved := false
-var _still_at := Vector2.ZERO
-var _still_ms := 0
+var _pin := Vector2i(-1, -1)  ## the leg the finger went down on (stroke "pin")
+var _anchor := Vector3.INF    ## the point of the bench under the finger (or between two) that the view keeps there
 var _last_tap_ms := -10000
 var _last_tap_at := Vector2.ZERO
-var _m_mode := ""             ## two fingers: "" (undecided) | free | tilt
-var _m_c := Vector2.ZERO
-var _m_d := 1.0
-var _m_a := 0.0
+var _was_top := false
+var _m_mode := ""             ## two fingers: "" (undecided) | zoom | turn
+var _m_p0: Array = []
 var _m_c0 := Vector2.ZERO
 var _m_d0 := 1.0
 var _m_a0 := 0.0
+var _m_d := 1.0
+var _m_a := 0.0
 
 func _slop() -> float: return SLOP_DP * BenchMobile.dp()
+func _reach() -> float: return PIN_DP * BenchMobile.dp()
 
 ## True while a finger is aiming a part, a wire end or a lead (the tip and the ghost follow `aim`, not the mouse).
-func aiming() -> bool: return stroke in ["aim", "wire", "tray"]
+func aiming() -> bool: return stroke in ["aim", "wire", "tray", "pin"]
 
-## The point a stroke acts on: above the finger while something is in hand, so the hole stays in sight.
+## The point a stroke acts on: above the finger while a part is in hand, so the finger does not hide the ghost.
 func aim_of(pos: Vector2) -> Vector2: return pos - Vector2(0.0, AIM_DP * BenchMobile.dp())
 
-## Ends the stroke without a click (the pause plate, a second finger, a job that closed).
+## Ends the stroke without a click (the pause plate, a second finger, a job that closed). A wire begun stays begun.
 func cancel() -> void:
 	if stroke == "jockey": bench._left(false, _down_at)
 	if stroke == "tray": bench._tray_press = false
+	if stroke in ["wire", "pin"]:
+		bench._clear_wire_preview()
+		if bench.board: bench.board.set_hover(0, 0, false)
 	stroke = "dead" if not fingers.is_empty() else ""
+
+## The drags and the lift of a finger the bench holds, before the interface sees them; a further finger joins wherever it lands.
+func _input(e: InputEvent) -> void:
+	if bench == null or fingers.is_empty(): return
+	if e is InputEventScreenDrag and fingers.has((e as InputEventScreenDrag).index): _finger(e)
+	elif e is InputEventScreenTouch and (fingers.has((e as InputEventScreenTouch).index) or (e as InputEventScreenTouch).pressed): _finger(e)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventScreenTouch or e is InputEventScreenDrag) or bench == null: return
+	_finger(e)
+
+func _finger(e: InputEvent) -> void:
 	if not BenchMobile.touched:
 		BenchMobile.touched = true; bench.changed.emit()   # the first finger: the interface rebuilds with its touch keys
 	if e is InputEventScreenTouch:
@@ -73,16 +100,18 @@ func _unhandled_input(e: InputEvent) -> void:
 			if st.canceled: return
 			fingers[st.index] = st.position
 			if bench.mode == "title" or bench.pause_menu: stroke = "dead"
-			elif fingers.size() == 1: _begin(st.position)
+			elif fingers.size() == 1: _was_top = bench.in_top_view(); _begin(st.position)
 			elif fingers.size() == 2: cancel(); _begin_multi()
 		else:
 			var was := fingers.size()
 			fingers.erase(st.index)
 			if was == 1 and fingers.is_empty():
 				if not st.canceled and bench.mode != "title" and not bench.pause_menu: _end(st.position)
+				elif st.canceled: cancel()
 				stroke = ""
 			elif fingers.is_empty(): stroke = ""
 			else: stroke = "dead"   # one finger of two lifted: the other does nothing until it lifts too
+			if fingers.is_empty() and bench.mode != "title" and _was_top != bench.in_top_view(): bench.changed.emit()   # the Top view key comes or goes
 	else:
 		var sd := e as InputEventScreenDrag
 		if not fingers.has(sd.index): return
@@ -93,61 +122,112 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _process(_dt: float) -> void:
 	if bench == null or fingers.size() != 1: return
-	var now := Time.get_ticks_msec()
-	if stroke == "pending" and not _moved and now - _down_ms >= LONG_MS:
+	if stroke in ["pending", "pin"] and not _moved and Time.get_ticks_msec() - _down_ms >= long_ms:
+		if stroke == "pin" and bench.board: bench.board.set_hover(0, 0, false)
 		stroke = "dead"; _long_press(_down_at)
-	elif stroke == "aim" and bench.tool == "wire" and bench.wire_from.x < 0 and now - _still_ms >= WIRE_HOLD_MS and bench.ray_pad(aim).x >= 0:
-		# held still on a hole with the Wire tool: the wire starts here and follows the finger
-		bench._left(true, aim)
-		if bench.wire_from.x >= 0: stroke = "wire"; _buzz(18)
-		else: _still_ms = now
 
 ## ------------------------------------------------------------------------------------------------ one finger
 
 func _begin(pos: Vector2) -> void:
-	_down_at = pos; _down_ms = Time.get_ticks_msec(); _moved = false; _still_at = pos; _still_ms = _down_ms; aim = pos
+	_down_at = pos; _down_ms = Time.get_ticks_msec(); _moved = false; aim = pos; _pin = Vector2i(-1, -1); _anchor = Vector3.INF
+	bench.finger_reach = _reach()
 	get_viewport().gui_release_focus()   # H22: a touch on the bench gives a text field's focus back
-	if bench.case_closed() and not bench.handed: stroke = "pending"; return
+	stroke = "pending"
+	if bench.case_closed() and not bench.handed: return
 	var hit := bench.ray_hit(pos)
-	var on_pad := bench.ray_pad(pos).x >= 0
-	if bench.tool == "select":
-		if hit == "slidewire" and bench.has_jockey(): stroke = "jockey"; bench._left(true, pos)
-		elif not on_pad and not bench._tray_slot_hit(hit).is_empty(): stroke = "tray_pending"
-		else: stroke = "pending"
-	elif not on_pad and hit != "" and bench.ray_pad(aim_of(pos)).x < 0: stroke = "pending"   # a bench key or a box compartment with a tool in hand: a plain tap
-	else:
-		stroke = "aim"; aim = aim_of(pos); bench._hover(aim)
+	if bench.tool == "place":
+		# a bench key or a box compartment with a part in hand is a plain tap; anywhere else the finger aims the ghost
+		if not (bench.ray_pad(pos).x < 0 and hit != "" and bench.ray_pad(aim_of(pos)).x < 0):
+			stroke = "aim"; aim = aim_of(pos); bench._hover(aim)
+	elif bench.tool == "select":
+		if hit == "slidewire" and bench.has_jockey(): stroke = "jockey"; bench._left(true, pos); return
+		_pin = _select_pin(pos, hit)
+		if _pin.x >= 0:
+			stroke = "pin"; bench.board.set_hover(_pin.x, _pin.y, true)
+		elif bench.ray_pad(pos).x < 0 and not bench._tray_slot_hit(hit).is_empty(): stroke = "tray_pending"
+	elif bench.tool in PIN_TOOLS:
+		_pin = bench.touch_target(pos, _reach()) if not (hit != "" and _board_pad(pos).x < 0) else Vector2i(-1, -1)
+		if _pin.x >= 0: stroke = "pin"; bench._hover(pos)
+
+## The hole of the board straight under a point, whatever the tool (no snap).
+func _board_pad(pos: Vector2) -> Vector2i:
+	if bench.board == null: return Vector2i(-1, -1)
+	var hit = bench.board.plane_world().intersects_ray(bench.cam.project_ray_origin(pos), bench.cam.project_ray_normal(pos))
+	return bench.board.pad_at_world(hit) if hit != null else Vector2i(-1, -1)
+
+## With nothing in hand, the leg a finger means to wire from, or (-1, -1) when it means the part or wire under it (or nothing).
+## On the leg itself (half a hole round it) it is the leg; further out a part body or a wire under the finger wins; with neither,
+## the nearest leg in reach.
+func _select_pin(pos: Vector2, hit: String) -> Vector2i:
+	if bench.board == null or (hit != "" and _board_pad(pos).x < 0): return Vector2i(-1, -1)   # a bench key, a box compartment
+	var pin := bench.touch_target(pos, _reach())
+	if pin.x < 0: return pin
+	if pos.distance_to(bench.cam.unproject_position(bench.board.pad_world(pin.x, pin.y))) <= 0.5 * bench.pad_pitch_px(): return pin
+	return Vector2i(-1, -1) if not bench._pick_item(pos).is_empty() else pin
 
 func _move(pos: Vector2, rel: Vector2) -> void:
-	if not _moved and pos.distance_to(_down_at) > _slop(): _moved = true
-	if pos.distance_to(_still_at) > _slop() * 0.6: _still_at = pos; _still_ms = Time.get_ticks_msec()
-	match stroke:
-		"jockey": bench._jockey_to(pos)
-		"tray_pending":
-			if _moved:   # a drag out of a compartment carries the part: it goes in where the finger lifts
+	if not _moved and pos.distance_to(_down_at) > _slop():
+		_moved = true
+		match stroke:
+			"tray_pending":   # a drag out of a compartment carries the part: it goes in where the finger lifts
 				bench._left(true, _down_at)
 				stroke = "tray" if bench.tool == "place" else "dead"
-				aim = aim_of(pos); bench._hover(aim)
-		"pending":
-			if _moved: stroke = "pan"; _pan(rel)
-		"pan": _pan(rel)
-		"aim", "wire", "tray": aim = aim_of(pos); bench._hover(aim)
+			"pin":
+				if bench.tool in ["select", "wire"]:   # a drag from a leg is a wire; one already begun by a tap is carried on
+					if bench.wire_from.x < 0: bench.wire_begin(_pin, bench.tool == "select"); _buzz(12)
+					stroke = "wire" if bench.wire_from.x >= 0 else "dead"
+				else: stroke = "aim"
+			"pending": stroke = "pan"; _anchor = _ground(_down_at)
+	match stroke:
+		"jockey": bench._jockey_to(pos)
+		"pan": _slide(pos, rel)
+		"tray": aim = aim_of(pos); bench._hover(aim)
+		"aim": aim = aim_of(pos) if bench.tool == "place" else pos; bench._hover(aim)
+		"wire":
+			aim = pos; bench._hover(pos)
+			if bench.hover_pad.x < 0 or bench.hover_pad == bench.wire_from:   # between legs the wire follows the finger itself
+				if bench.hover_tip != "": bench.hover_tip = ""; bench._pad_tip_shown = false; bench.changed.emit()   # (the last leg's name is no longer true)
+				var g := _ground(pos)
+				if g != Vector3.INF: bench.preview_wire_free(g)
 
 func _end(pos: Vector2) -> void:
 	match stroke:
 		"jockey": bench._left(false, pos)
-		"tray_pending": _tap(pos)
+		"tray_pending", "pending": _tap(pos)
 		"tray":
 			aim = aim_of(pos); bench._left(false, aim)   # on a hole: placed; anywhere else it stays in hand
 			if bench.tool == "place" and bench.ghost: bench.ghost.visible = false
-		"pending": _tap(pos)
+		"pin": _tap_pin()
 		"aim":
-			aim = aim_of(pos)
-			if bench.ray_pad(aim).x >= 0:   # off the board nothing is pressed: the aim point is not where the finger is
+			aim = aim_of(pos) if bench.tool == "place" else pos
+			if bench.ray_pad(aim).x >= 0:   # off the board nothing is pressed
 				bench._left(true, aim); bench._left(false, aim)
 			elif bench.tool == "place" and bench.ghost: bench.ghost.visible = false
+			if bench.board and bench.tool != "place": bench.board.set_hover(0, 0, false)
 		"wire":
-			aim = aim_of(pos); bench._left(false, aim)
+			var pad := bench.ray_pad(pos)
+			if pad.x < 0: bench.wire_cancel("Wire dropped: it ended on no leg.")
+			elif pad == bench.wire_from: bench._clear_wire_preview(); bench.board.set_hover(0, 0, false)   # back where it began: still begun
+			elif bench.wire_end(pad): _buzz(18)
+
+## A tap on a leg: a wire begins or ends there; a lead or a probe goes on it.
+func _tap_pin() -> void:
+	taps += 1; knob = ""
+	bench.board.set_hover(0, 0, false)
+	if bench.tool == "select": bench.wire_begin(_pin, true); _buzz(12)
+	elif bench.tool == "wire":
+		if bench.wire_from.x < 0: bench.wire_begin(_pin, false); _buzz(12)
+		elif _pin == bench.wire_from:
+			# the first end again: the wire is put back. Begun from Select, the tap also lights the part that leg belongs to: a small
+			# part is all legs under a finger, and this is how a tap reaches it
+			var quick := bench.wire_quick
+			bench.wire_cancel("")
+			if quick and bench.tool == "select":
+				var it: Dictionary = bench._pick_item(_down_at, PICK_DP * BenchMobile.dp())
+				if not it.is_empty(): bench._esc_block = ""; bench._set_pick_hl(it)
+		elif bench.wire_end(_pin): _buzz(18)
+	else:
+		bench._left(true, _down_at); bench._left(false, _down_at)
 
 ## A tap is a click where the finger is. On the board with nothing in hand it also lights what is there (a mouse lights by resting).
 func _tap(pos: Vector2) -> void:
@@ -156,27 +236,40 @@ func _tap(pos: Vector2) -> void:
 	if bench.case_closed() and not bench.handed:
 		bench._left(true, pos); bench._left(false, pos); return
 	var hit := bench.ray_hit(pos)
-	var it: Dictionary = bench._pick_item(pos) if bench.tool == "select" else {}
-	var double := now - _last_tap_ms <= DOUBLE_MS and pos.distance_to(_last_tap_at) <= _slop() * 3.0
-	_last_tap_ms = now; _last_tap_at = pos
-	if double and hit == "" and it.is_empty() and bench.tool == "select":
-		_last_tap_ms = -10000; bench.set_view(bench.view); return   # double tap on the empty bench: the view as its key set it
+	if bench.tool == "wire":   # no leg in reach (that is _tap_pin): a bench key, an empty hole (the Wire key's wires only), or nothing
+		var pad := bench.ray_pad(pos)
+		if pad.x < 0 and hit != "": bench._left(true, pos); bench._left(false, pos)
+		elif pad.x >= 0 and bench.wire_from.x < 0: bench.wire_begin(pad, false)
+		elif pad.x >= 0: bench.wire_end(pad)
+		elif bench.wire_from.x >= 0: bench.wire_cancel()
+		elif _double(now, pos): bench.set_view(bench.view)
+		return
+	var it: Dictionary = bench._pick_item(pos, PICK_DP * BenchMobile.dp()) if bench.tool == "select" else {}
+	if hit == "" and it.is_empty() and bench.tool == "select" and _double(now, pos):
+		bench.set_view(bench.view); return   # double tap on the empty bench: the view as its key set it
 	var was_select := bench.tool == "select"
+	var from_box := was_select and not bench._tray_slot_hit(hit).is_empty()
 	knob = hit if hit == "psu_volt" else ""
 	bench._left(true, pos); bench._left(false, pos)
 	if knob != "": bench.hover_tip = "VOLTAGE %.2f V" % bench.backend.supply_volts()
-	if was_select and bench.tool == "select" and (hit == "" or bench.ray_pad(pos).x >= 0 or not it.is_empty()):
+	if was_select and bench.tool == "select" and (hit == "" or _board_pad(pos).x >= 0 or not it.is_empty()):
 		bench._esc_block = ""; bench._set_pick_hl(it)
+	if from_box and bench.tool == "place" and bench.view in [1, 2]: bench.set_view(5)   # a part taken from the box: to the board, from above
 	bench.changed.emit()
 
+func _double(now: int, pos: Vector2) -> bool:
+	var d := now - _last_tap_ms <= double_ms and pos.distance_to(_last_tap_at) <= _slop() * 3.0
+	_last_tap_ms = -10000 if d else now; _last_tap_at = pos
+	return d
+
 ## A long press is the right-click: with nothing in hand it removes what is lit. A finger cannot rest on a part to light it first
-## (the rule that keeps a right-click from taking the wrong thing), so the first long press on a part lights it and names it; a
-## second one, on the lit part, removes it. The rail's Remove key does the same.
+## (the rule that keeps a right-click from taking the wrong thing), so the first long press on a part lights and names it; a
+## second one, on the lit part, removes it. The Delete key beside the lit part does the same.
 func _long_press(pos: Vector2) -> void:
 	long_presses += 1
 	if bench.case_closed(): return
 	if bench.tool != "select": bench.esc(); _buzz(12); return
-	var it: Dictionary = bench._pick_item(pos)
+	var it: Dictionary = bench._pick_item(pos, PICK_DP * BenchMobile.dp())
 	if it.is_empty(): return
 	_buzz(25)
 	if str(it.get("id", "")) == str(bench.lit().get("id", "")): bench._right_click(pos, it)
@@ -186,19 +279,42 @@ func _buzz(ms: int) -> void:
 	if BenchMobile.is_mobile() and OS.has_feature("mobile"): Input.vibrate_handheld(ms)
 
 ## ------------------------------------------------------------------------------------------------ the view
+## A finger moves the view directly: the point of the bench that was under it stays under it (one finger), or under the middle of
+## two. The camera's goal and its eased pose are set together, so nothing lags behind the hand. The points are found from the
+## goal pose, not from the drawn camera, which is a frame behind while several events arrive in one frame.
 
-## Metres on the bench under one canvas pixel at the camera's aim point (the scene follows the finger).
-func _metres_per_px() -> float:
-	var vh := maxf(get_viewport().get_visible_rect().size.y, 1.0)
-	return 2.0 * tan(deg_to_rad(bench.cam.fov * 0.5)) * bench.g_dist / vh
+func _pose() -> Transform3D:
+	var off := Vector3(0, 0, bench.g_dist).rotated(Vector3.RIGHT, bench.g_pitch).rotated(Vector3.UP, bench.g_yaw)
+	return Transform3D(Basis.IDENTITY, bench.g_tgt + off).looking_at(bench.g_tgt, Vector3.UP)
 
-func _pan(rel: Vector2) -> void:
-	var right := bench.cam.global_transform.basis.x
-	var fwd := Vector3(bench.cam.global_transform.basis.z.x, 0, bench.cam.global_transform.basis.z.z).normalized()
-	var k := _metres_per_px()
-	var steep := maxf(sin(-bench.g_pitch), 0.35)   # the bench is seen at an angle: a pixel up the screen is further along it
-	bench.g_tgt += -right * rel.x * k + fwd * (-rel.y) * k / steep
+## The point of the board's plane (the bench top, with no board) under a canvas position; Vector3.INF where the view misses it.
+func _ground(pos: Vector2) -> Vector3:
+	var vs := get_viewport().get_visible_rect().size
+	var t := tan(deg_to_rad(bench.cam.fov * 0.5))
+	var xf := _pose()
+	var dir := (xf.basis * Vector3((pos.x / vs.x * 2.0 - 1.0) * t * vs.aspect(), (1.0 - pos.y / vs.y * 2.0) * t, -1.0)).normalized()
+	if dir.y > -0.08: return Vector3.INF   # at or over the horizon
+	var y := bench.board_centre().y if bench.board != null else 0.0
+	return xf.origin + dir * ((y - xf.origin.y) / dir.y)
+
+## Moves the view so that `anchor` is under `pos` again, and sets the eased pose to the goal.
+func _hold(anchor: Vector3, pos: Vector2) -> void:
+	var g := _ground(pos)
+	if anchor != Vector3.INF and g != Vector3.INF:
+		var d := anchor - g
+		if d.length() < 0.5: bench.g_tgt += Vector3(d.x, 0.0, d.z)
 	bench.g_tgt = bench.g_tgt.clamp(Vector3(-0.8, 0.0, -0.4), Vector3(0.8, 0.4, 0.5))
+	bench.tgt = bench.g_tgt; bench.yaw = bench.g_yaw; bench.pitch = bench.g_pitch; bench.dist = bench.g_dist
+
+func _slide(pos: Vector2, rel: Vector2) -> void:
+	if _anchor == Vector3.INF:
+		# the finger went down on the wall or the sky of a slanted view: no point of the bench to hold; the view moves at the
+		# scale of its aim point instead
+		var k := 2.0 * tan(deg_to_rad(bench.cam.fov * 0.5)) * bench.g_dist / maxf(get_viewport().get_visible_rect().size.y, 1.0)
+		var xf := _pose()
+		var fwd := Vector3(xf.basis.z.x, 0, xf.basis.z.z).normalized()
+		bench.g_tgt += -xf.basis.x * rel.x * k + fwd * (-rel.y) * k / maxf(sin(-bench.g_pitch), 0.35)
+	_hold(_anchor, pos)
 
 func _two() -> Array:
 	var ks := fingers.keys(); ks.sort()
@@ -207,8 +323,8 @@ func _two() -> Array:
 func _begin_multi() -> void:
 	stroke = "multi"; _m_mode = ""
 	var p := _two()
-	_m_c = (p[0] + p[1]) * 0.5; _m_d = maxf((p[1] - p[0]).length(), 1.0); _m_a = (p[1] - p[0]).angle()
-	_m_c0 = _m_c; _m_d0 = _m_d; _m_a0 = _m_a
+	_m_p0 = p
+	_m_c0 = (p[0] + p[1]) * 0.5; _m_d0 = maxf((p[1] - p[0]).length(), 1.0); _m_a0 = (p[1] - p[0]).angle()
 	if bench.tool == "place" and bench.ghost: bench.ghost.visible = false
 
 func _multi() -> void:
@@ -218,20 +334,22 @@ func _multi() -> void:
 	var d := maxf((p[1] - p[0]).length(), 1.0)
 	var a: float = (p[1] - p[0]).angle()
 	if _m_mode == "":
-		var moved := c - _m_c0
-		var pinch := absf(d / _m_d0 - 1.0)
-		var twist := absf(angle_difference(_m_a0, a))
-		# fingers never start together, and one alone moving looks like a little of everything: wait for twice the slop (or a clear
-		# pinch or twist) before the gesture is named
-		if moved.length() < _slop() * 2.0 and pinch < 0.08 and twist < deg_to_rad(6.0): return
-		var side_by_side := absf(p[1].x - p[0].x) > absf(p[1].y - p[0].y) * 1.5
-		_m_mode = "tilt" if side_by_side and absf(moved.y) > absf(moved.x) * 2.0 and pinch < 0.08 and twist < deg_to_rad(5.0) else "free"
-		_m_c = c; _m_d = d; _m_a = a   # the gesture starts from here: no jump by the slop
-		return
-	if _m_mode == "tilt":
-		bench.g_pitch = clampf(bench.g_pitch - (c.y - _m_c.y) * 0.004 / maxf(BenchMobile.dp(), 0.25), deg_to_rad(-88), deg_to_rad(-5))
-	else:
-		_pan(c - _m_c)
-		bench.g_dist = clampf(bench.g_dist * _m_d / d, 0.12, 1.6)
-		bench.g_yaw += angle_difference(_m_a, a)   # the bench turns with the fingers
-	_m_c = c; _m_d = d; _m_a = a
+		# fingers are reported one at a time, and one alone moving looks like a little of everything: the gesture is named once both
+		# have reported and the pair has clearly done something (a slop and a half), from what it did most: come apart or together and travel (zoom, which
+		# also slides), or go round each other (turn, only when turning is on). It keeps that name until a finger lifts.
+		var travel := (c - _m_c0).length()
+		var radial := absf(d - _m_d0) * 0.5
+		var turn := absf(angle_difference(_m_a0, a))
+		var arc := turn * _m_d0 * 0.5
+		if maxf(travel, maxf(radial, arc)) < _slop() * 1.5: return
+		var m0: float = (p[0] as Vector2).distance_to(_m_p0[0]); var m1: float = (p[1] as Vector2).distance_to(_m_p0[1])
+		if minf(m0, m1) < 0.5 and maxf(m0, m1) < _slop() * 6.0: return   # one finger has not reported yet (or it is the still one of the pair: then the other must go far)
+		_m_mode = "turn" if not turn_locked and arc > radial * 1.5 and arc >= travel * 0.8 else "zoom"
+		# the point that was between the fingers when they came down is held, and the zoom (and the turn) count from where they
+		# came down: the little that was waited for is caught up at once, not lost for the whole gesture, so the bench stays under
+		# both fingers.
+		_m_d = _m_d0; _m_a = _m_a0; _anchor = _ground(_m_c0)
+	bench.g_dist = clampf(bench.g_dist * _m_d / d, Workbench.TOUCH_DIST_MIN, Workbench.TOUCH_DIST_MAX)
+	if _m_mode == "turn": bench.g_yaw += angle_difference(_m_a, a)   # the bench turns with the fingers
+	_m_d = d; _m_a = a
+	_hold(_anchor, c)
