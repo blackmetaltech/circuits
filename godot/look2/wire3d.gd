@@ -132,6 +132,8 @@ func set_highlight(on: bool) -> void:
 	if _mi == null: return
 	if on:
 		var h: StandardMaterial3D = _mat.duplicate(); h.emission_enabled = true; h.emission = Color(0.91, 0.64, 0.24); h.emission_energy_multiplier = 0.6
+		if BenchMobile.touch_ui():   # a tap lit it and it stays lit while its Delete key waits: plainly amber, whatever its own colour (a pale wire barely showed)
+			h.albedo_color = Color(0.96, 0.68, 0.22); h.emission_energy_multiplier = 1.4
 		_mi.material_override = h
 	else: _mi.material_override = _mat
 

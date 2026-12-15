@@ -50,6 +50,7 @@ static func words(s: String) -> String:
 		["R turns it", "Rotate turns it"], ["Esc puts it back", "Select puts it back"], ["press Esc to drop it", "tap Select to drop it"],
 		["Esc cancels", "Select cancels"], ["Ctrl+Z", "Undo"], ["Space switches it off", "Power switches it off"], ["Space powers it", "Power powers it"],
 		["Key 2 returns to the work view.", "View returns to the work view."],
+		[": right-click removes it", ": Delete removes it"], ["right-click removes it", "Delete removes it"],
 		["right-click", "long press"], ["Right-click", "Long press"], ["click picks it", "tap picks it"],
 		["Click", "Tap"], ["click", "tap"]]:
 		s = s.replace(str(pair[0]), str(pair[1]))
