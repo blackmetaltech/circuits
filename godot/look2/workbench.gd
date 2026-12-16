@@ -748,7 +748,11 @@ func open_case() -> void:
 func hand_back() -> void:
 	if case_node == null: return
 	# save after a campaign job (not after the 5-1 showcase, which unlocks tickets the player has not reached)
-	if not _nosave() and not _showcase and CH1.has(ticket_id) and backend.passed: backend.save_game()
+	if not _nosave() and not _showcase and CH1.has(ticket_id) and backend.passed:
+		backend.save_game()
+		# the job is done: Continue goes to the next open one, not back into this board
+		_session_text = JSON.stringify({"v": 1, "mode": "job", "ticket": "", "title": "", "case": "closed", "view": 2, "cam": []})
+		BmSave.write_text(SESSION_FILE, _session_text)
 	set_tool("select")
 	if probe_node: probe_node.visible = false
 	if probe_cable: probe_cable.visible = false
@@ -857,6 +861,9 @@ func maybe_open_primers() -> void:
 	show_primers()
 
 func back_to_title() -> void:
+	autosave(true)   # the board as it is: Continue brings it back (the ticket is still open in what is written)
+	if primer_open(): primer.queue_free()
+	primer = null
 	backend.set_power(false); backend.close_ticket()
 	if _showcase: _campaign = false; _showcase = false   # the showcase's unlocks are not the player's: the next Jobs reloads the save
 	mode = "title"; tool = "select"; _clear_ghost()
@@ -1957,6 +1964,8 @@ func _process(dt: float) -> void:
 		g_yaw += dt * 0.05
 		return
 	if not paused and not pause_menu: backend.step(dt)
+	_auto_t += dt
+	if _auto_t >= autosave_every: autosave()
 	if hover_tip != "" and not BenchMobile.touched and ui != null and ui.panel_at(get_viewport().get_mouse_position()): hover_tip = ""; changed.emit()   # H45: the pointer is on a panel or key: no tip from the board is still true
 	wire_us = 0
 	var tp0 := _wnow()
@@ -3357,14 +3366,18 @@ func spec_text(id: String, v: float) -> String:
 ## Free bench builds: three slots, saved by the engine (parts, values, wires) under the user data folder.
 func _build_path(slot: int) -> String: return "user://bench_build_%d.json" % slot
 func has_build(slot: int) -> bool: return FileAccess.file_exists(_build_path(slot))
-func save_build(slot: int) -> void:
+func _build_data() -> Dictionary:
 	var parts: Array = []
 	for p in backend.parts:
 		if bool(p.get("fixed", false)): continue
 		parts.append({"partId": str(p.partId), "value": p.get("value", null), "variant": str(p.get("variant", "")), "kind": str(p.get("kind", "")), "x": int(p.x), "y": int(p.y), "rot": int(p.get("rot", 0))})
 	var wires: Array = []
-	for w in backend.wires: wires.append({"path": w.path})
-	if not BmSave.write_text(_build_path(slot), JSON.stringify({"v": 1, "parts": parts, "wires": wires})): note = "Could not save build %d." % slot; changed.emit(); return
+	for w in backend.wires:
+		if not bool(w.get("fixed", false)): wires.append({"path": w.path})   # (a fixed wire is the board's own: it is there already when a build is loaded)
+	return {"v": 1, "parts": parts, "wires": wires}
+func save_build(slot: int) -> void:
+	var bd := _build_data(); var parts: Array = bd.parts; var wires: Array = bd.wires
+	if not BmSave.write_text(_build_path(slot), JSON.stringify(bd)): note = "Could not save build %d." % slot; changed.emit(); return
 	note = "Saved build %d: %d parts, %d wires." % [slot, parts.size(), wires.size()]; changed.emit()
 func load_build(slot: int) -> void:
 	if not has_build(slot): return
@@ -3604,7 +3617,12 @@ func set_pause(on: bool) -> void:
 	on = on and mode != "title"
 	if pause_menu == on: return
 	pause_menu = on
+	if not on: _auto_paused = false
 	if on and touch != null: touch.cancel()
+	# the concept cards and the repair card are drawn above the interface: with the plate up they would cover its Resume key
+	# (first phone play: the app came back with a card open, and neither the card's Next nor Resume could be reached)
+	if primer_open(): primer.visible = not on
+	if repair_desk != null and is_instance_valid(repair_desk) and repair_desk.layer != null: repair_desk.layer.visible = not on
 	changed.emit()
 
 ## Android's Back (and the Back key of the pause plate): the topmost thing closes; with nothing open the bench pauses; the title
@@ -3621,20 +3639,116 @@ func on_back() -> void:
 	if ui != null and ui.schem: ui.toggle_schematic(); return
 	if tool != "select" or not _pick_hl.is_empty(): esc(); return
 	set_pause(true)
+	autosave(true)
 
-## The app left the foreground. On a phone the system may end it there without a word: the campaign is saved at once (the kit's
-## snapshot that follows holds what is on disk), the simulation holds behind the pause plate and the frame rate is held down.
-## A desktop window that loses focus goes on as before (a scope left running beside a datasheet is a use, not an accident).
+## The app left the foreground. On a phone the system may end it there without a word: the work in progress is saved at once (the
+## kit's snapshot that follows holds what is on disk), the simulation holds behind the pause plate and the frame rate is held down.
+## A finger that was down is forgotten: its lift may never be reported. A desktop window that loses focus goes on as before (a
+## scope left running beside a datasheet is a use, not an accident).
+var _auto_paused := false    ## the pause plate was put up by the app leaving, not by the player: it goes when the app is back
 func _on_focus_lost() -> void:
+	if touch != null: touch.reset()
 	if not BenchMobile.is_mobile(): return
 	low_power = true
 	OS.low_processor_usage_mode = true
 	if mode == "title": return
-	set_pause(true)
-	if _campaign and mode == "job" and not _nosave() and not _showcase and CH1.has(ticket_id): backend.save_game()
+	if not pause_menu: set_pause(true); _auto_paused = true
+	autosave(true)
 
+## The app is back in front. The bench runs again by itself unless the player had paused it before leaving (first phone play:
+## "the game does not resume").
 func _on_focus_gained() -> void:
+	if touch != null:
+		touch.reset()
+		if BenchMobile.touch_ui(): touch.release_all()
 	if not low_power: return
 	low_power = false
 	OS.low_processor_usage_mode = false
-	changed.emit()   # the pause plate stays up: the player says when the bench runs again
+	if _auto_paused: set_pause(false)
+	changed.emit()
+
+## ------------------------------------------------------------------------------------------------ where the player was
+## A phone ends an app in the background without a word, and a player leaves in the middle of a board. What was on the bench is
+## kept as it is worked on and comes back from the title's Continue key:
+##   a job        the engine's save (the whole campaign with the open ticket and its half-built board; EngineBench.save_game)
+##   the free bench   its parts and wires, as a build file (slot AUTO_BUILD, the same file the three build slots write)
+##   SESSION_FILE     which of the two, the ticket, the case, the view and the camera (written through BmSave: atomic, with backups)
+## Saved when the app leaves the foreground, on Back's pause, on leaving to the title, when the window is closed, and every
+## `autosave_every` seconds while the board differs from what was last saved. Never in a run that does not save (CB_NOSAVE, a
+## deep-linked ticket), never the showcase (its unlocks are not the player's) and never the testbed (its devices are loaded whole).
+const SESSION_FILE := "user://look2_session.json"
+const AUTO_BUILD := 0
+var autosave_every := 20.0
+var autosaves := 0           ## how many times the work was written (a flow reads it)
+var _auto_t := 0.0
+var _saved_sig := ""
+var _session_text := ""
+
+func _can_autosave() -> bool:
+	if _nosave() or _showcase or handed or backend == null: return false
+	return (mode == "job" and _campaign and CH1.has(ticket_id)) or (mode == "free" and str(testbed_device) == "")
+
+func _board_sig() -> String: return "%s|%s|%d" % [mode, ticket_id, hash([backend.parts, backend.wires])]
+
+func _session() -> Dictionary:
+	return {"v": 1, "mode": mode, "ticket": ticket_id, "title": str(backend.ticket.get("title", "")), "case": "closed" if case_closed() else "open", "view": view,
+		"cam": [g_tgt.x, g_tgt.y, g_tgt.z, g_yaw, g_pitch, g_dist]}
+
+## Writes the work in progress if it changed (or `force`: the moments after which there may be no other). True when it is on disk.
+func autosave(force := false) -> bool:
+	_auto_t = 0.0
+	if not _can_autosave(): return false
+	var sig := _board_sig()
+	if force or sig != _saved_sig:
+		if mode == "job": backend.save_game()
+		elif not BmSave.write_text(_build_path(AUTO_BUILD), JSON.stringify(_build_data())): return false
+		_saved_sig = sig; autosaves += 1
+	var text := JSON.stringify(_session())
+	if text != _session_text:
+		if not BmSave.write_text(SESSION_FILE, text): return false
+		_session_text = text
+	return true
+
+## What Continue would bring back: {} when there is nothing (no file, an unreadable one, a job without the engine's save).
+func saved_session() -> Dictionary:
+	if _nosave() or backend == null or not FileAccess.file_exists(SESSION_FILE): return {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SESSION_FILE))
+	if not (d is Dictionary) or not (str(d.get("mode", "")) in ["job", "free"]): return {}
+	if str(d.mode) == "job" and (not backend.has_save() or not (str(d.get("ticket", "")) == "" or CH1.has(str(d.ticket)))): return {}
+	return d
+
+## One line for the title's Continue key.
+func session_line() -> String:
+	var d := saved_session()
+	if d.is_empty(): return ""
+	if str(d.mode) == "free": return "The free bench, as you left it."
+	if str(d.ticket) == "": return "The next job."
+	return "Job %s%s, as you left it." % [str(d.ticket), (" " + str(d.title)) if str(d.get("title", "")) != "" else ""]
+
+## The title's Continue: the job (or the free bench) that was open, its board, the case and the view as they were.
+func continue_session() -> void:
+	var d := saved_session()
+	if d.is_empty(): return
+	if str(d.mode) == "free":
+		start_free()
+		if has_build(AUTO_BUILD): load_build(AUTO_BUILD)
+		note = "The free bench is as you left it."
+	else:
+		_campaign = false   # the save on disk is read again: it has the board
+		start_job(str(d.ticket))
+		if mode != "job" or ticket_id != str(d.ticket): return   # the ticket did not open (an older save): the first open one did
+		if str(d.get("case", "")) == "open" and case_node != null and case_closed(): case_node.set_state("open", false)
+		note = "Your unfinished board is back." if backend.resumed else "Back on job %s." % ticket_id
+	var cam: Array = d.get("cam", [])
+	set_view(clampi(int(d.get("view", 2)), 1, 5), true)
+	if cam.size() == 6 and not _focus_view_n(view):
+		g_tgt = Vector3(float(cam[0]), float(cam[1]), float(cam[2])).clamp(Vector3(-0.8, 0.0, -0.4), Vector3(0.8, 0.4, 0.5))
+		g_yaw = float(cam[3]); g_pitch = clampf(float(cam[4]), deg_to_rad(-89.0), deg_to_rad(-5.0)); g_dist = clampf(float(cam[5]), 0.1, 2.0)
+		tgt = g_tgt; yaw = g_yaw; pitch = g_pitch; dist = g_dist
+	_saved_sig = _board_sig(); _session_text = JSON.stringify(_session())
+	sync_board(); changed.emit()
+
+func _focus_view_n(v: int) -> bool: return v in [3, 4]   # the scope's and the device's views are fixed poses
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and backend != null: autosave(true)

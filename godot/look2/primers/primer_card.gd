@@ -16,6 +16,7 @@ const ACC := Color(0.78, 0.36, 0.10)
 const BLUE := Color(0.14, 0.30, 0.62)
 const RED := Color(0.72, 0.14, 0.08)
 const MAX_SHARE := 0.60   ## the card never covers more than this share of the window
+const PIC_MIN := 110.0    ## the least height of the picture where the card would not fit the window otherwise (a phone)
 
 var wb: Workbench
 var cards: Array = []
@@ -42,6 +43,7 @@ var finished := false
 var _text_h := 0.0
 var _demo_h := 0.0
 var _formula_h := 0.0
+var _pic_h := 300.0         ## the picture's height when the card fits (_layout)
 var _plot_for_marker := {}
 
 ## cards: the engine's list of Primer dictionaries. `start_card`/`start_step` are 0-based.
@@ -117,12 +119,18 @@ func _draw_paper() -> void:
 		panel.draw_rect(Rect2(-38.0, -11.0, 76.0, 22.0), Color(0.55, 0.48, 0.32, 0.35), false, 1.0)
 	panel.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-func card_width(vs: Vector2) -> float: return clampf(vs.x * 0.64, 640.0, 1200.0)
+## A phone's type is larger for the same window (BenchUI.fs), so its card is wider: fewer lines, a lower card.
+func card_width(vs: Vector2) -> float:
+	if BenchMobile.form() == "phone":
+		var sm := BenchMobile.safe_margins()
+		return clampf((vs.x - float(sm.left) - float(sm.right)) * 0.74, 640.0, 1800.0)
+	return clampf(vs.x * 0.64, 640.0, 1200.0)
 
 func _layout(vs: Vector2) -> void:
 	var w := card_width(vs)
 	panel.custom_minimum_size = Vector2(w, 0); panel.size = Vector2(w, 0)
-	pic.custom_minimum_size = Vector2(0, clampf(vs.y * 0.36, 230.0, 400.0))
+	_pic_h = clampf(vs.y * 0.36, 230.0, 400.0)
+	pic.custom_minimum_size = Vector2(0, _pic_h)
 	_reserve()
 	panel.size = Vector2(w, 0)
 	_place.call_deferred()
@@ -134,10 +142,22 @@ func _place() -> void:
 	await get_tree().process_frame
 	if not is_inside_tree(): return
 	var vs := get_viewport().get_visible_rect().size
+	# what the notch, the rounded corners and the system's bars leave (a phone); the whole window on a desktop
+	var sm := BenchMobile.safe_margins()
+	var top := 12.0 + float(sm.top); var bottom := vs.y - 12.0 - float(sm.bottom)
+	pic.custom_minimum_size = Vector2(0, _pic_h)
 	panel.reset_size()
 	panel.size = Vector2(panel.size.x, 0)
+	# First phone play: "cannot press button next": with a phone's larger type and 48 dp keys a card with a demo and a formula was
+	# taller than the screen, and its keys were below the edge. The picture gives up what the card is too tall by, down to PIC_MIN.
+	if panel.size.y > bottom - top:
+		pic.custom_minimum_size = Vector2(0, maxf(PIC_MIN, _pic_h - (panel.size.y - (bottom - top))))
+		panel.reset_size()
+		panel.size = Vector2(panel.size.x, 0)
 	# docked by its bottom edge: Back and Next stay at one place on every card, whatever its height (hand play 11-30)
-	panel.position = Vector2((vs.x - panel.size.x) * 0.5, maxf(12.0, vs.y * 0.86 - panel.size.y))
+	var y := maxf(top, vs.y * 0.86 - panel.size.y)
+	if y + panel.size.y > bottom: y = bottom - panel.size.y   # still too tall: the heading goes off the top, the keys never off the bottom
+	panel.position = Vector2(float(sm.left) + (vs.x - float(sm.left) - float(sm.right) - panel.size.x) * 0.5, y)
 
 ## a card keeps one height whatever the step: reserve the room of the longest text, the demo rows and the formula
 func _reserve() -> void:
@@ -365,6 +385,7 @@ func _draw_pic() -> void:
 ## ------------------------------------------------------------------------------------------------ input
 
 func _input(e: InputEvent) -> void:
+	if not visible: return   # behind the pause plate
 	if e is InputEventKey and e.pressed and not e.echo:
 		var kc: int = (e as InputEventKey).keycode if (e as InputEventKey).keycode != KEY_NONE else (e as InputEventKey).physical_keycode
 		var used := true

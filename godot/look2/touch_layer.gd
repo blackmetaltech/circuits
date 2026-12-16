@@ -81,6 +81,19 @@ func cancel() -> void:
 		if bench.board: bench.board.set_hover(0, 0, false)
 	stroke = "dead" if not fingers.is_empty() else ""
 
+## Forgets every finger (the app left the foreground or came back: a finger that was down may never be reported as lifted, and
+## the bench would wait for it for ever, taking each new touch for a second finger).
+func reset() -> void:
+	if bench != null and stroke != "": cancel()
+	fingers.clear(); stroke = ""; _m_mode = ""; _moved = false
+
+## Tells the engine too that no finger is down: it makes a mouse of the first finger only, and while it believes an old one is
+## still down a tap on a key is not a click. The lifts are sent off the screen, so nothing is pressed by them.
+func release_all() -> void:
+	for i in 10:
+		var e := InputEventScreenTouch.new(); e.index = i; e.pressed = false; e.canceled = true; e.position = Vector2(-10000, -10000)
+		Input.parse_input_event(e)
+
 ## The drags and the lift of a finger the bench holds, before the interface sees them; a further finger joins wherever it lands.
 func _input(e: InputEvent) -> void:
 	if bench == null or fingers.is_empty(): return
@@ -89,6 +102,7 @@ func _input(e: InputEvent) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventScreenTouch or e is InputEventScreenDrag) or bench == null: return
+	if e is InputEventScreenTouch and not (e as InputEventScreenTouch).pressed and not fingers.has((e as InputEventScreenTouch).index): return   # the lift of a finger the bench never held (release_all)
 	_finger(e)
 
 func _finger(e: InputEvent) -> void:

@@ -3,7 +3,7 @@ extends SceneTree
 ## the phone form forced with BM_FORCE_MOBILE. The opened case is seen from above; one finger slides the view with the bench under
 ## it, two fingers zoom about the point between them and turn only with Turn on; a tap on a leg begins a wire and a tap on another
 ## draws it, or a drag from leg to leg; a tap on a wire lights it and its Delete and Undo keys hang beside it; Undo and Redo; a
-## long press; Back closes what is open, then pauses, and asks on the title; the app in the background pauses.
+## long press; Back closes what is open, then pauses, and asks on the title; the app in the background pauses and runs again when it is back.
 ##   godot --headless --path godot -s res://tests/look2_touch_flow.gd          (the real engine, needs core/)
 ##   scripts/touch-test.sh                                                     (no core: a stand-in board, headless and drawn at phone sizes)
 ## TOUCH_SHOTS=<path prefix>: a drawn run saves a picture of its main steps.
@@ -465,7 +465,8 @@ func _run() -> void:
 		bm.emit_signal("focus_lost"); await _frames(2)
 		ok(wb.pause_menu and wb.low_power and OS.low_processor_usage_mode, "in the background: paused, the processor let go")
 		bm.emit_signal("focus_gained"); await _frames(2)
-		ok(wb.pause_menu and not wb.low_power and not OS.low_processor_usage_mode, "back in front: still paused until Resume, full speed again")
+		ok(not wb.pause_menu and not wb.low_power and not OS.low_processor_usage_mode, "back in front: running again, full speed (tests/look2_resume_flow.gd has the rest)")
+		wb.set_pause(true); await _frames(2)
 		var leave := _find(wb.ui, "Leave") as Button
 		ok(leave != null, "the pause plate has a way to the title")
 		if leave != null: leave.pressed.emit(); await _frames(3)
