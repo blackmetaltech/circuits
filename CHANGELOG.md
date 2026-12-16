@@ -11,6 +11,12 @@ All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow
 - Phones: the interface keeps clear of the notch and the gesture bar, type has a least size in dp, the ticket folds to its heading, and the title drops its Quit key. Android's Back closes what is open, then pauses the bench, and asks before leaving on the title. When the app goes to the background the bench pauses, an open campaign job is saved, and the frame rate is held down.
 - The 3D bench's Settings has a Saves key (the same panel as the classic look's).
 - A pause plate on the bench (Back, or Menu on a touch screen): Resume, sound, leave to the title.
+- Continue on the title: the job (or the free bench) that was open comes back with its board, the opened case and the view. The work is saved when the app leaves the foreground, on pause, on leaving to the title, on closing the window, and every 20 seconds while the board changes.
+
+### Fixed
+- Phones: an idea card with a demo and a formula was taller than the screen, with Skip, Back and Next below the edge. The card is wider on a phone and its picture shrinks to fit.
+- Phones: coming back to the app with an idea card open left the pause plate under the card, where Resume could not be pressed. The card gives way to the plate, and the bench runs again by itself when the app is back.
+- Phones: a finger that was down when the app left is forgotten, so the next touch is not taken for a second finger.
 
 ### Changed
 - Graphics tiers follow the renderer: SSAO, SSIL, volumetric fog and the reflection probe are only asked for on Forward+ (desktops). On the Mobile renderer the tiers are medium and low, a phone or tablet starts on low, depth of field is off and MSAA is 2x at most.

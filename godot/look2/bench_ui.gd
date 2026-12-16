@@ -470,7 +470,13 @@ func _title() -> void:
 	var dim := Color(0.70, 0.73, 0.76)
 	var first: Button
 	if not title_settings:
-		first = _key(v, "Jobs", func(): bench.start_job(), "", true)
+		# what was on the bench when the game was left (or ended by the phone): one key back into it
+		var cont: String = bench.session_line()
+		if cont != "":
+			first = _key(v, "Continue", func(): bench.continue_session(), "", true); first.name = "Continue"
+			if not phone: _lab(v, cont, 17, dim, f_sans, true)
+		var jobs := _key(v, "Jobs", func(): bench.start_job(), "", cont == ""); jobs.name = "Jobs"
+		if first == null: first = jobs
 		if not phone: _lab(v, "Six chapters with an exam at the end of each, then old gadgets to repair.", 17, dim, f_sans, true)
 		_key(v, "Testbed", func(): Testbed.load_device(bench, "torch"))
 		if not phone: _lab(v, "Six devices to probe, break and step through.", 17, dim, f_sans, true)

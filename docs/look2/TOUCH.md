@@ -106,8 +106,30 @@ and the Turn switch are behind the rail's View key. The rail's Menu key pauses.
   phone or tablet (the classic stall has no touch input).
 - Back: closes the quit question, the pause plate, the idea cards, the view keys, the schematic, puts the tool down, and with
   nothing open pauses. On the title it asks before leaving. It never quits by itself.
-- App in the background (`BM.focus_lost`, phones and tablets only): the bench pauses behind the pause plate, an open campaign job is
-  saved, `OS.low_processor_usage_mode` is on until the app is back.
+- App in the background (`BM.focus_lost`, phones and tablets only): the bench pauses behind the pause plate, the work in progress
+  is saved, `OS.low_processor_usage_mode` is on until the app is back. When it is back the bench runs again by itself, unless the
+  player had paused it before leaving. Every finger is forgotten on the way out and on the way back (`BenchTouch.reset`), and
+  the engine is told that none is down (`release_all`): a lift that was never reported would turn every later touch into a
+  second finger, and the next tap on a key into no click.
+- A card above the interface (the idea cards, a repair card) is hidden while the pause plate is up, so Resume can be reached.
+- The idea cards fit the phone: wider (74 % of the safe width), the picture gives up height when the card would be taller than
+  the safe area, and the keys never go below it (the heading goes off the top first).
+
+## Leaving and coming back (after the first phone play: "cannot press button next ... the game does not resume")
+
+What was broken: a card with a demo and a formula was 1143 to 1182 px tall on a 1080 px phone, with Skip, Back and Next below the
+edge; the pause plate that the app's return left up was drawn under an open card, and stayed up until Resume; nothing but a
+passed job and `focus_lost` ever saved, and the title had no way back into a job but Jobs.
+
+- `Workbench.autosave()`: a campaign job is saved by the engine (`save main`: the campaign with the open ticket and its board),
+  the free bench as a build file (`user://bench_build_0.json`), and `user://look2_session.json` says which, with the ticket, the
+  case, the view and the camera. The two files the bench writes go through `BmSave.write_text` (temp file, backups, rename).
+  When: the app leaves the foreground, Back's pause, leaving to the title, the window closing, and every 20 s while the parts or
+  wires differ from what was last written. Not in a run that does not save, not the showcase, not the testbed.
+- The title has Continue (first, when there is something to continue): the saved job is loaded and opened (the engine parks the
+  half-built board when the load's ticket is left and gives it back when it is opened: "Your unfinished board is back"), the
+  case is opened if it was, the view and camera are set. After a passed job Continue opens the next open job.
+- Not kept: the power switch (a board comes back switched off), leads and probes, the tool in hand, an open card's page.
 
 ## Graphics on the Mobile renderer
 
@@ -145,7 +167,12 @@ The game is locked to landscape; 1080x2400 is run only to see that nothing depen
   glow cost, the HDRI sky (an HDR texture: ASTC HDR support differs between GPUs), frame time with the lead ropes.
 - The engine on a phone: it is a Node sidecar (`godot/sidecar/bridge.mjs`, nodejs-mobile on Android through core's `CbBridge`);
   nothing in this pass touches or tests it. iOS has no such path yet.
-- The save on `focus_lost` writes a campaign with a half-built board; that was not run against the real engine.
-- The idea cards, the repair cards and the exam slips at phone size (they use the same keys and type floor, but were not rendered).
+- The saves above write a campaign with a ticket open and a half-built board, and Continue loads one; that was not run against
+  the real engine (core is not in this checkout). `scripts/resume-test.sh` (47 checks, headless and drawn at 2400x1080 and
+  1600x720) uses `scripts/touch-stub`, which keeps a save and parks a board the way `src/engine/actions.ts` reads, so it proves
+  what the bench asks for and when, not the engine's file, and not Android ending the app (the flow frees the bench and builds a
+  new one). Whether Android reports the lift of a finger when the app leaves was not seen either; the reset does not depend on it.
+- The idea cards at phone size were rendered with a made-up tall card (two controls, four lines, a formula), not the engine's 46.
+  The repair cards and the exam slips at phone size were not rendered.
 - Real safe-area values, the screen keyboard over the prediction fields, and the kit's saves panel on a phone (Settings has a
   Saves key now; export and import go through the system's file picker, which a desktop cannot show).
