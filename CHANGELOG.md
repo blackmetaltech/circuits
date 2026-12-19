@@ -2,7 +2,11 @@
 
 All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow publishes the section whose heading contains `[x.y.z]`.
 
-## Unreleased
+## [0.8.0] - 2026-12-19 · "Pocket bench"
+The bench now runs on Android phones and tablets as a preview-quality port, and saves can be exported and imported. The Android build is debug-signed and has been tried by the owner on one phone only; expect rough edges.
+
+### Added
+- A new app icon: a lit green LED in a bone breadboard, on every platform.
 
 ### Added
 - Saves you can move and trust: the BLACKMETAL kit is in. Settings has a "saves" button (key S on the settings page) to export every save as one `.bmsave` file, import one back (checked whole first, current saves kept), or return to an automatic snapshot. A damaged save file is repaired from a backup at start. The launch screen shows the BLACKMETAL banner, and the launcher's graphics options (`--bm-*`) are applied.
