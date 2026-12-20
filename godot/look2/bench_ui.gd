@@ -215,6 +215,7 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 	b.add_theme_font_override("font", f_semi); set_fs(b, 18)
 	var cap_w := 0.0
 	var cap: PanelContainer = null
+	if key != "" and not _touch(): b.tooltip_text = "%s  (%s)" % [text, key]   # the legend is always a hover away, also where the rail leaves it off
 	if _touch():   # a finger needs 48 dp each way; the keycap legend names a keyboard key, which a touch screen does not have
 		b.custom_minimum_size = Vector2(BenchMobile.TARGET_DP, BenchMobile.TARGET_DP) * BenchMobile.dp()
 	if key != "" and _caps and not _touch():
@@ -248,6 +249,80 @@ func _key(parent: Node, text: String, cb: Callable, key := "", primary := false,
 		b.add_theme_stylebox_override(st, sb)
 	var ink := Color(0.10, 0.08, 0.05) if primary else Color(0.88, 0.89, 0.90)
 	b.add_theme_color_override("font_color", ink); b.add_theme_color_override("font_hover_color", ink); b.add_theme_color_override("font_pressed_color", ink); b.add_theme_color_override("font_focus_color", ink)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+## ------------------------------------------------------------------------------------------------ quiet controls (interface pass 12-19)
+## One screen has one key with a body (the amber one, or the tool in hand on the rail). Everything else is one of these three:
+##   _ghost   an outline key (a secondary action: Sound, Leave, Buy, Save 1)
+##   _link    a line of text with a hairline under it (a way to more: How it works, Details, More)
+##   _row     one line of a list: the name at the left, one dim word at the right (the title's and Settings' lists)
+## `paper` is true on the ticket (ink on paper) and false on a plate (light on graphite).
+func _ghost(parent: Node, text: String, cb: Callable, paper := false, active := false) -> Button:
+	_fonts2()
+	var b := Button.new(); b.focus_mode = Control.FOCUS_ALL; b.text = text
+	b.add_theme_font_override("font", f_semi); set_fs(b, 17)
+	if _touch(): b.custom_minimum_size = Vector2(BenchMobile.TARGET_DP, BenchMobile.TARGET_DP) * BenchMobile.dp()
+	var ink := INK if paper else Color(0.84, 0.86, 0.88)
+	var line := Color(INK, 0.32) if paper else Color(1, 1, 1, 0.16)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new(); sb.bg_color = Color(ink, 0.0)
+		if st == "hover": sb.bg_color = Color(ink, 0.07)
+		if st == "pressed": sb.bg_color = Color(ink, 0.14)
+		for k in ["corner_radius_top_left", "corner_radius_top_right", "corner_radius_bottom_left", "corner_radius_bottom_right"]: sb.set(k, 5)
+		sb.set_border_width_all(1); sb.border_color = line
+		if st == "disabled": sb.border_color = Color(line, line.a * 0.5)
+		if active and st != "focus": sb.border_color = Color(0.62, 0.38, 0.05) if paper else AMBER; sb.bg_color = Color(AMBER, 0.16 if paper else 0.10)
+		if st == "focus": sb.draw_center = false; sb.set_border_width_all(2); sb.border_color = Color(0.62, 0.38, 0.05) if paper else Color(1, 0.8, 0.4)
+		sb.content_margin_left = 14; sb.content_margin_right = 14; sb.content_margin_top = 7; sb.content_margin_bottom = 7
+		b.add_theme_stylebox_override(st, sb)
+	var on := (Color(0.42, 0.25, 0.02) if paper else AMBER) if active else ink
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(c, on)
+	b.add_theme_color_override("font_disabled_color", Color(ink, 0.45))
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _link(parent: Node, text: String, cb: Callable, paper := false) -> Button:
+	_fonts2()
+	var b := Button.new(); b.focus_mode = Control.FOCUS_ALL; b.text = text
+	b.add_theme_font_override("font", f_sans); set_fs(b, 17)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if _touch(): b.custom_minimum_size = Vector2(BenchMobile.TARGET_DP, BenchMobile.TARGET_DP) * BenchMobile.dp()
+	var ink := Color(0.30, 0.27, 0.23) if paper else Color(0.66, 0.69, 0.72)
+	var hot := INK if paper else Color.WHITE
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new(); sb.draw_center = false
+		sb.border_width_bottom = 1 if st != "focus" else 2; sb.border_color = Color(ink, 0.55) if st == "normal" else hot
+		if st == "focus": sb.border_color = Color(0.62, 0.38, 0.05) if paper else AMBER
+		sb.content_margin_left = 0; sb.content_margin_right = 0; sb.content_margin_top = 3; sb.content_margin_bottom = 2
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_color_override("font_color", ink)
+	for c in ["font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(c, hot)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _row(parent: Node, text: String, hint: String, cb: Callable, hint_col := Color(0.56, 0.60, 0.65)) -> Button:
+	_fonts2()
+	var b := Button.new(); b.focus_mode = Control.FOCUS_ALL; b.text = text; b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_override("font", f_semi); set_fs(b, 20)
+	b.custom_minimum_size = Vector2(0, maxf(46.0, BenchMobile.TARGET_DP * BenchMobile.dp() if _touch() else 0.0))
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new(); sb.bg_color = Color(1, 1, 1, 0.0)
+		if st == "hover": sb.bg_color = Color(1, 1, 1, 0.05)
+		if st == "pressed": sb.bg_color = Color(1, 1, 1, 0.09)
+		sb.border_width_top = 1; sb.border_color = Color(1, 1, 1, 0.08)   # a hairline between the lines of the list
+		if st == "focus": sb.draw_center = false; sb.border_width_top = 0; sb.border_width_left = 3; sb.border_color = AMBER
+		sb.content_margin_left = 10; sb.content_margin_right = 10; sb.content_margin_top = 8; sb.content_margin_bottom = 8
+		b.add_theme_stylebox_override(st, sb)
+	for c in ["font_color", "font_pressed_color"]: b.add_theme_color_override(c, Color(0.84, 0.86, 0.88))
+	for c in ["font_hover_color", "font_focus_color"]: b.add_theme_color_override(c, Color.WHITE)
+	if hint != "":
+		var hl := Label.new(); hl.text = hint; hl.add_theme_font_override("font", f_sans); set_fs(hl, 16); hl.add_theme_color_override("font_color", hint_col)
+		hl.mouse_filter = Control.MOUSE_FILTER_IGNORE; hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; hl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		hl.name = "Hint"; b.add_child(hl); hl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); hl.offset_right = -12.0
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
@@ -391,13 +466,14 @@ static func nb_units(text: String) -> String:
 class Stamp extends Control:
 	var text := "PASSED"
 	var font: Font
+	var small := false   ## beside the pay figure (interface pass 12-19): the stamp marks the result, the figure is what is read
 	func _draw() -> void:
 		var c := Color(0.70, 0.13, 0.10, 0.78)
-		draw_set_transform(size * 0.5, deg_to_rad(-12.0))
-		var w := 210.0; var h := 62.0
-		draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), c, false, 4.0)
+		draw_set_transform(size * 0.5, deg_to_rad(-12.0 if not small else -8.0))
+		var w := 210.0 if not small else 138.0; var h := 62.0 if not small else 42.0
+		draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), c, false, 4.0 if not small else 3.0)
 		draw_rect(Rect2(-w * 0.5 + 6, -h * 0.5 + 6, w - 12, h - 12), c, false, 1.5)
-		draw_string(font, Vector2(-w * 0.5, 13), text, HORIZONTAL_ALIGNMENT_CENTER, w, 36, c)
+		draw_string(font, Vector2(-w * 0.5, 13 if not small else 8), text, HORIZONTAL_ALIGNMENT_CENTER, w, 36 if not small else 23, c)
 
 ## ------------------------------------------------------------------------------------------------ layout
 
@@ -442,7 +518,10 @@ func _rebuild() -> void:
 	_bin_key()
 	_tools()   # the parts tray is a sorting box on the bench and power/test are keys on the bench supply (phase C): no 2D panels
 	if _touch(): _touch_bar(); _sel_bar()
-	if view_menu and _touch(): _view_plate()
+	# with a keyboard the plate goes once a view is taken (its own keys, or 1-5)
+	if view_menu and _vm_view >= 0 and _vm_view != bench.view: view_menu = false
+	_vm_view = bench.view if view_menu else -1
+	if view_menu and bench.mode in ["job", "free"]: _view_plate()
 	if bench.pause_menu: _pause_plate()
 
 ## Views 3 (scope) and 4 (device) are for looking: the tray goes away and the ticket folds to its heading, so nothing covers them.
@@ -469,40 +548,47 @@ func _title() -> void:
 		var gap := Control.new(); gap.custom_minimum_size = Vector2(0, 14); v.add_child(gap)
 	var dim := Color(0.70, 0.73, 0.76)
 	var first: Button
+	# Interface pass 12-19: one key with a body (Continue, or Jobs on a new save) and one line under it; everything else is a line
+	# of a quiet list (the name, one dim word). Five keys of one weight, each with a sentence under it, read as ten things.
+	var list := VBoxContainer.new(); list.add_theme_constant_override("separation", 0)
 	if not title_settings:
 		# what was on the bench when the game was left (or ended by the phone): one key back into it
 		var cont: String = bench.session_line()
 		if cont != "":
 			first = _key(v, "Continue", func(): bench.continue_session(), "", true); first.name = "Continue"
 			if not phone: _lab(v, cont, 17, dim, f_sans, true)
-		var jobs := _key(v, "Jobs", func(): bench.start_job(), "", cont == ""); jobs.name = "Jobs"
-		if first == null: first = jobs
-		if not phone: _lab(v, "Six chapters with an exam at the end of each, then old gadgets to repair.", 17, dim, f_sans, true)
-		_key(v, "Testbed", func(): Testbed.load_device(bench, "torch"))
-		if not phone: _lab(v, "Six devices to probe, break and step through.", 17, dim, f_sans, true)
-		_key(v, "Free bench", func(): bench.start_free())
-		if not phone: _lab(v, "Any part, the supply, the scope and the meter.", 17, dim, f_sans, true)
-		var fill := Control.new(); fill.custom_minimum_size = Vector2(0, 18 if not phone else 4); v.add_child(fill)
-		_key(v, "Settings", func(): title_settings = true; _rebuild())
-		if not BenchMobile.is_mobile(): _key(v, "Quit", func(): bench.get_tree().quit())   # a phone app is left with Home or Back, which asks first
+		else:
+			first = _key(v, "Jobs", func(): bench.start_job(), "", true); first.name = "Jobs"
+			if not phone: _lab(v, "Six chapters of jobs, an exam at the end of each. Then old gadgets to repair.", 17, dim, f_sans, true)
+		first.custom_minimum_size.y = maxf(first.custom_minimum_size.y, 58.0); set_fs(first, 22)
+		var fill := Control.new(); fill.custom_minimum_size = Vector2(0, 12 if not phone else 2); v.add_child(fill)
+		v.add_child(list)
+		if cont != "": _row(list, "Jobs", "The next open job" if not phone else "", func(): bench.start_job()).name = "Jobs"
+		_row(list, "Testbed", "Six devices to break" if not phone else "", func(): Testbed.load_device(bench, "torch"))
+		_row(list, "Free bench", "Any part, any instrument" if not phone else "", func(): bench.start_free())
+		_row(list, "Settings", "", func(): title_settings = true; _rebuild())
+		if not BenchMobile.is_mobile(): _row(list, "Quit", "", func(): bench.get_tree().quit())   # a phone app is left with Home or Back, which asks first
 	else:
 		_eng(v, "Settings", 17)
-		first = _key(v, "Showcase: 5-1 Fan Driver", func(): bench.start_job("5-1"))
-		# the classic 2D stall is laid out for a mouse and keyboard only: it is not offered on a phone or tablet
-		if not BenchMobile.is_mobile(): _key(v, "Classic 2D look", func(): bench.get_parent().call("set_look", "classic") if bench.get_parent().has_method("set_look") else null)
-		_lab(v, "Graphics", 17, dim, f_sans)
-		var qrow := HFlowContainer.new(); qrow.add_theme_constant_override("h_separation", 8); qrow.add_theme_constant_override("v_separation", 6); v.add_child(qrow)
+		v.add_child(list)
+		# one line a setting: its name, and what it is set to at the right (amber when on). Graphics has more than two answers, so its line carries them.
+		var grow := HBoxContainer.new(); grow.add_theme_constant_override("separation", 6); list.add_child(grow)
+		var gl := _lab(grow, "Graphics", 20, Color(0.84, 0.86, 0.88), f_semi); gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var gpad := StyleBoxEmpty.new(); gpad.content_margin_left = 10; gpad.content_margin_top = 8; gpad.content_margin_bottom = 8; gl.add_theme_stylebox_override("normal", gpad)
 		for q in bench.quality_tiers():
 			var qq: String = q
-			_key(qrow, qq.capitalize(), func(): bench.set_quality_saved(qq), "", false, bench.quality == qq)
-		var row2 := HFlowContainer.new(); row2.add_theme_constant_override("h_separation", 8); row2.add_theme_constant_override("v_separation", 6); v.add_child(row2)
-		_key(row2, "Cute on" if bench.cute else "Cute off", func(): bench.set_cute(not bench.cute), "", false, bench.cute)
-		_key(row2, "Sound on" if bench.sfx.enabled else "Sound off", func(): bench.set_sound(not bench.sfx.enabled), "", false, bench.sfx.enabled)
+			var qb := _ghost(grow, qq.capitalize(), func(): bench.set_quality_saved(qq), false, bench.quality == qq); qb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if first == null or bench.quality == qq: first = qb
+		_row(list, "Sound", "On" if bench.sfx.enabled else "Off", func(): bench.set_sound(not bench.sfx.enabled), AMBER if bench.sfx.enabled else dim).name = "SoundKey"
+		_row(list, "Cute parts", "On" if bench.cute else "Off", func(): bench.set_cute(not bench.cute), AMBER if bench.cute else dim).name = "CuteKey"
 		# export, import and snapshots of every save (the BLACKMETAL kit's panel; the classic stall's settings page has the same key)
 		# (loaded when pressed, not named as a type: the panel's script names the BM autoload, which a flow started as a script does not have at compile time)
-		_key(row2, "Saves", func(): if not is_instance_valid(_saves_panel): _saves_panel = load("res://addons/blackmetal/bm_saves_panel.gd").call("open", bench)).name = "SavesKey"
-		var fill2 := Control.new(); fill2.custom_minimum_size = Vector2(0, 18 if not phone else 4); v.add_child(fill2)
-		_key(v, "Back", func(): title_settings = false; _rebuild())
+		_row(list, "Saves", "Export, import, snapshots" if not phone else "", func(): if not is_instance_valid(_saves_panel): _saves_panel = load("res://addons/blackmetal/bm_saves_panel.gd").call("open", bench)).name = "SavesKey"
+		_row(list, "Showcase", "5-1 Fan driver", func(): bench.start_job("5-1")).name = "Showcase"
+		# the classic 2D stall is laid out for a mouse and keyboard only: it is not offered on a phone or tablet
+		if not BenchMobile.is_mobile(): _row(list, "Classic 2D look", "The old stall", func(): bench.get_parent().call("set_look", "classic") if bench.get_parent().has_method("set_look") else null)
+		var fill2 := Control.new(); fill2.custom_minimum_size = Vector2(0, 10 if not phone else 2); v.add_child(fill2)
+		_ghost(v, "Back", func(): title_settings = false; _rebuild())
 	first.call_deferred("grab_focus")
 	_lab(v, "v%s" % str(ProjectSettings.get_setting("application/config/version", "")), 15, Color(0.56, 0.60, 0.65), f_mono)
 
@@ -511,28 +597,59 @@ func _title() -> void:
 func _testbed_card() -> void:
 	var d: Dictionary = Testbed.device(str(bench.testbed_device))
 	var fv := _paper(Vector2(30 + _sl(), 26 + _st()), 430)
-	_ink(fv, "TESTBED", 17, RED_INK, f_type, false)
+	_ink(fv, "Testbed", 17, RED_INK, f_type, false)
 	_ink(fv, str(d.get("name", "")), 28, INK, f_semi, false)
-	_ink(fv, str(d.get("what", "")), 17, INK, f_sans)
-	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 8); row.add_theme_constant_override("v_separation", 6); fv.add_child(row)   # 0.6: six devices wrap on the paper
+	_ink(fv, str(d.get("what", "")), 17, INK_DIM, f_sans)
+	# interface pass 12-19: the card is three short lists of outline keys (which device, which break, time); the lit one is the device on the bench
+	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 6); row.add_theme_constant_override("v_separation", 6); fv.add_child(row)   # 0.6: six devices wrap on the paper
 	for dv: Dictionary in Testbed.DEVICES:
 		var id: String = dv.id
-		_key(row, str(dv.name).get_slice(" ", 0) if str(dv.name).length() > 12 else str(dv.name), func(): Testbed.load_device(bench, id), "", false, id == str(bench.testbed_device))
-	_ink(fv, "Break it on purpose:", 17, INK, f_semi, false)
+		_ghost(row, str(dv.name).get_slice(" ", 0) if str(dv.name).length() > 12 else str(dv.name), func(): Testbed.load_device(bench, id), true, id == str(bench.testbed_device))
+	var sep := ColorRect.new(); sep.color = Color(0.3, 0.27, 0.22, 0.5); sep.custom_minimum_size = Vector2(0, 2); fv.add_child(sep)
+	_ink(fv, "Break it on purpose", 17, INK_DIM, f_semi, false)
 	for k: Dictionary in d.get("breaks", []):
 		var kid: String = k.id
-		_key(fv, str(k.name), func(): Testbed.apply_break(bench, kid), "", false, false)
+		_link(fv, str(k.name), func(): Testbed.apply_break(bench, kid), true)
 	var row2 := HBoxContainer.new(); row2.add_theme_constant_override("separation", 8); fv.add_child(row2)
-	_key(row2, "Reset", func(): Testbed.load_device(bench, str(bench.testbed_device)), "", false, false)
-	_key(row2, "Run" if bench.testbed_paused else "Pause", func(): Testbed.set_running(bench, bench.testbed_paused), "K", false, bench.testbed_paused)
-	var st := _key(row2, "Step", func(): Testbed.step_once(bench), "L", false, false)
+	_ghost(row2, "Reset", func(): Testbed.load_device(bench, str(bench.testbed_device)), true)
+	_ghost(row2, "Run" if bench.testbed_paused else "Pause", func(): Testbed.set_running(bench, bench.testbed_paused), true, bench.testbed_paused).tooltip_text = "Run or pause  (K)"
+	var st := _ghost(row2, "Step", func(): Testbed.step_once(bench), true); st.tooltip_text = "Step  (L)"
 	st.disabled = not bench.testbed_paused
-	if bench.note != "": _ink(fv, bench.note, 17, Color(0.14, 0.20, 0.42), f_sans)
+	if bench.note != "": _ink(fv, bench.note, 17, INK_NOTE, f_sans)
 	# 0.5 (Noor): a break that burns a part said nothing about the burn. The engine's own explanation shows here, as on a job.
 	var f: Dictionary = bench.last_failure
 	if not f.is_empty():
 		_ink(fv, str(f.get("title", "")), 18, RED_INK, f_semi)
 		if str(f.get("text", "")) != "": _ink(fv, str(f.get("text", "")), 17, INK, f_sans)
+
+## Ink for a second-rank line on the paper (what is true but not what to read first).
+const INK_DIM := Color(0.30, 0.28, 0.25)
+const INK_NOTE := Color(0.14, 0.20, 0.42)
+
+## A row of text links on the paper ("How it works   Details").
+func _links(v: Control) -> HBoxContainer:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 22); h.name = "Links"; v.add_child(h)
+	return h
+
+## The one figure a result is about: what was paid, large, with one dim line under it that says what it is made of.
+func _pay_figure(parent: Control, who := "") -> void:
+	var pi: Dictionary = bench.paid_info if "paid_info" in bench else {}
+	var paid := str(pi.get("pay_text", "")) if int(pi.get("pay", 0)) > 0 else ""
+	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", -2); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; col.name = "PayFigure"; parent.add_child(col)
+	if paid == "":
+		_ink(col, ("Collected by %s. " % who if who != "" else "") + "Paid %s." % bench.paid_text(), 18, INK, f_sans)
+		return
+	_ink(col, paid, 44, INK, f_semi, false).name = "PayBig"
+	var parts: Array = ["the %s fee" % str(bench.backend.ticket.get("price_text", ""))]
+	var st := int(pi.get("stars", 0))
+	if st > 0: parts.append("%d new star%s" % [st, "" if st == 1 else "s"])
+	if int(pi.get("tip", 0)) > 0: parts.append("a %s tip" % str(pi.get("tip_text", "")))
+	var line := "Paid: " + ", ".join(parts) + "."
+	if int(pi.get("burnt", 0)) > 0: line += " Burnt parts took %s." % bench.burn_cost_text()
+	if who != "": line = "Collected by %s. " % who + line
+	_ink(col, line, 16, INK_DIM, f_sans).name = "PayLine"
+
+var show_details := false   ## the ticket's second-rank lines (the money, the stakes, what the bench does by itself) are open
 
 func _job_card() -> void:
 	var t: Dictionary = bench.backend.ticket
@@ -542,17 +659,16 @@ func _job_card() -> void:
 		var fv := _paper(Vector2(30 + _sl(), 26 + _st()), 430)
 		_ink(fv, "Free bench", 17, RED_INK, f_type, false)
 		_ink(fv, "Open testbed", 28, INK, f_semi, false)
-		_ink(fv, "Pick any part from the sorting box. OUTPUT on the bench supply powers the board. The drawer tab shows more parts.", 17, INK, f_sans)
-		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); fv.add_child(row)
+		_ink(fv, "Any part from the sorting box. OUTPUT on the supply powers the board.", 17, INK_DIM, f_sans)
+		# one line a build: its name, then the two things to do with it (two rows of three keys read as six things)
 		for i in 3:
 			var slot := i + 1
-			_key(row, "Save %d" % slot, func(): bench.save_build(slot), "", false, false)
-		var row2 := HBoxContainer.new(); row2.add_theme_constant_override("separation", 8); fv.add_child(row2)
-		for i in 3:
-			var slot := i + 1
-			var k := _key(row2, "Load %d" % slot, func(): bench.load_build(slot), "", false, false)
+			var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); fv.add_child(row)
+			var nm := _ink(row, "Build %d" % slot, 18, INK if bench.has_build(slot) else INK_DIM, f_semi, false); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_ghost(row, "Save %d" % slot, func(): bench.save_build(slot), true)
+			var k := _ghost(row, "Load %d" % slot, func(): bench.load_build(slot), true)
 			k.disabled = not bench.has_build(slot)
-		if bench.note != "": _ink(fv, bench.note, 17, Color(0.14, 0.20, 0.42), f_sans)
+		if bench.note != "": _ink(fv, bench.note, 17, INK_NOTE, f_sans)
 		return
 	var done: bool = bench.backend.passed and not bench.handed and bench.mode == "job" and not bench.case_closed()
 	_card_cap = 450.0 if (done or not bench.last_failure.is_empty()) else 0.0   # audit A3: the result card is at most 450 px tall; the rest scrolls
@@ -561,7 +677,7 @@ func _job_card() -> void:
 	var head := HBoxContainer.new(); v.add_child(head)
 	var kind_word := "Exam" if bool(t.get("eb", false)) else ("Repair" if bool(bench.backend.bench_q.get("fault", false)) else "Job")   # H49: every ticket was headed "Repair ticket"
 	var h1 := _ink(head, "%s ticket %s" % [kind_word, str(t.get("id", ""))], 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)
+	if not done and not bench.handed: _ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)   # a result shows what was paid instead of the fee
 	# a phone's screen is a third of the ticket's design height: the ticket folds to its heading and back, so the bench can be seen whole
 	# (a tab on the ticket's right edge, so the heading keeps its one line)
 	var can_fold: bool = BenchMobile.form() == "phone" and not bench.case_closed() and not bench.handed and not bench.backend.safety_pending()
@@ -574,37 +690,43 @@ func _job_card() -> void:
 	if ticket_folded and can_fold:
 		if done or not bench.last_failure.is_empty(): _ink(v, "Passed. Show the ticket to hand it back." if done else str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
 		return
-	if bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done:
-		var hb := _key(v, "How it works", func(): bench.show_primers(), "I"); hb.name = "HowItWorks"
+	var primers: bool = bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done
 	if _focus_view():
 		if not bench.last_failure.is_empty(): _ink(v, str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
-		_ink(v, "Key 2 returns to the work view.", 15, Color(0.30, 0.28, 0.25), f_sans)
+		_ink(v, "Key 2 returns to the work view.", 15, INK_DIM, f_sans)
 		return
 	if done:
 		pass   # the result card: stamp, the checks with their values, one pay line (below); the customer's words and the problem text are not repeated
 	elif bool(t.get("eb", false)) and not bench.case_closed():
 		# an exam is a textbook problem: the paper must say the network to predict (Noor could not tell what to build)
 		_exam_card(v, t)   # H25: every given is on it, at the top, before Lock in
-	elif str(t.get("ask", "")) != "":
-		_ink(v, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, Color(0.14, 0.20, 0.42), f_hand)
+	elif str(t.get("ask", "")) != "" and not bench.handed:
+		_ink(v, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, INK_NOTE, f_hand)
 	if bench.case_closed() and not bench.handed:
 		_ink(v, bench.arrival_line(), 18, INK, f_sans)
 		_key(v, "Open the case", func(): bench.open_case(), "O", true)
+		if primers: _link(_links(v), "How it works", func(): bench.show_primers(), true).name = "HowItWorks"
 		return
 	if bench.handed:
-		_ink(v, "Collected by %s. Paid %s." % [str(t.get("customer", "")), bench.paid_text()], 19, INK, f_sans)
-		var st := Stamp.new(); st.font = f_engr; st.custom_minimum_size = Vector2(0, 90); st.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(st)
+		var hrow := HBoxContainer.new(); v.add_child(hrow)
+		_pay_figure(hrow, str(t.get("customer", "")))
+		var st := Stamp.new(); st.font = f_engr; st.small = true; st.custom_minimum_size = Vector2(150, 64); st.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; st.mouse_filter = Control.MOUSE_FILTER_IGNORE; hrow.add_child(st)
 		_key(v, "Next job", func(): bench.next_job(), "", true)
 		_tool_shelf(v)
+		if primers: _link(_links(v), "How it works", func(): bench.show_primers(), true).name = "HowItWorks"
 		return
 	if bench.backend.safety_pending():
 		_safety_card(v); return
 	var short := _canvas_h() < 1000.0   # 1280x800 and smaller: the ticket must stop above the bench panels
 	if bench.backend.passed:
 		# the way out first, where it can never sit under the bench panels (Noor: hidden behind Bench Control at 1280x800)
-		var st2 := Stamp.new(); st2.font = f_engr; st2.custom_minimum_size = Vector2(0, 56 if short else 80); st2.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(st2)
+		# interface pass 12-19: what was paid is the one large figure, the stamp beside it; the sentence that carried it is one dim line
+		var prow := HBoxContainer.new(); v.add_child(prow)
+		_pay_figure(prow)
+		var st2 := Stamp.new(); st2.font = f_engr; st2.small = true; st2.custom_minimum_size = Vector2(150, 64); st2.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; st2.mouse_filter = Control.MOUSE_FILTER_IGNORE; prow.add_child(st2)
 		_key(v, "Close up and hand back", func(): bench.hand_back(), "H", true)
-		if bench.note != "": _ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans)   # the one pay line, above the checks so it is never scrolled away
+		var paid_note: bool = bench.note.begins_with("Bench test passed. Paid") or bench.note.begins_with("Passed. Paid")   # the figure above says it
+		if bench.note != "" and not paid_note: _ink(v, _two_sentences(bench.note), 17, INK_NOTE, f_sans)
 		_marked(v)
 	var sep := ColorRect.new(); sep.color = Color(0.3, 0.27, 0.22, 0.5); sep.custom_minimum_size = Vector2(0, 2); v.add_child(sep)   # 2 px: 1 px broke into dashes at 1280x800
 	var pred_ids := {}
@@ -616,18 +738,26 @@ func _job_card() -> void:
 		var mark := _ink(row, "[ ]", 18, INK, f_type, false); mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(col)
 		var nm := _ink(col, _short(str(s.get("id", "")), str(s.get("name", ""))), 18, INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.name = "SpecName"
-		var val := _ink(col, "", 19, INK, f_type, true); val.size_flags_horizontal = Control.SIZE_EXPAND_FILL; val.name = "SpecValue"
+		var val := _ink(col, "", 22, INK, f_type, true); val.size_flags_horizontal = Control.SIZE_EXPAND_FILL; val.name = "SpecValue"   # the reading is the figure of the row
 		val.visible = false   # shown once there is a value (a "—" placeholder read as a stray dash and cost a line per check: Q9)
 		_spec_vals[str(s.id)] = [mark, val]
 	_failure(v, short)
-	if str(t.get("on_board", "")) != "" and not done: _ink(v, str(t.on_board), 18, INK, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
+	if str(t.get("on_board", "")) != "" and not done: _ink(v, str(t.on_board), 18, INK_DIM, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
+	_dial_live(v)
+	_predict_slip(v, t)
+	if done: return
+	# Interface pass 12-19: the ticket's first read is the job, its checks and what the bench last said. The money, the stakes and what
+	# the bench does by itself are true all the time and change nothing about the next move, so they wait behind Details (one tap).
+	var links := _links(v)
+	if primers: _link(links, "How it works", func(): bench.show_primers(), true).name = "HowItWorks"
+	var dk := _link(links, "Less" if show_details else "Details", func(): show_details = not show_details; _rebuild(), true); dk.name = "DetailsKey"
+	var dv := VBoxContainer.new(); dv.name = "Details"; dv.add_theme_constant_override("separation", 6); dv.visible = show_details; v.add_child(dv)
 	# 0.6 (D-money-06): build cost is a score, scored with the stars; it never leaves the wallet, so it is not on the money line
-	if not done:
-		var pay := str(t.get("pay_text", "")).trim_prefix("fee ")
-		_ink(v, ("Pays %s. Build cost %s." % [pay, str(bench.backend.last_result.get("costText", "$0.00"))]) if pay != "" else "Build cost %s." % str(bench.backend.last_result.get("costText", "$0.00")), 17, Color(0.30, 0.28, 0.25), f_sans)
-		_ink(v, "Burnt parts %s   Wallet %s" % [bench.burn_cost_text(), bench.backend.wallet_text], 17, Color(0.30, 0.28, 0.25), f_sans)
-		# H10: the bench passes a held gauge by itself (EngineBench auto_bench): say so on the ticket, as the repair desk does for its jobs
-		if bench.backend.auto_bench and not bool(t.get("eb", false)) and bench.backend.card.get("gauge", null) is Dictionary: _ink(v, "Checks itself while powered.", 17, Color(0.30, 0.28, 0.25), f_sans)
+	var pay := str(t.get("pay_text", "")).trim_prefix("fee ")
+	_ink(dv, ("Pays %s. Build cost %s." % [pay, str(bench.backend.last_result.get("costText", "$0.00"))]) if pay != "" else "Build cost %s." % str(bench.backend.last_result.get("costText", "$0.00")), 17, INK_DIM, f_sans)
+	_ink(dv, "Burnt parts %s   Wallet %s" % [bench.burn_cost_text(), bench.backend.wallet_text], 17, INK_DIM, f_sans)
+	# H10: the bench passes a held gauge by itself (EngineBench auto_bench): say so on the ticket, as the repair desk does for its jobs
+	if bench.backend.auto_bench and not bool(t.get("eb", false)) and bench.backend.card.get("gauge", null) is Dictionary: _ink(dv, "Checks itself while powered.", 17, INK_DIM, f_sans)
 	if bool(bench.backend.bench_q.get("waiting", false)) and not bench.backend.passed:
 		# 0.5 stakes: the customer is waiting at the counter; each failed TEST takes some of the tip (0.6: a share of the fee; none on 1-1)
 		var left := int(bench.backend.bench_q.get("tipLeft", 0)); var who := str(t.get("customer", "The customer"))
@@ -635,15 +765,17 @@ func _job_card() -> void:
 		var line := "%s is still waiting. The tip is gone; the fee is not." % who
 		if left > 0 and step == 0: line = "%s is waiting: a %s tip. \"First job? Take your time.\"" % [who, str(bench.backend.bench_q.get("tipLeftText", ""))]
 		elif left > 0: line = "%s is waiting: a %s tip if the next test passes. Each failed test takes %s off." % [who, str(bench.backend.bench_q.get("tipLeftText", "")), str(bench.backend.bench_q.get("tipStepText", ""))]
-		_ink(v, line, 15, Color(0.16, 0.36, 0.52) if left > 0 else RED_INK, f_sans)
-	_dial_row(v)
+		_ink(dv, line, 15, INK_DIM, f_sans)
+	if _burnt_tip: _ink(dv, "Right-click a burnt part to fit a fresh one of the same rating. Its wires stay. A different rating comes from the parts bin.", 15, INK_DIM, f_sans)
+	_dial_buy(dv)
 	if int(bench.backend.bench_q.get("burnCost", 0)) > 0:
-		# a burn is a rush order: say what it costs, on the ticket, the moment it happens
+		# a burn is a rush order: say what it costs, on the ticket, the moment it happens (it is the one stakes line that shows without Details)
 		_ink(v, "Each burnt part is a rush order: the part plus %s courier, out of your pay." % str(bench.backend.bench_q.get("rushFeeText", "")), 15, RED_INK, f_sans)
-	_predict_slip(v, t)
+var _burnt_tip := false   ## a part burnt on a tall window: Details carries the long form of the replace tip
 ## The failure, right under the checks (audit A3: it sat under the stakes lines and ran down over the parts bin).
 func _failure(v: VBoxContainer, short: bool) -> void:
 	var f: Dictionary = bench.last_failure
+	_burnt_tip = false
 	if not f.is_empty() and not bench.backend.passed:
 		var sep2 := ColorRect.new(); sep2.color = RED_INK; sep2.custom_minimum_size = Vector2(0, 2); v.add_child(sep2)
 		_ink(v, str(f.get("title", "")), 20, RED_INK, f_semi).name = "FailTitle"
@@ -655,9 +787,11 @@ func _failure(v: VBoxContainer, short: bool) -> void:
 			var why := full.substr(cut + 2).strip_edges()
 			var why_head := _two_sentences(why)
 			_ink(v, "Why: " + (why if show_why or why_head.length() >= why.length() - 1 else why_head), 15, Color(0.30, 0.28, 0.25), f_sans).name = "FailWhy"
-			if why_head.length() < why.length() - 1: _key(v, "Less" if show_why else "More", func(): show_why = not show_why; _rebuild(), "", false, show_why)
+			if why_head.length() < why.length() - 1: _link(v, "Less" if show_why else "More", func(): show_why = not show_why; _rebuild(), true)
 		var burnt: bool = not bench.backend.smoked.is_empty() or not bench.backend.arrived_burnt.is_empty()
-		if burnt and not short: _ink(v, "Right-click a burnt part to fit a fresh one of the same rating. Its wires stay. A different rating comes from the parts bin.", 15, Color(0.30, 0.28, 0.25), f_sans)   # 0.7 (Mina): only when a part burnt
+		# 0.7 (Mina): only when a part burnt. Interface pass 12-19: the how is one line; the rest of it (the rating, the wires) is in Details
+		_burnt_tip = burnt and not short
+		if burnt: _ink(v, "Right-click the burnt part to fit a fresh one.", 16, INK_DIM, f_sans).name = "BurntHow"
 	elif bench.note != "" and not bench.backend.passed:
 		_ink(v, _two_sentences(bench.note), 17, Color(0.14, 0.20, 0.42), f_sans).name = "NoteLine"
 	if not f.is_empty() and not bench.backend.passed and bench.note != "" and bench.note == _refusal and not str(f.get("text", "")).begins_with(bench.note.left(30)):
@@ -687,27 +821,43 @@ func _safety_card(v: VBoxContainer) -> void:
 func _tool_shelf(v: VBoxContainer) -> void:
 	var left: Array = bench.tools().filter(func(t): return not bool(t.owned))
 	if left.is_empty(): return
-	_ink(v, "Bench tools. Wallet %s." % bench.backend.wallet_text, 17, INK, f_semi)
+	var sep := ColorRect.new(); sep.color = Color(0.3, 0.27, 0.22, 0.5); sep.custom_minimum_size = Vector2(0, 2); v.add_child(sep)
+	var hd := HBoxContainer.new(); v.add_child(hd)
+	_ink(hd, "Bench tools", 17, INK_DIM, f_semi, false).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ink(hd, "Wallet %s" % bench.backend.wallet_text, 17, INK_DIM, f_type, false)
 	for t in left.slice(0, 2):
 		var id := str(t.id)
-		var k := _key(v, "Buy the %s  %s" % [str(t.name).to_lower(), str(t.priceText)], func(): bench.buy_tool(id), "", false, false)
+		var k := _ghost(v, "Buy the %s  %s" % [str(t.name).to_lower(), str(t.priceText)], func(): bench.buy_tool(id), true)
 		k.disabled = bench.backend.wallet_minor < int(t.price)
-		_ink(v, str(t.what), 15, Color(0.30, 0.28, 0.25), f_sans)
+		k.tooltip_text = str(t.what)
+		_ink(v, _first_clause(str(t.what)), 16, INK_DIM, f_sans)
 
-func _dial_row(v: VBoxContainer) -> void:
+## The head of a sentence, up to its first comma or full stop ("Shows how hot each part runs"): the one dim line under a name.
+static func _first_clause(t: String) -> String:
+	var cut := t.length()
+	for mk in [", ", ". ", ": "]:
+		var i := t.find(mk)
+		if i > 12 and i < cut: cut = i
+	return t.substr(0, cut).trim_suffix(".") + "."
+
+## The condition dial once it is owned: one key per condition for the live bench, on the ticket's first read (it changes what the bench shows).
+func _dial_live(v: VBoxContainer) -> void:
 	var d = bench.backend.bench_q.get("dial", null)
-	if not (d is Dictionary) or (d.get("conds", []) as Array).size() < 2 or bench.backend.passed: return
-	if not bool(d.get("owned", false)):
-		var k := _key(v, "Buy the condition dial  %s" % str(d.get("priceText", "")), func(): bench.buy_dial(), "", false, false)
-		k.disabled = int(d.get("wallet", 0)) < int(d.get("price", 0))
-		_ink(v, "The test runs %d conditions. The dial runs the live bench in each, before you test." % (d.conds as Array).size(), 15, Color(0.30, 0.28, 0.25), f_sans)
-		return
+	if not (d is Dictionary) or (d.get("conds", []) as Array).size() < 2 or bench.backend.passed or not bool(d.get("owned", false)): return
 	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 8); row.add_theme_constant_override("v_separation", 6); v.add_child(row)
-	_ink(row, "Live:", 17, INK, f_semi, false)
+	var ll := _ink(row, "Live", 17, INK_DIM, f_semi, false); ll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var live := str(d.get("live", ""))
 	for c in d.conds:
 		var cid := str(c.id)
-		_key(row, str(c.label), func(): bench.set_condition(cid), "", false, live == cid or (live == "" and cid == str(d.conds[0].id)))
+		_ghost(row, str(c.label), func(): bench.set_condition(cid), true, live == cid or (live == "" and cid == str(d.conds[0].id)))
+
+## The dial while it is not owned: an offer, with the money, behind Details.
+func _dial_buy(v: Control) -> void:
+	var d = bench.backend.bench_q.get("dial", null)
+	if not (d is Dictionary) or (d.get("conds", []) as Array).size() < 2 or bench.backend.passed or bool(d.get("owned", false)): return
+	var k := _ghost(v, "Buy the condition dial  %s" % str(d.get("priceText", "")), func(): bench.buy_dial(), true)
+	k.disabled = int(d.get("wallet", 0)) < int(d.get("price", 0))
+	_ink(v, "The test runs %d conditions. The dial runs the live bench in each, before you test." % (d.conds as Array).size(), 15, INK_DIM, f_sans)
 
 ## An exam, marked on the ticket (it lived only in the classic stall): your numbers against the bench, the stars, and the
 ## worked answer behind one key, so the ticket stays short until asked.
@@ -724,8 +874,8 @@ func _marked(v: Control) -> void:
 	# H25: the way to sit the exam again is one click here (it was only in the classic desk): it clears the predictions, the board stays
 	if bool(d.get("retry", false)):
 		_ink(v, "Wrote the wrong numbers? Try again clears your answers. Your build stays.", 15, INK, f_sans)
-		var rb := _key(v, "Try again", func(): bench.retry_exam(), "", false); rb.name = "TryAgain"
-	_key(v, "Hide the working" if show_working else "Show the working", func(): show_working = not show_working; _rebuild(), "", false, show_working)
+		var rb := _ghost(v, "Try again", func(): bench.retry_exam(), true); rb.name = "TryAgain"
+	_link(v, "Hide the working" if show_working else "Show the working", func(): show_working = not show_working; _rebuild(), true)
 	if show_working:
 		if str(d.get("equation", "")) != "": _ink(v, str(d.equation), 15, INK, f_type)
 		for ln in d.get("working", []): _ink(v, str(ln), 15, INK, f_sans)
@@ -769,7 +919,7 @@ func _predict_slip(v: Control, t: Dictionary) -> void:
 		var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8); ask.add_child(arow)
 		var first := _key(v, "Lock in", func() -> void: pass, "", true); first.name = "LockIn"
 		var yes := _key(arow, "Lock in", lock, "", true); yes.name = "LockYes"
-		var no := _key(arow, "Keep editing", func() -> void: ask.visible = false; first.visible = true, "", false); no.name = "LockNo"
+		var no := _ghost(arow, "Keep editing", func() -> void: ask.visible = false; first.visible = true, true); no.name = "LockNo"
 		var want := func() -> void:
 			if bench.predictions_valid(pairs.call()): ask.visible = true; first.visible = false
 		first.pressed.connect(want)
@@ -920,14 +1070,24 @@ const RAIL_GAP := 5.0   ## 0.7 (Sigrid): 8 px wrapped one key onto a second row 
 var _caps := true
 func _tools() -> void:
 	if bench.handed: return
-	_caps = not _touch()
+	# Interface pass 12-19: the rail's keys carry their names only. Ten keys each with a boxed legend read as twenty things; the
+	# legend is the key's hover tip, and the five views are named, with their numbers, behind the View key.
+	_caps = false
 	_tools_row()
-	if not _rail_fits():
-		_caps = false
-		_tools_row()
+	_caps = not _touch()
 
 var _rail_rows := 1
 func _rail_fits() -> bool: return _rail_rows <= 1
+
+## A gap between the rail's three groups (the bench, the tool in hand, the rest).
+func _rail_gap(h: Control) -> void:
+	var g := Control.new(); g.custom_minimum_size = Vector2(12, 0); g.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(g)
+
+## True while Test is the next thing to press: a job with its case open, not passed, the safety card read, an exam's numbers locked in.
+func _test_next() -> bool:
+	if bench.mode != "job" or bench.case_closed() or bench.handed or bench.backend.passed or bench.backend.safety_pending(): return false
+	if bool(bench.backend.ticket.get("eb", false)) and not bench.backend.predictions_done(): return false
+	return bench.repair_desk == null
 
 func _tools_row() -> void:
 	for n in _rail_nodes: if is_instance_valid(n): n.queue_free()
@@ -936,12 +1096,10 @@ func _tools_row() -> void:
 	_rail_nodes.append(v.get_parent())
 	var pc: Control = v.get_parent()
 	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", RAIL_GAP); h.add_theme_constant_override("v_separation", 6); v.add_child(h)
-	# 0.7 (Sigrid): at the end of the rail "VIEWS 1-5" wrapped alone onto a second row; at its start a wrap carries a key instead
-	if _touch(): _key(h, "View", func(): view_menu = not view_menu; _rebuild(), "", false, view_menu).name = "ViewKey"   # keys 1-5 have no keyboard here: the View key opens them
-	else:
-		var vk := _eng(h, "Views 1-5", 16); vk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# three groups. The bench: Power and Test (Test is the amber key while it is the next thing to press). The hand: the tool in
+	# hand is the lit key. The rest (Undo, Schematic, View, Menu) are outline keys: they are reached for, not read.
 	_key(h, "Power", func(): bench.toggle_power(), "Space", false, bench.backend.powered)
-	if bench.mode == "job": _key(h, "Test", func(): bench.run_test(), "Enter", false)
+	if bench.mode == "job": _key(h, "Test", func(): bench.run_test(), "Enter", _test_next())
 	for sl in bench.backend.selectors:
 		if str(sl.id) == "pin": continue   # the pin switch is on the microcontroller board (click it); not a rail key
 		if bench.mode == "free" and not Testbed.device(str(bench.testbed_device)).get("board", "").is_empty(): continue   # Sigrid: 5-2's THRESHOLD keys showed on the dimmer
@@ -949,17 +1107,23 @@ func _tools_row() -> void:
 		var opts: Array = sl.options
 		for i in opts.size():
 			var idx := i; var sid := str(sl.id)
-			_key(h, str(opts[i]), func(): bench.set_selector(sid, idx), "", false, int(sl.get("index", 0)) == i)
+			var ob := _ghost(h, str(opts[i]), func(): bench.set_selector(sid, idx), false, int(sl.get("index", 0)) == i); ob.size_flags_vertical = Control.SIZE_SHRINK_CENTER; set_fs(ob, 18)   # a setting of the bench, not a tool in hand: an outline key, the set one amber
 	if bench.mode == "job" and bench.backend.camera_ok: _key(h, "Thermal", func(): bench.toggle_thermal(), "T", false, bench.thermal)
+	_rail_gap(h)
 	_key(h, "Select", func(): bench.esc(), "Esc", false, bench.tool == "select")
 	_key(h, "Wire", func(): bench.set_tool("wire"), "W", false, bench.tool == "wire")
 	_key(h, "Scope probe", func(): bench.set_tool("probe"), "P", false, bench.tool == "probe")
 	if bench.mode in ["job", "free"] and bench.has_tool("scope-ch2"): _key(h, "Scope CH2", func(): bench.set_tool("probe2"), "Shift+P", false, bench.tool == "probe2")
 	_key(h, "Meter leads", func(): bench.set_tool("red"), "M", false, bench.tool in ["red", "black"])
-	_key(h, "Undo", func(): bench.undo(), "Ctrl+Z")
-	if _touch(): _key(h, "Redo", func(): bench.redo()).disabled = bench.backend.redo_depth <= 0   # Ctrl+Y on a keyboard
-	_key(h, "Schematic", func(): toggle_schematic(), "Tab", false, schem)
-	_key(h, "Menu", func(): bench.back_to_title() if not _touch() else bench.set_pause(true))   # a finger slips: on a touch screen Menu pauses and asks
+	_rail_gap(h)
+	var quiet: Array = []
+	quiet.append(_ghost(h, "Undo", func(): bench.undo())); quiet[-1].tooltip_text = "Undo  (Ctrl+Z)"
+	if _touch(): quiet.append(_ghost(h, "Redo", func(): bench.redo())); quiet[-1].disabled = bench.backend.redo_depth <= 0   # Ctrl+Y on a keyboard
+	quiet.append(_ghost(h, "Schematic", func(): toggle_schematic(), false, schem)); quiet[-1].tooltip_text = "Schematic  (Tab)"
+	# the five views are keys 1-5 on a keyboard; the View key opens them by name (a touch screen has no other way to them)
+	var vkey := _ghost(h, "View", func(): view_menu = not view_menu; _rebuild(), false, view_menu); vkey.name = "ViewKey"; vkey.tooltip_text = "Views  (1-5)"; quiet.append(vkey)
+	quiet.append(_ghost(h, "Menu", func(): bench.back_to_title() if not _touch() else bench.set_pause(true)))   # a finger slips: on a touch screen Menu pauses and asks
+	for q: Button in quiet: q.size_flags_vertical = Control.SIZE_SHRINK_CENTER; set_fs(q, 18)
 	# 0.6: below 1280 px wide the rail was wider than the canvas. Scaling it down (the first fix) made the text about 11 px at
 	# 1078 wide (Sigrid), so it wraps to a second row instead. A flow container learns its height only after layout, so the rows
 	# are counted here from the keys' own widths, and the plate is placed at once.
@@ -1286,7 +1450,8 @@ class SchematicView extends Control:
 ## are on a second plate above the rail (the touch bar), shown only while they apply; the five views are behind the View key.
 ## Everything stands inside the safe area (BenchMobile.safe_margins(): the notch, the rounded corners, the gesture bar).
 var _saves_panel: Node          ## the kit's saves panel (BmSavesPanel) while it is open (the title's Settings)
-var view_menu := false       ## the five view keys are up (the rail's View key, touch only)
+var view_menu := false       ## the five view keys are up (the rail's View key)
+var _vm_view := -1           ## the view the plate was opened in
 const TOAST_MS := 3500
 var _note_seen := ""
 var _note_job := ""
@@ -1409,9 +1574,9 @@ func _view_plate() -> void:
 	v.add_theme_constant_override("separation", int(RAIL_GAP * 2.0))
 	for i in VIEW_NAMES.size():
 		var n := i + 1
-		_key(v, str(VIEW_NAMES[i]), func(): view_menu = false; bench.set_view(n), "", false, bench.view == n)
+		_key(v, str(VIEW_NAMES[i]), func(): view_menu = false; bench.set_view(n), str(n), false, bench.view == n)
 	# two fingers zoom and slide; they turn the view only with this on (a turn that comes with every pinch is not wanted on a board)
-	_key(v, "Turn: on" if not BenchTouch.turn_locked else "Turn: off", func(): BenchTouch.turn_locked = not BenchTouch.turn_locked; _rebuild(), "", false, not BenchTouch.turn_locked).name = "TurnKey"
+	if _touch(): _ghost(v, "Turn: on" if not BenchTouch.turn_locked else "Turn: off", func(): BenchTouch.turn_locked = not BenchTouch.turn_locked; _rebuild(), false, not BenchTouch.turn_locked).name = "TurnKey"
 	pc.reset_size()
 	var sz := pc.get_combined_minimum_size()
 	var vk := _root.find_child("ViewKey", true, false) as Control
@@ -1441,13 +1606,14 @@ func _centre(pc: Control) -> void:
 func _pause_plate() -> void:
 	var v := _modal("Paused", "The bench holds as it is.")
 	var first := _key(v, "Resume", func(): bench.set_pause(false), "", true); first.name = "Resume"
-	_key(v, "Sound on" if bench.sfx.enabled else "Sound off", func(): bench.set_sound(not bench.sfx.enabled), "", false, bench.sfx.enabled)
-	_key(v, "Leave to the title", func(): bench.pause_menu = false; bench.back_to_title()).name = "Leave"
+	var list := VBoxContainer.new(); list.add_theme_constant_override("separation", 0); v.add_child(list)
+	_row(list, "Sound", "On" if bench.sfx.enabled else "Off", func(): bench.set_sound(not bench.sfx.enabled), AMBER if bench.sfx.enabled else Color(0.56, 0.60, 0.65)).name = "SoundKey"
+	_row(list, "Leave to the title", "", func(): bench.pause_menu = false; bench.back_to_title()).name = "Leave"
 	first.call_deferred("grab_focus")
 
 ## Back on the title: the game asks before it leaves, and Back again stays.
 func _quit_plate() -> void:
 	var v := _modal("Leave CIRCUITS?", "Finished jobs are saved.")
 	var first := _key(v, "Stay", func(): bench.quit_ask = false; _rebuild(), "", true); first.name = "Stay"
-	_key(v, "Leave", func(): bench.get_tree().quit()).name = "LeaveGame"
+	_ghost(v, "Leave", func(): bench.get_tree().quit()).name = "LeaveGame"
 	first.call_deferred("grab_focus")

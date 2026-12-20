@@ -680,7 +680,7 @@ func start_job(id := "") -> void:
 		else: backend.new_game(); PrimerSeen.reset()
 		_campaign = true
 	if id == "": id = OS.get_environment("CB_L2_TICKET") if OS.get_environment("CB_L2_TICKET") != "" else first_open_ticket()
-	mode = "job"; ticket_id = id; _paid_text = ""
+	mode = "job"; ticket_id = id; _paid_text = ""; paid_info = {}
 	# 5-1 from the title is the showcase: it unlocks the tickets before it, so it never saves. From the campaign it is a job.
 	_showcase = id == TICKET and OS.get_environment("CB_L2_TICKET") == "" and not _ticket_open(id)
 	if _showcase or OS.get_environment("CB_L2_TICKET") != "": backend.unlock_through(id)
@@ -2180,6 +2180,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 			changed.emit()
 		"paid":
 			var st := int(data.get("stars", 0))
+			if int(data.get("pay", 0)) > 0 or paid_info.is_empty(): paid_info = data.duplicate()   # the ticket's pay figure (BenchUI._pay_figure); a repeat pass keeps the first pay
 			if int(data.get("pay", 0)) > 0 or _paid_text == "":   # a repeat pass pays nothing: keep the first pay on the ticket
 				_paid_text = str(data.get("pay_text", "")) if int(data.get("pay", 0)) > 0 else "nothing more (already paid)"
 				if int(data.get("burnt", 0)) > 0: _paid_text += " after %s for burnt parts" % burn_cost_text()
@@ -3166,6 +3167,7 @@ func next_job() -> void:
 	start_job(nx)
 
 var _paid_text := ""
+var paid_info := {}   ## the engine's "paid" event of this job, for the ticket's result: {pay, pay_text, stars, tip, tip_text, burnt}
 ## The exam slip's Lock in: every field must be a number; the engine records them and the hidden band appears.
 func predictions_valid(fields: Array) -> bool:
 	for fl in fields:
