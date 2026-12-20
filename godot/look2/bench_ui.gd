@@ -632,22 +632,22 @@ func _links(v: Control) -> HBoxContainer:
 	return h
 
 ## The one figure a result is about: what was paid, large, with one dim line under it that says what it is made of.
-func _pay_figure(parent: Control, who := "") -> void:
+func _pay_figure(v: Control, who := "") -> void:
 	var pi: Dictionary = bench.paid_info if "paid_info" in bench else {}
 	var paid := str(pi.get("pay_text", "")) if int(pi.get("pay", 0)) > 0 else ""
-	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", -2); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; col.name = "PayFigure"; parent.add_child(col)
-	if paid == "":
-		_ink(col, ("Collected by %s. " % who if who != "" else "") + "Paid %s." % bench.paid_text(), 18, INK, f_sans)
-		return
-	_ink(col, paid, 44, INK, f_semi, false).name = "PayBig"
-	var parts: Array = ["the %s fee" % str(bench.backend.ticket.get("price_text", ""))]
-	var st := int(pi.get("stars", 0))
-	if st > 0: parts.append("%d new star%s" % [st, "" if st == 1 else "s"])
-	if int(pi.get("tip", 0)) > 0: parts.append("a %s tip" % str(pi.get("tip_text", "")))
-	var line := "Paid: " + ", ".join(parts) + "."
-	if int(pi.get("burnt", 0)) > 0: line += " Burnt parts took %s." % bench.burn_cost_text()
+	var row := HBoxContainer.new(); row.name = "PayFigure"; v.add_child(row)
+	var big := _ink(row, paid if paid != "" else "Passed", 44 if paid != "" else 30, INK, f_semi, false); big.name = "PayBig"; big.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var st := Stamp.new(); st.font = f_engr; st.small = true; st.custom_minimum_size = Vector2(150, 58); st.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(st)
+	var line := "Paid %s." % bench.paid_text()
+	if paid != "":
+		var parts: Array = ["the %s fee" % str(bench.backend.ticket.get("price_text", ""))]
+		var n := int(pi.get("stars", 0))
+		if n > 0: parts.append("%d new star%s" % [n, "" if n == 1 else "s"])
+		if int(pi.get("tip", 0)) > 0: parts.append("a %s tip" % str(pi.get("tip_text", "")))
+		line = "Paid: " + ", ".join(parts) + "."
+		if int(pi.get("burnt", 0)) > 0: line += " Burnt parts took %s." % bench.burn_cost_text()
 	if who != "": line = "Collected by %s. " % who + line
-	_ink(col, line, 16, INK_DIM, f_sans).name = "PayLine"
+	_ink(v, line, 16, INK_DIM, f_sans).name = "PayLine"
 
 var show_details := false   ## the ticket's second-rank lines (the money, the stakes, what the bench does by itself) are open
 
@@ -708,9 +708,7 @@ func _job_card() -> void:
 		if primers: _link(_links(v), "How it works", func(): bench.show_primers(), true).name = "HowItWorks"
 		return
 	if bench.handed:
-		var hrow := HBoxContainer.new(); v.add_child(hrow)
-		_pay_figure(hrow, str(t.get("customer", "")))
-		var st := Stamp.new(); st.font = f_engr; st.small = true; st.custom_minimum_size = Vector2(150, 64); st.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; st.mouse_filter = Control.MOUSE_FILTER_IGNORE; hrow.add_child(st)
+		_pay_figure(v, str(t.get("customer", "")))
 		_key(v, "Next job", func(): bench.next_job(), "", true)
 		_tool_shelf(v)
 		if primers: _link(_links(v), "How it works", func(): bench.show_primers(), true).name = "HowItWorks"
@@ -721,9 +719,7 @@ func _job_card() -> void:
 	if bench.backend.passed:
 		# the way out first, where it can never sit under the bench panels (Noor: hidden behind Bench Control at 1280x800)
 		# interface pass 12-19: what was paid is the one large figure, the stamp beside it; the sentence that carried it is one dim line
-		var prow := HBoxContainer.new(); v.add_child(prow)
-		_pay_figure(prow)
-		var st2 := Stamp.new(); st2.font = f_engr; st2.small = true; st2.custom_minimum_size = Vector2(150, 64); st2.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; st2.mouse_filter = Control.MOUSE_FILTER_IGNORE; prow.add_child(st2)
+		_pay_figure(v)
 		_key(v, "Close up and hand back", func(): bench.hand_back(), "H", true)
 		var paid_note: bool = bench.note.begins_with("Bench test passed. Paid") or bench.note.begins_with("Passed. Paid")   # the figure above says it
 		if bench.note != "" and not paid_note: _ink(v, _two_sentences(bench.note), 17, INK_NOTE, f_sans)
@@ -1103,6 +1099,7 @@ func _tools_row() -> void:
 	for sl in bench.backend.selectors:
 		if str(sl.id) == "pin": continue   # the pin switch is on the microcontroller board (click it); not a rail key
 		if bench.mode == "free" and not Testbed.device(str(bench.testbed_device)).get("board", "").is_empty(): continue   # Sigrid: 5-2's THRESHOLD keys showed on the dimmer
+		_rail_gap(h)
 		var sll := _eng(h, _sentence(str(sl.get("label", ""))), 16); sll.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # 4-1 has two: which keys are MAINS and which LOAD
 		var opts: Array = sl.options
 		for i in opts.size():
@@ -1579,10 +1576,21 @@ func _view_plate() -> void:
 	if _touch(): _ghost(v, "Turn: on" if not BenchTouch.turn_locked else "Turn: off", func(): BenchTouch.turn_locked = not BenchTouch.turn_locked; _rebuild(), false, not BenchTouch.turn_locked).name = "TurnKey"
 	pc.reset_size()
 	var sz := pc.get_combined_minimum_size()
+	# the rail's keys are laid out a frame later: the plate starts over the rail's right end, then sits over the View key itself
+	var vw := get_viewport().get_visible_rect().size.x
+	var y := maxf(_st() + 8.0, _canvas_h() - 16.0 - _rail_h - 10.0 - sz.y)
+	var rail: Control = _rail_nodes[0] if not _rail_nodes.is_empty() and is_instance_valid(_rail_nodes[0]) else null
+	var x := (rail.position.x + rail.get_combined_minimum_size().x - sz.x - 90.0) if rail != null else _sl() + 24.0
+	pc.position = Vector2(clampf(x, _sl() + 8.0, vw - _sr() - sz.x - 8.0), y)
+	_place_view_plate.call_deferred(pc)
+
+func _place_view_plate(pc: Control) -> void:
+	if not is_instance_valid(pc) or _root == null or not is_instance_valid(_root): return
 	var vk := _root.find_child("ViewKey", true, false) as Control
-	var x := (vk.get_parent() as Control).position.x + (vk.get_parent().get_parent() as Control).position.x if vk != null else _sl() + 24.0   # the rail's keys are placed after layout: its plate's corner is known now
-	x = clampf(x, _sl() + 8.0, get_viewport().get_visible_rect().size.x - _sr() - sz.x - 8.0)
-	pc.position = Vector2(x, maxf(_st() + 8.0, _canvas_h() - 16.0 - _rail_h - 10.0 - sz.y))
+	if vk == null: return
+	var sz := pc.size
+	var x := vk.global_position.x + vk.size.x * 0.5 - sz.x * 0.5
+	pc.position.x = clampf(x, _sl() + 8.0, get_viewport().get_visible_rect().size.x - _sr() - sz.x - 8.0)
 
 ## A plate in the middle of the screen over a dimmed bench, which takes every touch and click (a modal).
 func _modal(title: String, line: String) -> VBoxContainer:
