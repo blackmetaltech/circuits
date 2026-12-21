@@ -403,7 +403,7 @@ func _refresh(force := false) -> void:
 	var head := HBoxContainer.new(); box.add_child(head)
 	var tl: Label = ui._lab(head, str(wb.backend.ticket.get("title", "Repair")), 22, ink, ui.f_semi)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ui._key(head, "How it works", func(): show_concept(0))
+	ui._link(head, "How it works", func(): show_concept(0), true).size_flags_vertical = Control.SIZE_SHRINK_CENTER   # a way to more, not the card's action: a text link
 	if is_crt() and wb.backend.safety_pending():
 		var cc: Dictionary = wb.backend.card.get("crt", {}) if wb.backend.card.get("crt", null) is Dictionary else {}
 		ui._lab(box, str(cc.get("title", "Before you open a television: read this")), 18, red, ui.f_semi, true)

@@ -562,7 +562,7 @@ func _title() -> void:
 			if not phone: _lab(v, cont, 17, dim, f_sans, true)
 		else:
 			first = _key(v, "Jobs", func(): bench.start_job(), "", true); first.name = "Jobs"
-			if not phone: _lab(v, "Six chapters of jobs, an exam at the end of each. Then old gadgets to repair.", 17, dim, f_sans, true)
+			if not phone: _lab(v, "Six chapters with an exam at the end of each, then old gadgets to repair.", 17, dim, f_sans, true)
 		first.custom_minimum_size.y = maxf(first.custom_minimum_size.y, 58.0); set_fs(first, 22)
 		var fill := Control.new(); fill.custom_minimum_size = Vector2(0, 12 if not phone else 2); v.add_child(fill)
 		v.add_child(list)
