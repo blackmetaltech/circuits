@@ -286,6 +286,9 @@ func _ghost(parent: Node, text: String, cb: Callable, paper := false, active := 
 
 func _link(parent: Node, text: String, cb: Callable, paper := false) -> Button:
 	_fonts2()
+	if _touch():   # a finger needs 48 dp: a hairline under a word is no target, so on a touch screen the link is an outline key
+		var g := _ghost(parent, text, cb, paper); g.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		return g
 	var b := Button.new(); b.focus_mode = Control.FOCUS_ALL; b.text = text
 	b.add_theme_font_override("font", f_sans); set_fs(b, 17)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
