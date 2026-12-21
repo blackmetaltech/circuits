@@ -828,16 +828,7 @@ func _tool_shelf(v: VBoxContainer) -> void:
 		var id := str(t.id)
 		var k := _ghost(v, "Buy the %s  %s" % [str(t.name).to_lower(), str(t.priceText)], func(): bench.buy_tool(id), true)
 		k.disabled = bench.backend.wallet_minor < int(t.price)
-		k.tooltip_text = str(t.what)
-		_ink(v, _first_clause(str(t.what)), 16, INK_DIM, f_sans)
-
-## The head of a sentence, up to its first comma or full stop ("Shows how hot each part runs"): the one dim line under a name.
-static func _first_clause(t: String) -> String:
-	var cut := t.length()
-	for mk in [", ", ". ", ": "]:
-		var i := t.find(mk)
-		if i > 12 and i < cut: cut = i
-	return t.substr(0, cut).trim_suffix(".") + "."
+		_ink(v, str(t.what), 16, INK_DIM, f_sans)   # what the tool shows, whole: it is what the money buys (look2_tools_flow reads it)
 
 ## The condition dial once it is owned: one key per condition for the live bench, on the ticket's first read (it changes what the bench shows).
 func _dial_live(v: VBoxContainer) -> void:

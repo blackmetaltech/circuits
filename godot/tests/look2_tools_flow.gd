@@ -37,7 +37,7 @@ func _run() -> void:
 	ok(wb.backend.passed, "1-1's reference passes (%s)" % wb.note)
 	wb.hand_back(); await _frames(10)
 	wb.changed.emit(); await _frames(3)
-	ok(_says("Bench tools."), "the handed-back ticket shows the tool shelf")
+	ok(_says("Bench tools"), "the handed-back ticket shows the tool shelf")
 	var bd := _button("Buy the condition dial")
 	var bc := _button("Buy the thermal camera")
 	ok(bd != null and bd.text.contains("$15.00") and bd.disabled == (wb.backend.wallet_minor < 1500), "the dial: its price, greyed while the wallet is short (wallet %s)" % wb.backend.wallet_text)
