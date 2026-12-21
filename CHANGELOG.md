@@ -2,6 +2,16 @@
 
 All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow publishes the section whose heading contains `[x.y.z]`.
 
+## Unreleased · interface pass (branch `claude/ui-pass`)
+The 2D interface says less at once. Nothing about the bench, the engine or the jobs changed.
+
+### Changed
+- Title: one key with a body (Continue, or Jobs on a new save) with one line under it. Testbed, Free bench, Settings and Quit are lines of a quiet list, each with one dim word. Settings is one line a setting, its value at the right.
+- Ticket: the first read is the job, its checks, what the bench last said and the fixed parts. The money, the stakes, "Checks itself while powered" and the dial offer are behind a Details link. "How it works" is a text link, not a dark key. A measured value is larger than the row it belongs to.
+- Result: what was paid is one large figure with the stamp beside it and one dim line that says what it is made of. A handed-back ticket shows the same figure; the tool shelf's Buy keys are outline keys.
+- Tool rail: three groups (the bench, the tool in hand, the rest). Test is the amber key while it is the next thing to press. Key legends moved to hover tips; "Views 1-5" is a View key that opens the five views by name, with their numbers. Mains and Load on 4-1 are outline keys.
+- Free bench, testbed, pause and the repair card: one key with a body at most; the rest are outline keys, links or list lines.
+
 ## [0.8.0] - 2026-12-19 · "Pocket bench"
 The bench now runs on Android phones and tablets as a preview-quality port, and saves can be exported and imported. The Android build is debug-signed and has been tried by the owner on one phone only; expect rough edges.
 
