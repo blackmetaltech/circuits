@@ -110,9 +110,10 @@ func fill(fams: Array, idx_of: Callable, held: Dictionary) -> void:
 	if pages > 1:
 		var tab := Node3D.new(); tab.position = Vector3(0, 0, d * 0.5 + 0.016); _content.add_child(tab)
 		MeshKit.add(tab, MeshKit.rounded_box(Vector3(w * 0.7, 0.012, 0.022), 0.002, 2), MeshKit.mat(Color(0.86, 0.80, 0.66), 0.9, 0.0), Vector3(0, 0.006, 0))
-		var tl := Label3D.new(); tl.text = "drawer\n%d / %d" % [page + 1, pages]; tl.fixed_size = true; tl.pixel_size = 0.0009; tl.font_size = 20; tl.outline_size = 6
-		tl.modulate = Color(0.96, 0.94, 0.88); tl.outline_modulate = Color(0.05, 0.05, 0.06); tl.font = load(Instruments3D.FONT_UI); tl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tl.position = Vector3(0, 0.022, 0); tab.add_child(tl)
+		# the lettering lies on the plate's own face (it floated over the plate, turned to the camera, across its edge)
+		var tl := Label3D.new(); tl.text = "Drawer %d / %d" % [page + 1, pages]; tl.font = load(Instruments3D.FONT_UI); tl.font_size = 64; tl.outline_size = 0
+		tl.modulate = Color(0.08, 0.08, 0.09); tl.pixel_size = minf(0.00022, w * 0.7 * 0.86 / (float(tl.text.length()) * 64.0 * 0.56)); tl.double_sided = false
+		tl.rotation_degrees.x = -90.0; tl.position = Vector3(0, 0.0124, 0); tab.add_child(tl)
 		Instruments3D.hit(tab, "tray_page", Vector3(w * 0.75, 0.02, 0.026), Vector3(0, 0.01, 0))
 
 func _short_name(fam: Dictionary, it: Dictionary) -> String:

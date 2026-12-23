@@ -3631,6 +3631,7 @@ func set_pause(on: bool) -> void:
 ## asks before the game leaves. It never quits by itself.
 func on_back() -> void:
 	if quit_ask: quit_ask = false; changed.emit(); return
+	if ui != null and ui.close_sheet(): return
 	if pause_menu: set_pause(false); return
 	if mode == "title":
 		if ui != null and ui.title_settings: ui.title_settings = false

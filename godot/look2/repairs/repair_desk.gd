@@ -409,11 +409,11 @@ func _refresh(force := false) -> void:
 	ui._link(head, "How it works", func(): show_concept(0), true).size_flags_vertical = Control.SIZE_SHRINK_CENTER   # a way to more, not the card's action: a text link
 	if is_crt() and wb.backend.safety_pending():
 		var cc: Dictionary = wb.backend.card.get("crt", {}) if wb.backend.card.get("crt", null) is Dictionary else {}
-		ui._lab(box, str(cc.get("title", "Before you open a television: read this")), 18, red, ui.f_semi, true)
-		ui._lab(box, "This bench is a simulation. Mains and high-voltage work needs training.", 16, red, null, true)
+		ui._lab(box, str(cc.get("title", "Before you open a television: read this")), 24, red, ui.f_semi, true)
+		ui._lab(box, "This bench is a simulation. Mains and high-voltage work needs training.", 18, red, null, true)
 		var i := 1
 		for ln in cc.get("lines", []):
-			ui._lab(box, "%d. %s" % [i, str(ln)], 16, ink, null, true); i += 1
+			ui._lab(box, "%d. %s" % [i, str(ln)], 18, ink, null, true); i += 1
 		ui._key(box, str(cc.get("button", "I have read every step")), read_card, "", true)
 		return
 	# what the gadget does now
@@ -481,12 +481,12 @@ func _safety_rows(ui, ink: Color, dim: Color, red: Color, green: Color) -> void:
 		if str(p.uid) == "f7": tube = p
 		else: cap = p
 	var hand := HBoxContainer.new(); hand.add_theme_constant_override("separation", 6); box.add_child(hand)
-	ui._key(hand, "Hand in pocket" if not one_hand else "Take hand out", func(): set_one_hand(not one_hand), "", false, one_hand)   # hand play 12-01: "One hand" / "Both hands" read as the state, not the action
+	ui._ghost(hand, "Hand in pocket" if not one_hand else "Take hand out", func(): set_one_hand(not one_hand), true, one_hand)   # hand play 12-01: "One hand" / "Both hands" read as the state, not the action
 	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 6); row.add_theme_constant_override("v_separation", 6); box.add_child(row)
 	var t = ch.get("tool", null)
 	for id in ["hv", "lead", "wire"]:
-		ui._key(row, str(TOOL_TEXT[id]), func(): pick(id), "", false, picked == id or (t != null and str(t.get("id", "")) == id))
-	ui._key(hand, "Take the tool off", unclip).disabled = t == null   # always there (disabled with no tool on), so nothing moves
+		ui._ghost(row, str(TOOL_TEXT[id]), func(): pick(id), true, picked == id or (t != null and str(t.get("id", "")) == id))
+	ui._ghost(hand, "Take the tool off", unclip, true).disabled = t == null   # always there (disabled with no tool on), so nothing moves
 	_tick_row(ui, bool(ch.get("unplugged", false)), "Unplugged (Power off)", ink)
 	_tick_row(ui, one_hand, "One hand: the other off the chassis", ink)
 	if not tube.is_empty(): _tick_row(ui, bool(tube.safe), "Tube anode discharged: %s" % str(tube.text), ink if bool(tube.safe) else red)

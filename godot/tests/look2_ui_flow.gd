@@ -81,7 +81,7 @@ func _ticket(id: String, st: String, result: bool) -> void:
 	for nm: Label in cd.find_children("SpecName", "Label", true, false):
 		var val: Label = nm.get_parent().find_child("SpecValue", true, false)   # 12-23: it stands beside the target, on the line under the words
 		if (nm.size.x < cd.size.x * 0.5 and nm.get_line_count() > 1) or nm.get_line_count() > 4: narrow.append("%s w%d lines%d" % [nm.text.left(14), int(nm.size.x), nm.get_line_count()])
-		if val == null or (val.visible and val.get_parent() != nm.get_parent() and (val.get_parent() as Control).position.y < nm.position.y + nm.size.y - 1.0): below = false   # a value is hidden until there is one
+		if val == null or (val.visible and not (nm.get_parent() is HBoxContainer) and (val.get_parent() as Control).position.y < nm.position.y + nm.size.y - 1.0): below = false   # a value is hidden until there is one
 	ok(narrow.is_empty(), "%s %s: the description keeps the width, never a column of single words %s" % [id, st, str(narrow)])
 	ok(below, "%s %s: each measured value is on the line under the words, beside the target" % [id, st])
 	if result:

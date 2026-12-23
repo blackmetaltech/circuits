@@ -87,22 +87,22 @@ func _ready() -> void:
 	panel.draw.connect(_draw_paper)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 8); panel.add_child(v)
 	var head := HBoxContainer.new(); head.add_theme_constant_override("separation", 14); v.add_child(head)
-	title_l = ui._lab(head, "", 25, RED, ui.f_type); title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; title_l.name = "CardTitle"
+	title_l = ui._lab(head, "", 19, RED, ui.f_type); title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; title_l.name = "CardTitle"
 	card_l = ui._lab(head, "", 17, DIM, ui.f_sans); card_l.name = "CardCount"; card_l.visible = false   # Q4: one counter only (StepCount)
 	count_l = ui._lab(head, "", 17, DIM, ui.f_type); count_l.name = "StepCount"
 	var rule := ColorRect.new(); rule.color = Color(RED, 0.55); rule.custom_minimum_size = Vector2(0, 2); rule.name = "HeadRule"; v.add_child(rule)
 	pic = Control.new(); pic.name = "Picture"; pic.draw.connect(_draw_pic); v.add_child(pic)
 	painter = PrimerPics.new(); painter.setup(pic, ui)
-	step_l = ui._lab(v, "", 21, INK, ui.f_semi); step_l.name = "StepTitle"
-	text_l = ui._lab(v, "", 19, INK, ui.f_sans, true); text_l.name = "StepText"
+	step_l = ui._lab(v, "", 30, INK, ui.f_semi); step_l.name = "StepTitle"
+	text_l = ui._lab(v, "", 20, Color(0.20, 0.19, 0.19), ui.f_sans, true); text_l.name = "StepText"
 	demo_box = VBoxContainer.new(); demo_box.name = "Demo"; demo_box.add_theme_constant_override("separation", 6); v.add_child(demo_box)
 	formula_l = ui._lab(v, "", 22, BLUE, ui.f_mono, true); formula_l.name = "Formula"
 	var keys := HBoxContainer.new(); keys.add_theme_constant_override("separation", 10); keys.alignment = BoxContainer.ALIGNMENT_END; v.add_child(keys)
-	skip_b = ui._key(keys, "Skip", skip, "Esc"); skip_b.name = "Skip"
+	# interface pass 12-24: Next is the one key with a body; Back is an outline, Skip a link. The step's title is the card's heading, the card's name a small line over it
+	skip_b = ui._link(keys, "Skip", skip, true); skip_b.name = "Skip"; skip_b.tooltip_text = "Skip  (Esc)"; skip_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; keys.add_child(sp)
-	back_b = ui._key(keys, "Back", func(): go(at - 1), "\u2190"); back_b.name = "Back"
+	back_b = ui._ghost(keys, "Back", func(): go(at - 1), true); back_b.name = "Back"; back_b.tooltip_text = "Back  (\u2190)"
 	next_b = ui._key(keys, "Next", next, "\u2192", true); next_b.name = "Next"
-	for b in [skip_b, back_b]: _paper_key(b)
 	_layout(vs)
 	go(at)
 	get_viewport().size_changed.connect(func(): _layout(get_viewport().get_visible_rect().size); _reserve())
@@ -163,7 +163,7 @@ func _place() -> void:
 func _reserve() -> void:
 	var ui = wb.ui
 	var w := card_width(get_viewport().get_visible_rect().size) - 52.0
-	var z: int = ui.fs(19)
+	var z: int = ui.fs(20)
 	var th := 0.0; var dh := 0.0; var fh := 0.0
 	for cd in [cur_card()]:
 		for s in (cd as Dictionary).get("steps", []):
@@ -194,7 +194,7 @@ func go(i: int) -> void:
 	var ci: int = flat[at][0]; var si: int = flat[at][1]
 	title_l.text = str(cd.get("title", "How it works"))
 	card_l.text = ""
-	count_l.text = "Page %d of %d" % [at + 1, flat.size()]   # Q4: one counter over every page of every card (was "Card 2 of 3" beside "1 / 3")
+	count_l.text = "%d / %d" % [at + 1, flat.size()]   # Q4: one counter over every page of every card (was "Card 2 of 3" beside "1 / 3")
 	step_l.text = str(s.get("title", ""))
 	text_l.text = str(s.get("text", ""))
 	formula_l.text = str(s.get("formula", "")); formula_l.visible = formula_l.custom_minimum_size.y > 0.0
@@ -306,7 +306,7 @@ func _build_demo() -> void:
 		var unit := str(cn.get("unit", ""))
 		if unit == "diode":   # a switch: 0 off, 1 on
 			var on := cv > 0.5
-			var b: Button = ui._key(row, "%s: %s" % [str(cn.label), "on" if on else "off"], func(): set_control(id, 0.0 if on else 1.0), "", false, on)
+			var b: Button = ui._ghost(row, "%s: %s" % [str(cn.label), "on" if on else "off"], func(): set_control(id, 0.0 if on else 1.0), true, on)
 			b.name = "Ctl_" + id
 			continue
 		var lab: Label = ui._lab(row, "%s" % str(cn.label), 19, INK, ui.f_semi); lab.custom_minimum_size = Vector2(ui.fs(19) * 9.0, 0)
@@ -321,7 +321,7 @@ func _build_demo() -> void:
 		else:
 			for o in cn.options:
 				var ov := float(o)
-				var b2: Button = ui._key(row, _fmt_ctl(cn, ov), func(): set_control(id, ov), "", false, absf(ov - cv) < 1e-9)
+				var b2: Button = ui._ghost(row, _fmt_ctl(cn, ov), func(): set_control(id, ov), true, absf(ov - cv) < 1e-9)
 				b2.name = "Ctl_%s_%s" % [id, PrimerPaint.num(ov)]
 	var st := setting()
 	# H19 (hand play 12-06, 5-1 card 2): a row of readouts as wide as the card widened the card by up to 70 px at some settings of the slider, and Next moved with
@@ -407,23 +407,3 @@ func pad_button(idx: int) -> void:
 		JOY_BUTTON_B, JOY_BUTTON_START: skip()
 		JOY_BUTTON_DPAD_UP: nudge(1)
 		JOY_BUTTON_DPAD_DOWN: nudge(-1)
-
-## Art read 12-06 ("buttons are still web pills"): on the paper the secondary keys are drawn keys, a cream keycap with an ink
-## outline and a deep skirt, the shortcut in a small cap inside (Esc, the arrows); Next stays the amber key.
-func _paper_key(b: Button) -> void:
-	var face := Color(0.93, 0.90, 0.82)
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		var sb := (b.get_theme_stylebox(st) as StyleBoxFlat).duplicate() as StyleBoxFlat
-		sb.bg_color = face.darkened(0.06) if st == "hover" else (face.darkened(0.12) if st == "disabled" else face)
-		sb.border_color = Color(0.30, 0.26, 0.20) if st != "disabled" else Color(0.55, 0.50, 0.42)
-		sb.border_width_top = 2; sb.border_width_left = 2; sb.border_width_right = 2
-		b.add_theme_stylebox_override(st, sb)
-	var ink := Color(0.16, 0.13, 0.10)
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(k, ink)
-	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.41, 0.35))
-	for c in b.get_children():
-		if c is PanelContainer:
-			var csb := ((c as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
-			csb.bg_color = Color(0, 0, 0, 0.06); csb.border_color = Color(0.30, 0.26, 0.20, 0.6)
-			(c as PanelContainer).add_theme_stylebox_override("panel", csb)
-			for l in c.get_children(): if l is Label: (l as Label).add_theme_color_override("font_color", Color(0.25, 0.21, 0.16))
