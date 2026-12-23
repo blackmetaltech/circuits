@@ -900,7 +900,7 @@ func _job_card() -> void:
 		# interface pass 12-19: what was paid is the one large figure, the stamp beside it; the sentence that carried it is one dim line
 		_pay_figure(v)
 		_key(v, "Close up and hand back", func(): bench.hand_back(), "H", true)
-		var paid_note: bool = bench.note.begins_with("Bench test passed. Paid") or bench.note.begins_with("Passed. Paid")   # the figure above says it
+		var paid_note: bool = bench.note.begins_with("Bench test passed. Paid") or bench.note.begins_with("Bench test passed again") or bench.note.begins_with("Passed. Paid")   # the figure above says it
 		if bench.note != "" and not paid_note: _ink(v, _two_sentences(bench.note), 17, INK_NOTE, f_sans)
 		_marked(v)
 	var sep := ColorRect.new(); sep.color = Color(0.3, 0.27, 0.22, 0.5); sep.custom_minimum_size = Vector2(0, 2); v.add_child(sep)   # 2 px: 1 px broke into dashes at 1280x800

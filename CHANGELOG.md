@@ -11,6 +11,13 @@ The 2D interface says less at once. Nothing about the bench, the engine or the j
 - Result: what was paid is one large figure with the stamp beside it and one dim line that says what it is made of. The tool shelf's Buy keys are outline keys.
 - Tool rail: three plates (Power and Test; the tools; Undo, Schematic, View, Menu), each key a drawing over one word. Test is the amber key while it is the next thing to press. Key legends are in the hover tips. A job's live settings (4-1: Mains, Load) stand on their own small plates and only on the jobs that have them.
 - The mains safety card (4-1, R-6) is one step: a sheet over the bench with every line of it and one key. Once read, it reopens from the ticket's foot.
+- Exams: the question, the boxes and Lock in are in the first view. Each unknown is one line with its box and unit; the givens are a small paragraph over it. The circuit is a thumbnail where there is room, and Drawing opens it large with every word of the brief. What is typed stays when the ticket is rebuilt.
+- Tickets with many or long checks (3-2, 6-5, R-6) list them in two columns, the words and the band. A failure gives its reason in one sentence, the rest behind "Full reason".
+- Phones: the ticket's links are behind a More key beside Fold, so the ticket is all content; an exam is answered on a sheet of its own; an idea card's picture takes the free height.
+- The schematic is opaque, enlarged to the circuit, and a transistor's collector and emitter leads no longer run over each other.
+- Idea cards: the step's title leads, Next is the one key with a body. The Saves panel wears the bench's look. The testbed card shows one list at a time, one line an item.
+- The keyboard letters stand over the tool rail on the first job and while Alt is held.
+- The parts box's "Drawer 1 / 11" is lettered on its plate.
 - The repair card is headed by what the gadget does now; its make-it-safe list has drawn marks.
 - Free bench, testbed, pause and the repair card: one key with a body at most; the rest are outline keys, links or list lines.
 
