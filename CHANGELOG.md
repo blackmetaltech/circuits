@@ -7,9 +7,11 @@ The 2D interface says less at once. Nothing about the bench, the engine or the j
 
 ### Changed
 - Title: one key with a body (Continue, or Jobs on a new save) with one line under it. Testbed, Free bench, Settings and Quit are lines of a quiet list, each with one dim word. Settings is one line a setting, its value at the right.
-- Ticket: the first read is the job, its checks, what the bench last said and the fixed parts. The money, the stakes, "Checks itself while powered" and the dial offer are behind a Details link. "How it works" is a text link, not a dark key. A measured value is larger than the row it belongs to.
-- Result: what was paid is one large figure with the stamp beside it and one dim line that says what it is made of. A handed-back ticket shows the same figure; the tool shelf's Buy keys are outline keys.
-- Tool rail: three groups (the bench, the tool in hand, the rest). Test is the amber key while it is the next thing to press. Key legends moved to hover tips; "Views 1-5" is a View key that opens the five views by name, with their numbers. Mains and Load on 4-1 are outline keys.
+- Ticket: the target is the hero. The band a check asks for ("10 to 20 mA") stands in large type with the measured value beside it, green or red once tested, and a drawn mark (open ring, tick, cross). Words that several checks share are said once. Body text is a step larger. The money, the stakes and "Checks itself while powered" are behind Details; How it works and Details are pinned at the foot, whole at every size (a phone cut them off).
+- Result: what was paid is one large figure with the stamp beside it and one dim line that says what it is made of. The tool shelf's Buy keys are outline keys.
+- Tool rail: three plates (Power and Test; the tools; Undo, Schematic, View, Menu), each key a drawing over one word. Test is the amber key while it is the next thing to press. Key legends are in the hover tips. A job's live settings (4-1: Mains, Load) stand on their own small plates and only on the jobs that have them.
+- The mains safety card (4-1, R-6) is one step: a sheet over the bench with every line of it and one key. Once read, it reopens from the ticket's foot.
+- The repair card is headed by what the gadget does now; its make-it-safe list has drawn marks.
 - Free bench, testbed, pause and the repair card: one key with a body at most; the rest are outline keys, links or list lines.
 
 ## [0.8.0] - 2026-12-19 · "Pocket bench"

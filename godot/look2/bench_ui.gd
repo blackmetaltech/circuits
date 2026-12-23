@@ -773,7 +773,7 @@ func _job_card() -> void:
 		if done or not bench.last_failure.is_empty(): _ink(v, "Passed. Show the ticket to hand it back." if done else str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
 		return
 	# the customer's words are read when the device arrives. On the open ticket they give way to a failure, to more than one check, and on a phone
-	var quiet_ask: bool = phone or not bench.last_failure.is_empty() or (t.get("specs", []) as Array).size() > 1
+	var quiet_ask: bool = phone or not bench.last_failure.is_empty() or (t.get("specs", []) as Array).size() > 1 or bench.repair_desk != null   # (a repair has its own card under the ticket)
 	var primers: bool = bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done
 	if _focus_view():
 		if not bench.last_failure.is_empty(): _ink(v, str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
