@@ -129,7 +129,7 @@ func card_width(vs: Vector2) -> float:
 func _layout(vs: Vector2) -> void:
 	var w := card_width(vs)
 	panel.custom_minimum_size = Vector2(w, 0); panel.size = Vector2(w, 0)
-	_pic_h = clampf(vs.y * 0.36, 230.0, 400.0)
+	_pic_h = clampf(vs.y * 0.36, 230.0, 400.0) if BenchMobile.form() != "phone" else vs.y * 0.52   # (_place takes back what the card is too tall by)
 	pic.custom_minimum_size = Vector2(0, _pic_h)
 	_reserve()
 	panel.size = Vector2(w, 0)

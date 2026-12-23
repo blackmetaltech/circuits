@@ -928,12 +928,13 @@ func _job_card() -> void:
 	_spec_sz = 0
 	for sp in parts: if str(sp.target) != "": var z := _band_size(v, str(sp.target), shown.size()); _spec_sz = z if _spec_sz == 0 else mini(_spec_sz, z)   # one size for every check of the ticket
 	for i in shown.size():
+		if pair and same != "": parts[i].label = parts[i].head
 		if pair or str(parts[i].target) == "": _spec_pair(v, shown[i], parts[i], shown.size()); continue
 		if lean: _spec_lean(v, shown[i], parts[i]); continue
 		if same != "": parts[i].label = parts[i].head
 		_spec_row(v, shown[i], parts[i], shown.size())
 	if _lean_note != "": _ink(v, _lean_note, 17, INK_DIM, f_sans).name = "SpecShared"; _lean_note = ""
-	if same != "" and not lean and not pair: _ink(v, "%s %s." % ["Both" if shown.size() == 2 else "All", same], 18, INK_DIM, f_sans).name = "SpecShared"
+	if same != "" and not lean: _ink(v, "%s %s." % ["Both" if shown.size() == 2 else "All", same], 18, INK_DIM, f_sans).name = "SpecShared"
 	_failure(v, short)
 	if str(t.get("on_board", "")) != "" and not done and not phone and bench.last_failure.is_empty() and bench.repair_desk == null: _ink(v, str(t.on_board), 18, INK_DIM, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
 	_dial_live(v)
