@@ -259,7 +259,7 @@ func _run() -> void:
 			var par := hb.get_parent()
 			for i in par.get_child_count():
 				var c := par.get_child(i)
-				if c is HBoxContainer and c.get_child_count() >= 3 and str((c.get_child(0) as Label).text if c.get_child(0) is Label else "").begins_with("["): first_spec = mini(first_spec, i)
+				if c.find_child("SpecMark", true, false) != null: first_spec = mini(first_spec, i)
 		ok(hb != null and hb.get_index() < first_spec, "the hand-back key sits above the spec rows on the ticket (key at %d, first spec at %d)" % [hb.get_index() if hb else -1, first_spec])
 		if wallet0 >= 0: ok(wb.backend.wallet_minor > wallet0, "the wallet grows (%d -> %d)" % [wallet0, wb.backend.wallet_minor])
 		wallet0 = wb.backend.wallet_minor

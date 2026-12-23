@@ -79,11 +79,11 @@ func _ticket(id: String, st: String, result: bool) -> void:
 	ok(small.is_empty(), "%s %s: every line on the card is 16 px or more %s" % [id, st, str(small)])
 	var narrow: Array = []; var below := true
 	for nm: Label in cd.find_children("SpecName", "Label", true, false):
-		var val: Label = nm.get_parent().find_child("SpecValue", false, false)
+		var val: Label = nm.get_parent().find_child("SpecValue", true, false)   # 12-23: it stands beside the target, on the line under the words
 		if nm.size.x < cd.size.x * 0.5 or nm.get_line_count() > 4: narrow.append("%s w%d lines%d" % [nm.text.left(14), int(nm.size.x), nm.get_line_count()])
-		if val == null or (val.visible and val.position.y < nm.position.y + nm.size.y - 1.0): below = false   # a value is hidden until there is one
+		if val == null or (val.visible and (val.get_parent() as Control).position.y < nm.position.y + nm.size.y - 1.0): below = false   # a value is hidden until there is one
 	ok(narrow.is_empty(), "%s %s: the description keeps the width, never a column of single words %s" % [id, st, str(narrow)])
-	ok(below, "%s %s: each measured value is on its own line under the condition" % [id, st])
+	ok(below, "%s %s: each measured value is on the line under the words, beside the target" % [id, st])
 	if result:
 		var pay_y := 9999.0
 		for lb2 in cd.find_children("*", "Label", true, false): if (lb2 as Label).text.contains("Paid") and (lb2 as Label).text.contains("$"): pay_y = (lb2 as Label).get_global_rect().end.y - cd.get_global_rect().position.y

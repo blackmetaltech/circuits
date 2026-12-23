@@ -465,7 +465,11 @@ func _levels(ui, ink: Color) -> void:
 		bar.custom_minimum_size = Vector2(120, 16); bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar)
 
-func _tick(ok: bool) -> String: return "[x] " if ok else "[  ] "
+## One line of the make-it-safe list: the ticket's drawn mark (an open ring, or a green tick) and the words.
+func _tick_row(ui, ok: bool, text: String, col: Color) -> void:
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); box.add_child(row)
+	var m := BenchUI.Mark.new(); m.state = 1 if ok else 0; m.custom_minimum_size = Vector2.ONE * ui.fs(20); m.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; m.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(m)
+	ui._lab(row, text, 17, col, null, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 func _safety_rows(ui, ink: Color, dim: Color, red: Color, green: Color) -> void:
 	var ch := charge
@@ -482,12 +486,12 @@ func _safety_rows(ui, ink: Color, dim: Color, red: Color, green: Color) -> void:
 	for id in ["hv", "lead", "wire"]:
 		ui._key(row, str(TOOL_TEXT[id]), func(): pick(id), "", false, picked == id or (t != null and str(t.get("id", "")) == id))
 	ui._key(hand, "Take the tool off", unclip).disabled = t == null   # always there (disabled with no tool on), so nothing moves
-	ui._lab(box, _tick(bool(ch.get("unplugged", false))) + "Unplugged (Power off)", 16, ink, null, true)
-	ui._lab(box, _tick(one_hand) + "One hand: the other off the chassis", 16, ink, null, true)
-	if not tube.is_empty(): ui._lab(box, _tick(bool(tube.safe)) + "Tube anode discharged: %s" % str(tube.text), 16, ink if bool(tube.safe) else red, null, true)
+	_tick_row(ui, bool(ch.get("unplugged", false)), "Unplugged (Power off)", ink)
+	_tick_row(ui, one_hand, "One hand: the other off the chassis", ink)
+	if not tube.is_empty(): _tick_row(ui, bool(tube.safe), "Tube anode discharged: %s" % str(tube.text), ink if bool(tube.safe) else red)
 	if not cap.is_empty():
-		ui._lab(box, _tick(bool(cap.safe)) + "Filter capacitor discharged: %s" % str(cap.text), 16, ink if bool(cap.safe) else red, null, true)
-		ui._lab(box, _tick(bool(cap.checked)) + "Checked with the meter, under %d V" % int(ch.get("safeV", 50)), 16, ink, null, true)
+		_tick_row(ui, bool(cap.safe), "Filter capacitor discharged: %s" % str(cap.text), ink if bool(cap.safe) else red)
+		_tick_row(ui, bool(cap.checked), "Checked with the meter, under %d V" % int(ch.get("safeV", 50)), ink)
 	if bool(ch.get("touch", false)): ui._lab(box, "Safe to work on. Every run charges it again.", 16, green, ui.f_semi, true)
 	elif str(ch.get("why", "")) != "": ui._lab(box, str(ch.why), 16, dim, null, true)
 
