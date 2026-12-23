@@ -686,7 +686,7 @@ static func spec_parts(name: String, unit := "") -> Dictionary:
 		var n := "[-+]?\\d+(?:\\.\\d+)?"; var u := "(?:[kmMµun]?(?:Hz|ohm|V|A|W|s|J|m)|%|dB|rpm|C)(?![A-Za-z])"
 		_re_band = RegEx.create_from_string("(?:between (?<a>%s)(?: %s)? and (?<b>%s) (?<u>%s)|(?<a2>%s) to (?<b2>%s) (?<u2>%s)|(?<w>at least|at most|no more than|within|under|never falls under|never rises over|≥|≤) (?<x>%s) (?<u3>%s))(?<pp> peak to peak)?" % [n, u, n, u, n, n, u, n, u])
 	var hits := _re_band.search_all(name)
-	if hits.is_empty(): return {"target": "", "label": name}
+	if hits.is_empty(): return {"target": "", "label": name}   # {target, label, head, rest}: label = head + rest
 	var m: RegExMatch = hits[0]
 	for h in hits:   # "2328 to 2472 rpm: MOT reads 2.94 to 3.06 V": the band in the unit the row is measured in
 		var hu := h.get_string("u") + h.get_string("u2") + h.get_string("u3")
@@ -697,17 +697,19 @@ static func spec_parts(name: String, unit := "") -> Dictionary:
 	else: t = "%s %s %s" % [str({"≥": "at least", "≤": "at most", "never falls under": "never under", "never rises over": "never over", "no more than": "at most"}.get(m.get_string("w"), m.get_string("w"))), m.get_string("x"), m.get_string("u3")]
 	var head := name.substr(0, m.get_start()).strip_edges(); var rest := name.substr(m.get_end())
 	if rest.begins_with(" of ") or head.ends_with(" of") or head.ends_with(" a") or head.length() < 3: return {"target": t, "label": name}
-	for tail in [" is", " stays", " reads", " averages", " gets", " drops", " ripples"]: head = head.trim_suffix(tail)
-	return {"target": t, "label": (head + (", peak to peak" if m.get_string("pp") != "" else "") + rest).strip_edges()}
+	for tail in [" is", " stays", " reads"]: head = head.trim_suffix(tail)
+	head += ", peak to peak" if m.get_string("pp") != "" else ""
+	return {"target": t, "label": (head + rest).strip_edges(), "head": head, "rest": rest.strip_edges()}
 
 ## One check of the job. The target is what is read first: its mark, the band in large type, the measured value beside it at the right in
 ## the same size (green or red once tested), and one line above that says what is measured. With three checks or more the type steps down.
-func _spec_row(v: Control, s: Dictionary, n: int, done: bool) -> void:
-	var name := _short(str(s.get("id", "")), str(s.get("name", "")))
+func _spec_unit(s: Dictionary) -> String:
 	var g = bench.backend.card.get("gauge", null)
-	var unit := str(s.get("unit", ""))
-	if unit == "" and g is Dictionary and str(g.get("spec", "")) == str(s.get("id", "")): unit = str(g.get("unit", ""))
-	var sp := spec_parts(name, unit)
+	if str(s.get("unit", "")) == "" and g is Dictionary and str(g.get("spec", "")) == str(s.get("id", "")): return str(g.get("unit", ""))
+	return str(s.get("unit", ""))
+
+func _spec_row(v: Control, s: Dictionary, sp: Dictionary, n: int) -> void:
+	var name := _short(str(s.get("id", "")), str(s.get("name", "")))
 	var col := VBoxContainer.new(); col.name = "SpecRow"; col.add_theme_constant_override("separation", 0); col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_child(col)
 	var nm := _ink(col, str(sp.label), 18, INK_DIM if sp.target != "" else INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.name = "SpecName"
 	nm.tooltip_text = name; nm.mouse_filter = Control.MOUSE_FILTER_PASS   # the engine's whole sentence
@@ -770,6 +772,8 @@ func _job_card() -> void:
 	if ticket_folded and can_fold:
 		if done or not bench.last_failure.is_empty(): _ink(v, "Passed. Show the ticket to hand it back." if done else str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
 		return
+	# the customer's words are read when the device arrives. On the open ticket they give way to a failure, to more than one check, and on a phone
+	var quiet_ask: bool = phone or not bench.last_failure.is_empty() or (t.get("specs", []) as Array).size() > 1
 	var primers: bool = bench.has_primers() and not _focus_view() and bench.repair_desk == null and not done
 	if _focus_view():
 		if not bench.last_failure.is_empty(): _ink(v, str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
@@ -780,7 +784,7 @@ func _job_card() -> void:
 	elif bool(t.get("eb", false)) and not bench.case_closed():
 		# an exam is a textbook problem: the paper must say the network to predict (Noor could not tell what to build)
 		_exam_card(v, t)   # H25: every given is on it, at the top, before Lock in
-	elif str(t.get("ask", "")) != "" and not bench.handed and bench.last_failure.is_empty() and not phone:
+	elif str(t.get("ask", "")) != "" and not bench.handed and (bench.case_closed() or not quiet_ask):
 		_ink(v, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, INK_NOTE, f_hand)
 	if bench.case_closed() and not bench.handed:
 		_ink(v, bench.arrival_line(), 18, INK, f_sans)
@@ -796,7 +800,7 @@ func _job_card() -> void:
 	if bench.backend.safety_pending():
 		_ink(v, "Read the safety card before you start.", 18, RED_INK, f_semi); return   # the card itself is the sheet over the bench (_safety_sheet; R-3 has its own)
 	if not bench.backend.mains.is_empty() and not bench.backend.passed and not (bench.repair_desk != null and bench.repair_desk.is_crt()):
-		_link(v, "Mains safety card, read", func(): safety_open = true; _rebuild(), true).name = "SafetyLine"
+		_link(_links(v), "Mains safety card", func(): safety_open = true; _rebuild(), true).name = "SafetyLine"   # read: one line at the foot, always in view
 	var short := _canvas_h() < 1000.0   # 1280x800 and smaller: the ticket must stop above the bench panels
 	if bench.backend.passed:
 		# the way out first, where it can never sit under the bench panels (Noor: hidden behind Bench Control at 1280x800)
@@ -813,7 +817,15 @@ func _job_card() -> void:
 	for s in t.get("specs", []):
 		if pred_ids.has(str(s.get("id", ""))): continue   # predictions have their own boxes on the slip below
 		shown.append(s)
-	for s in shown: _spec_row(v, s, shown.size(), done)
+	# 4-1: both checks end "at 100 mA, for mains of 207, 230 and 253 V". Words every check shares are said once, under them
+	var parts: Array = shown.map(func(s): return spec_parts(_short(str(s.get("id", "")), str(s.get("name", ""))), _spec_unit(s)))
+	var same := str(parts[0].get("rest", "")) if parts.size() > 1 else ""
+	for sp in parts: if str(sp.get("rest", "")) != same: same = ""
+	if same.length() < 4 or same.begins_with(","): same = ""
+	for i in shown.size():
+		if same != "": parts[i].label = parts[i].head
+		_spec_row(v, shown[i], parts[i], shown.size())
+	if same != "": _ink(v, "%s %s." % ["Both" if shown.size() == 2 else "All", same], 18, INK_DIM, f_sans).name = "SpecShared"
 	_failure(v, short)
 	if str(t.get("on_board", "")) != "" and not done and not phone and bench.last_failure.is_empty(): _ink(v, str(t.on_board), 18, INK_DIM, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
 	_dial_live(v)
@@ -825,7 +837,7 @@ func _job_card() -> void:
 	if primers: _link(links, "How it works", func(): bench.show_primers(), true).name = "HowItWorks"
 	var dk := _link(links, "Less" if show_details else "Details", func(): show_details = not show_details; _rebuild(), true); dk.name = "DetailsKey"
 	var dv := VBoxContainer.new(); dv.name = "Details"; dv.add_theme_constant_override("separation", 6); dv.visible = show_details; v.add_child(dv)
-	if (phone or not bench.last_failure.is_empty()) and str(t.get("ask", "")) != "" and not bool(t.get("eb", false)): _ink(dv, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, INK_NOTE, f_hand)
+	if quiet_ask and str(t.get("ask", "")) != "" and not bool(t.get("eb", false)): _ink(dv, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, INK_NOTE, f_hand)
 	if (phone or not bench.last_failure.is_empty()) and str(t.get("on_board", "")) != "": _ink(dv, str(t.on_board), 18, INK_DIM, f_sans)
 	# 0.6 (D-money-06): build cost is a score, scored with the stars; it never leaves the wallet, so it is not on the money line
 	var pay := str(t.get("pay_text", "")).trim_prefix("fee ")
