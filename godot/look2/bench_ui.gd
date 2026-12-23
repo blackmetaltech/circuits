@@ -410,7 +410,7 @@ func _fit_paper(p, sc, v) -> void:
 		room = minf(room, rd.card_rect(get_viewport().get_visible_rect().size).position.y - p.position.y - 14.0)
 	var frame := 10.0 + 14.0 + 18.0   # the red edge and the margins
 	var foot: Control = p.get_meta("foot")
-	if foot.get_child_count() > 0: foot.visible = true; frame += foot.get_combined_minimum_size().y + 6.0
+	if foot.get_child_count() > 0 and not p.has_meta("more"): foot.visible = true; frame += foot.get_combined_minimum_size().y + 6.0
 	# an exam's drawing takes the room its words and boxes leave, and goes where there is none (the foot's Drawing link opens it then)
 	var figb: Button = p.get_meta("figure") if p.has_meta("figure") else null
 	if figb != null and is_instance_valid(figb):
@@ -582,8 +582,9 @@ func _rebuild() -> void:
 	_vm_view = bench.view if view_menu else -1
 	if view_menu and bench.mode in ["job", "free"]: _view_plate()
 	_safety_sheet()
-	if _figure_up and bench.mode == "job" and bool(bench.backend.ticket.get("eb", false)): _open_figure()
-	else: _figure_up = false
+	if _slip_up and bench.mode == "job" and bool(bench.backend.ticket.get("eb", false)) and not bench.backend.predictions_done(): _open_slip()
+	elif _figure_up and bench.mode == "job" and bool(bench.backend.ticket.get("eb", false)): _open_figure()
+	else: _figure_up = false; _slip_up = false
 	if bench.pause_menu: _pause_plate()
 
 ## Views 3 (scope) and 4 (device) are for looking: the tray goes away and the ticket folds to its heading, so nothing covers them.
@@ -656,6 +657,7 @@ func _title() -> void:
 
 ## 0.5 testbed: the loaded device, its breaks, time controls. Every button is an edit or an engine call the player could make by
 ## hand; the card only gathers them.
+var _tb_pick := false   ## the testbed card shows its devices, one line each, in place of the breaks
 func _testbed_card() -> void:
 	var d: Dictionary = Testbed.device(str(bench.testbed_device))
 	var fv := _paper(Vector2(30 + _sl(), 26 + _st()), TICKET_W)
@@ -663,16 +665,19 @@ func _testbed_card() -> void:
 	_ink(fv, str(d.get("name", "")), 28, INK, f_semi, false)
 	_ink(fv, str(d.get("what", "")), 17, INK_DIM, f_sans)
 	# interface pass 12-24: two lists, one line an item (the breaks of the device on the bench, then the devices), and time as three outline keys
+	if _tb_pick:
+		var dl := VBoxContainer.new(); dl.add_theme_constant_override("separation", 0); fv.add_child(dl)
+		for dv: Dictionary in Testbed.DEVICES:
+			var id: String = dv.id; var here: bool = id == str(bench.testbed_device)
+			_prow(dl, str(dv.name), "On the bench" if here else "", func(): _tb_pick = false; Testbed.load_device(bench, id), here)
+		_link(_links(fv), "Keep this one", func(): _tb_pick = false; _rebuild(), true)
+		return
+	_link(_links(fv), "Change device", func(): _tb_pick = true; _rebuild(), true).name = "ChangeDevice"
 	_ink(fv, "Break it on purpose", 17, RED_INK, f_semi, false)
 	var bl := VBoxContainer.new(); bl.add_theme_constant_override("separation", 0); fv.add_child(bl)
 	for k: Dictionary in d.get("breaks", []):
 		var kid: String = k.id
 		_prow(bl, str(k.name), "Break", func(): Testbed.apply_break(bench, kid)).tooltip_text = str(k.get("what", ""))
-	_ink(fv, "Devices", 17, RED_INK, f_semi, false)
-	var dl := VBoxContainer.new(); dl.add_theme_constant_override("separation", 0); fv.add_child(dl)
-	for dv: Dictionary in Testbed.DEVICES:
-		var id: String = dv.id; var here: bool = id == str(bench.testbed_device)
-		_prow(dl, str(dv.name), "On the bench" if here else "", func(): Testbed.load_device(bench, id), here)
 	var row2 := HBoxContainer.new(); row2.add_theme_constant_override("separation", 8); fv.add_child(row2)
 	_ghost(row2, "Reset", func(): Testbed.load_device(bench, str(bench.testbed_device)), true)
 	_ghost(row2, "Run" if bench.testbed_paused else "Pause", func(): Testbed.set_running(bench, bench.testbed_paused), true, bench.testbed_paused).tooltip_text = "Run or pause  (K)"
@@ -749,6 +754,18 @@ static func spec_parts(name: String, unit := "") -> Dictionary:
 	head += ", peak to peak" if m.get_string("pp") != "" else ""
 	return {"target": t, "label": (head + rest).strip_edges(), "head": head, "rest": rest.strip_edges()}
 
+var _spec_sz := 0
+## The size of a band: large, stepped down until it and a value of the usual length ("1.188 V") stand on one line.
+func _band_size(v: Control, target: String, n: int) -> int:
+	var room: float = (v.get_meta("paper") as Control).custom_minimum_size.x - 44.0 - 14.0
+	var sz := 54 if n == 1 else (36 if n == 2 else 28)
+	if bench.repair_desk != null and n > 1: sz = 28   # a repair's ticket stops above its card
+	while sz > 24:
+		var f := fs(sz)
+		if f_semi.get_string_size(target, HORIZONTAL_ALIGNMENT_LEFT, -1, f).x + f_semi.get_string_size("188.8 mA", HORIZONTAL_ALIGNMENT_LEFT, -1, f).x + f * 0.9 + 24.0 <= room: break
+		sz -= 2
+	return sz
+
 ## One check of the job. The target is what is read first: its mark, the band in large type, the measured value beside it at the right in
 ## the same size (green or red once tested), and one line above that says what is measured. With three checks or more the type steps down.
 var _lean_note := ""
@@ -766,10 +783,10 @@ func _spec_lean(v: Control, s: Dictionary, sp: Dictionary) -> void:
 	_spec_vals[str(s.id)] = [mark, val, where]
 
 ## A repair with many checks (R-6 has five): the words at the left over as many lines as they need, the band and the value at the right.
-func _spec_pair(v: Control, s: Dictionary, sp: Dictionary) -> void:
+func _spec_pair(v: Control, s: Dictionary, sp: Dictionary, n: int) -> void:
 	var line := HBoxContainer.new(); line.name = "SpecRow"; line.add_theme_constant_override("separation", 10); v.add_child(line)
 	var mark := Mark.new(); mark.name = "SpecMark"; mark.custom_minimum_size = Vector2.ONE * fs(20); mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; mark.mouse_filter = Control.MOUSE_FILTER_IGNORE; line.add_child(mark)
-	var nm := _lab(line, nb_units(str(sp.label)), 17, INK, f_sans, true); nm.name = "SpecName"; nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.add_theme_constant_override("line_spacing", 0)
+	var nm := _lab(line, nb_units(str(sp.label)), 17 if n >= 3 else 20, INK, f_sans, true); nm.name = "SpecName"; nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.add_theme_constant_override("line_spacing", 0)
 	nm.tooltip_text = str(s.get("name", "")); nm.mouse_filter = Control.MOUSE_FILTER_PASS
 	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", -2); line.add_child(col)
 	var tg := _lab(col, nb_units(str(sp.target)) if str(sp.label) != str(s.get("name", "")) else "", 18, INK, f_semi); tg.name = "SpecTarget"; tg.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; tg.visible = tg.text != ""
@@ -789,15 +806,7 @@ func _spec_row(v: Control, s: Dictionary, sp: Dictionary, n: int) -> void:
 	var nm := _ink(col, str(sp.label), 18, INK_DIM if sp.target != "" else INK, f_sans, true); nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; nm.name = "SpecName"
 	nm.tooltip_text = name; nm.mouse_filter = Control.MOUSE_FILTER_PASS   # the engine's whole sentence
 	var line := HBoxContainer.new(); line.add_theme_constant_override("separation", 10); col.add_child(line)
-	# the size: large, stepped down until the band and a value of the usual length ("1.188 V") stand on one line
-	var paper: Control = v.get_meta("paper")
-	var room: float = paper.custom_minimum_size.x - 44.0 - 14.0
-	var sz := 54 if n == 1 else (36 if n == 2 else 28)
-	if bench.repair_desk != null and n > 1: sz = 28   # a repair's ticket stops above its card
-	while sz > 24:
-		var f := fs(sz)
-		if f_semi.get_string_size(str(sp.target), HORIZONTAL_ALIGNMENT_LEFT, -1, f).x + f_semi.get_string_size("188.8 mA", HORIZONTAL_ALIGNMENT_LEFT, -1, f).x + f * 0.9 + 24.0 <= room: break
-		sz -= 2
+	var sz := _spec_sz
 	var mark := Mark.new(); mark.name = "SpecMark"; mark.custom_minimum_size = Vector2.ONE * fs(sz) * 0.86; mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER; mark.mouse_filter = Control.MOUSE_FILTER_IGNORE; line.add_child(mark)
 	var tg := _lab(line, nb_units(str(sp.target)), sz, INK, f_semi); tg.name = "SpecTarget"; tg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var val := _lab(line, "", sz, INK, f_semi); val.name = "SpecValue"; val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -843,10 +852,15 @@ func _job_card() -> void:
 	# (a tab on the ticket's right edge, so the heading keeps its one line)
 	var can_fold: bool = BenchMobile.form() == "phone" and not bench.case_closed() and not bench.handed and not bench.backend.safety_pending()
 	if can_fold:
-		var tab := HBoxContainer.new(); tab.name = "FoldTab"; _root.add_child(tab)
+		var tab := BoxContainer.new(); tab.name = "FoldTab"; _root.add_child(tab)
 		var paper: Control = v.get_meta("paper")
 		tab.position = paper.position + Vector2(paper.custom_minimum_size.x + 10.0, 6.0)
+		tab.vertical = true; tab.add_theme_constant_override("separation", 8)
 		_key(tab, "Show" if ticket_folded else "Fold", func(): ticket_folded = not ticket_folded; _rebuild()).name = "FoldKey"
+		# interface pass 12-24: the ticket's links took half of a phone's ticket. There they are behind one key beside it, and the ticket is all content
+		if not ticket_folded:
+			_key(tab, "More", _open_more).name = "MoreKey"
+			paper.set_meta("more", true)
 	if not phone: _ink(v, str(t.get("title", "")).trim_prefix("Exam: "), 28, INK, f_semi, false)
 	if ticket_folded and can_fold:
 		if done or not bench.last_failure.is_empty(): _ink(v, "Passed. Show the ticket to hand it back." if done else str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
@@ -904,13 +918,17 @@ func _job_card() -> void:
 	# 1-2: four checks with short names stand on one line each (mark, name, target, value); a condition some of them share follows once
 	var pair: bool = bench.repair_desk != null and shown.size() >= 3
 	var lean: bool = not pair and shown.size() >= 4 and parts.all(func(sp): return sp.has("head") and _text_w(str(sp.head), 20) + _text_w(str(sp.target), 19) < TICKET_W * 0.66)
+	pair = pair or (BenchMobile.form() == "phone" and shown.size() >= 2); lean = lean and not pair
+	pair = pair or (shown.size() >= 4 and not lean)   # 3-2, 6-5: four checks in long words
 	if lean and bench.last_failure.is_empty() and not done:
 		var by := {}
 		for sp in parts: if str(sp.rest) != "": by[str(sp.rest)] = by.get(str(sp.rest), []) + [str(sp.head)]
 		for r: String in by:
 			var w := r.trim_prefix(",").strip_edges(); _lean_note = "%s%s." % [w.left(1).to_upper() + w.substr(1), " (%s)" % ", ".join(by[r]) if (by[r] as Array).size() < shown.size() - 1 else ""]
+	_spec_sz = 0
+	for sp in parts: if str(sp.target) != "": var z := _band_size(v, str(sp.target), shown.size()); _spec_sz = z if _spec_sz == 0 else mini(_spec_sz, z)   # one size for every check of the ticket
 	for i in shown.size():
-		if pair: _spec_pair(v, shown[i], parts[i]); continue
+		if pair or str(parts[i].target) == "": _spec_pair(v, shown[i], parts[i], shown.size()); continue
 		if lean: _spec_lean(v, shown[i], parts[i]); continue
 		if same != "": parts[i].label = parts[i].head
 		_spec_row(v, shown[i], parts[i], shown.size())
@@ -919,13 +937,15 @@ func _job_card() -> void:
 	_failure(v, short)
 	if str(t.get("on_board", "")) != "" and not done and not phone and bench.last_failure.is_empty() and bench.repair_desk == null: _ink(v, str(t.on_board), 18, INK_DIM, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
 	_dial_live(v)
-	_predict_slip(v, t)
+	if phone and not desk and bool(t.get("eb", false)) and not bench.backend.predictions_done() and not done: _key(v, "Answer", _open_slip, "", true).name = "AnswerKey"
+	else: _predict_slip(v, t)
 	if done: return
 	# Interface pass 12-19: the ticket's first read is the job, its checks and what the bench last said. The money, the stakes and what
 	# the bench does by itself are true all the time and change nothing about the next move, so they wait behind Details (one tap).
 	var links := _links(v)
 	if primers: _link(links, "How it works", func(): bench.show_primers(), true).name = "HowItWorks"
 	if bool(t.get("eb", false)) and not (t.get("figure", {}) as Dictionary if t.get("figure", null) is Dictionary else {}).is_empty(): _link(links, "Drawing", _open_figure, true).name = "DrawingKey"
+	if _why_more: _link(links, "Short" if show_why else "Full reason", func(): show_why = not show_why; _rebuild(), true).name = "WhyKey"
 	var dk := _link(links, "Less" if show_details else "Details", func(): show_details = not show_details; _rebuild(), true); dk.name = "DetailsKey"
 	var dv := VBoxContainer.new(); dv.name = "Details"; dv.add_theme_constant_override("separation", 6); dv.visible = show_details; v.add_child(dv)
 	if _desk_note != "": _ink(dv, _desk_note, 17, INK_NOTE, f_sans)
@@ -950,12 +970,13 @@ func _job_card() -> void:
 	if int(bench.backend.bench_q.get("burnCost", 0)) > 0:
 		# a burn is a rush order: say what it costs, on the ticket, the moment it happens (it is the one stakes line that shows without Details)
 		_ink(v, "Each burnt part is a rush order: the part plus %s courier, out of your pay." % str(bench.backend.bench_q.get("rushFeeText", "")), 15, RED_INK, f_sans)
+var _why_more := false
 var _desk_note := ""
 var _burnt_tip := false   ## a part burnt on a tall window: Details carries the long form of the replace tip
 ## The failure, right under the checks (audit A3: it sat under the stakes lines and ran down over the parts bin).
 func _failure(v: VBoxContainer, short: bool) -> void:
 	var f: Dictionary = bench.last_failure
-	_burnt_tip = false; _desk_note = ""
+	_burnt_tip = false; _desk_note = ""; _why_more = false
 	if not f.is_empty() and not bench.backend.passed:
 		var sep2 := ColorRect.new(); sep2.color = RED_INK; sep2.custom_minimum_size = Vector2(0, 2); v.add_child(sep2)
 		_ink(v, str(f.get("title", "")), 20, RED_INK, f_semi).name = "FailTitle"
@@ -965,9 +986,10 @@ func _failure(v: VBoxContainer, short: bool) -> void:
 		if cut > 0 and cut < full.length() - 2:
 			# 0.7 (Mina, 1-3): the reason ran longer than the paper and pushed it over the parts box. Two sentences, the rest behind a key.
 			var why := full.substr(cut + 2).strip_edges()
-			var why_head := _two_sentences(why)
-			_ink(v, "Why: " + (why if show_why or why_head.length() >= why.length() - 1 else why_head), 15, Color(0.30, 0.28, 0.25), f_sans).name = "FailWhy"
-			if why_head.length() < why.length() - 1: _link(v, "Less" if show_why else "More", func(): show_why = not show_why; _rebuild(), true)
+			var why_head := why.substr(0, why.find(". ") + 1) if why.find(". ") > 0 else why   # one sentence; the rest is one tap away at the foot
+			if bench.repair_desk != null and not show_why: _why_more = true
+			else: _ink(v, "Why: " + (why if show_why or why_head.length() >= why.length() - 1 else why_head), 15, Color(0.30, 0.28, 0.25), f_sans).name = "FailWhy"
+			_why_more = _why_more or why_head.length() < why.length() - 1 or bench.repair_desk != null
 		var burnt: bool = not bench.backend.smoked.is_empty() or not bench.backend.arrived_burnt.is_empty()
 		# 0.7 (Mina): only when a part burnt. Interface pass 12-19: the how is one line; the rest of it (the rating, the wires) is in Details
 		_burnt_tip = burnt and not short
@@ -1024,11 +1046,33 @@ func _sheet(nm: String, w: float, paper: Color) -> VBoxContainer:
 	v.minimum_size_changed.connect(func(): _centre.call_deferred(pc))   # wrapped text is measured at no width first: placed again once it is laid out
 	return v
 
+## A phone's More: the links of the ticket's foot, one line each, on a sheet.
+func _open_more() -> void:
+	var card := _root.get_node_or_null("TicketCard")
+	if card == null: return
+	var v := _sheet("Figure", 560.0, PAPER)
+	_lab(v, str(bench.backend.ticket.get("title", "")).trim_prefix("Exam: "), 30, INK, f_semi, true)
+	var list := VBoxContainer.new(); list.add_theme_constant_override("separation", 0); v.add_child(list)
+	for b in (card.get_meta("foot") as Control).get_children():
+		var go: Button = b
+		_prow(list, {"Details": "Money and details", "Less": "Hide the details"}.get(go.text, go.text), "", func(): close_sheet(); go.pressed.emit()).name = "More" + str(go.name)
+	_key(v, "Close", close_sheet, "", true).name = "FigureClose"
+
+## A phone's exam slip: the boxes stand on a sheet of their own, over the system's keyboard; the ticket has the givens and one key.
+var _slip_up := false
+func _open_slip() -> void:
+	_slip_up = true
+	var v := _sheet("Figure", 700.0, PAPER)
+	_predict_slip(v, bench.backend.ticket)
+	_ghost(v, "Back to the bench", close_sheet, true)
+	var pc := _root.get_node("FigureSheet") as Control
+	pc.position.y = _st() + 8.0
+
 ## Esc and Android's Back: the sheet the player opened goes. (The unread safety card has its own key and stays.) True when one was up.
 func close_sheet() -> bool:
 	if safety_open: safety_open = false; _rebuild(); return true
 	var up := _root.get_node_or_null("FigureSheet") if _root != null and is_instance_valid(_root) else null
-	_figure_up = false
+	_figure_up = false; _slip_up = false
 	if up == null: return false
 	for nm in ["FigureSheet", "FigureDim"]: var n := _root.get_node_or_null(nm); if n != null: _root.remove_child(n); n.queue_free()
 	return true
@@ -1570,6 +1614,7 @@ func _restore_scroll(v: int, job: String) -> void:
 ## H23 (hand play 12-06, 4-4 and 5-4): after a Test the result rows sat below the fold of the ticket. Once the new values are laid out the ticket scrolls so
 ## that its last result row is in view, or its first one when the rows are taller than the box.
 func _reveal_results() -> void:
+	if BenchMobile.form() == "phone" and bench.backend.passed: return   # the pay and the way out are at the top; the rows scroll
 	for i in 3: await get_tree().process_frame
 	var sc := _root.find_child("TicketScroll", true, false) as ScrollContainer if _root != null else null
 	if sc == null or not is_instance_valid(sc): return
@@ -1689,7 +1734,7 @@ class SchematicView extends Control:
 			if any: used = used.expand(v2)
 			else: used = Rect2(v2, Vector2.ZERO); any = true
 		var s := 48.0
-		var card: float = ui.TICKET_W * float(ui.fs(20)) / 20.0 + 90.0 + ui._sl()
+		var card: float = ui.TICKET_W * float(ui.fs(20)) / 20.0 + 90.0 + ui._sl() + (170.0 if BenchMobile.form() == "phone" else 0.0)
 		var area := Rect2(card, 130.0 + ui._st(), size.x - card - 60.0 - ui._sr(), ui._canvas_h() - ui._rail_h - 60.0 - 130.0 - ui._st())
 		var need := used.size * s + Vector2(230.0, 110.0)   # the end labels ("COLL  44.19 mV") and the rows over and under
 		zoom = clampf(minf(area.size.x / need.x, area.size.y / need.y), 0.4, 1.7)

@@ -155,7 +155,7 @@ func _place() -> void:
 		panel.reset_size()
 		panel.size = Vector2(panel.size.x, 0)
 	# docked by its bottom edge: Back and Next stay at one place on every card, whatever its height (hand play 11-30)
-	var y := maxf(top, vs.y * 0.86 - panel.size.y)
+	var y := maxf(top, (vs.y * 0.86 if BenchMobile.form() != "phone" else bottom) - panel.size.y)
 	if y + panel.size.y > bottom: y = bottom - panel.size.y   # still too tall: the heading goes off the top, the keys never off the bottom
 	panel.position = Vector2(float(sm.left) + (vs.x - float(sm.left) - float(sm.right) - panel.size.x) * 0.5, y)
 
@@ -181,6 +181,13 @@ func _reserve() -> void:
 			dh = maxf(dh, demo_box.get_combined_minimum_size().y)
 		at = keep
 		_init_demo(cur_step()); _build_demo()
+	if BenchMobile.form() == "phone":
+		# a phone has no height to keep free for the card's other steps: each step reserves its own, the picture takes the rest, and the keys
+		# stay put because the card stands on the bottom edge (_place)
+		var cs := cur_step()
+		th = ui.f_sans.get_multiline_string_size(str(cs.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, w, z).y
+		if demo().is_empty(): dh = 0.0
+		fh = float(ui.fs(22)) * 1.5 if str(cs.get("formula", "")) != "" else 0.0
 	text_l.custom_minimum_size = Vector2(0, th + 6.0)
 	demo_box.custom_minimum_size = Vector2(0, dh); formula_l.custom_minimum_size = Vector2(0, fh)
 	_text_h = th; _demo_h = dh; _formula_h = fh
