@@ -703,6 +703,20 @@ static func spec_parts(name: String, unit := "") -> Dictionary:
 
 ## One check of the job. The target is what is read first: its mark, the band in large type, the measured value beside it at the right in
 ## the same size (green or red once tested), and one line above that says what is measured. With three checks or more the type steps down.
+var _lean_note := ""
+func _text_w(t: String, n: int) -> float: return f_semi.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, n).x
+
+func _spec_lean(v: Control, s: Dictionary, sp: Dictionary) -> void:
+	var line := HBoxContainer.new(); line.name = "SpecRow"; line.add_theme_constant_override("separation", 10); v.add_child(line)
+	var mark := Mark.new(); mark.name = "SpecMark"; mark.custom_minimum_size = Vector2.ONE * fs(22); mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER; mark.mouse_filter = Control.MOUSE_FILTER_IGNORE; line.add_child(mark)
+	var nm := _ink(line, str(sp.head), 18, INK, f_sans, false); nm.name = "SpecName"; nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.tooltip_text = str(s.get("name", "")); nm.mouse_filter = Control.MOUSE_FILTER_PASS
+	var tg := _lab(line, nb_units(str(sp.target)), 19, INK_DIM, f_sans); tg.name = "SpecTarget"
+	var val := _lab(line, "", 23, INK, f_semi); val.name = "SpecValue"; val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; val.custom_minimum_size = Vector2(_text_w("18.8 mA", fs(23)), 0); val.visible = false
+	var where := Label.new(); where.visible = false; line.add_child(where)
+	val.set_meta("words", str(s.get("name", "")).to_lower())
+	_spec_vals[str(s.id)] = [mark, val, where]
+
 func _spec_unit(s: Dictionary) -> String:
 	var g = bench.backend.card.get("gauge", null)
 	if str(s.get("unit", "")) == "" and g is Dictionary and str(g.get("spec", "")) == str(s.get("id", "")): return str(g.get("unit", ""))
@@ -822,10 +836,18 @@ func _job_card() -> void:
 	var same := str(parts[0].get("rest", "")) if parts.size() > 1 else ""
 	for sp in parts: if str(sp.get("rest", "")) != same: same = ""
 	if same.length() < 4 or same.begins_with(","): same = ""
+	# 1-2: four checks with short names stand on one line each (mark, name, target, value); a condition some of them share follows once
+	var lean: bool = shown.size() >= 4 and parts.all(func(sp): return sp.has("head") and _text_w(str(sp.head), 20) + _text_w(str(sp.target), 19) < TICKET_W * 0.66)
+	if lean and bench.last_failure.is_empty() and not done:
+		var by := {}
+		for sp in parts: if str(sp.rest) != "": by[str(sp.rest)] = by.get(str(sp.rest), []) + [str(sp.head)]
+		for r: String in by: _lean_note = "%s: %s." % [", ".join(by[r]), r.trim_prefix(",").strip_edges()]
 	for i in shown.size():
+		if lean: _spec_lean(v, shown[i], parts[i]); continue
 		if same != "": parts[i].label = parts[i].head
 		_spec_row(v, shown[i], parts[i], shown.size())
-	if same != "": _ink(v, "%s %s." % ["Both" if shown.size() == 2 else "All", same], 18, INK_DIM, f_sans).name = "SpecShared"
+	if _lean_note != "": _ink(v, _lean_note, 17, INK_DIM, f_sans).name = "SpecShared"; _lean_note = ""
+	if same != "" and not lean: _ink(v, "%s %s." % ["Both" if shown.size() == 2 else "All", same], 18, INK_DIM, f_sans).name = "SpecShared"
 	_failure(v, short)
 	if str(t.get("on_board", "")) != "" and not done and not phone and bench.last_failure.is_empty(): _ink(v, str(t.on_board), 18, INK_DIM, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
 	_dial_live(v)
@@ -1388,7 +1410,7 @@ func _refresh_live() -> void:
 			var m_in: Dictionary = res.get("measuredIn", {})
 			if m_in.has(id) and not str(val.get_meta("words", "")).contains(str(m_in[id]).to_lower()): where_txt = "in the %s test" % str(m_in[id])
 		var where: Label = _spec_vals[id][2]
-		val.text = nb_units(txt); val.visible = txt != ""; where.text = where_txt; where.visible = where_txt != ""
+		val.text = nb_units(txt); val.visible = txt != ""; where.text = where_txt; where.visible = where_txt != "" and where.has_meta("fs_n")
 		if specs.has(id):
 			var ok: bool = bool(specs[id].get("pass", false))
 			# 0.7 (Mina, 1-3): a row whose words include "rating" also stands for the unnamed ratings check; it showed a green tick on a test that failed on a part's power

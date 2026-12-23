@@ -705,6 +705,7 @@ func _r4() -> void:
 	var said := "%s %s %s" % [wb.note, str(wb.last_failure), str(wb.backend.last_note)]
 	ok(not wb.backend.passed and said.contains("100 Hz"), "R-4 wrong fix (47 uF): the bench fails the 100 Hz row and says so (%s)" % said.left(140))
 	# H38 (hand play 12-07): a hover rebuilds the UI; the ticket must keep the scroll the player gave it
+	wb.ui.show_details = true; wb.changed.emit(); await _frames(6)   # 12-23: without Details open the ticket is now short enough to need no scroll
 	var sc38 := wb.ui.find_child("TicketScroll", true, false) as ScrollContainer
 	if sc38 != null and sc38.get_v_scroll_bar().max_value > sc38.size.y + 40.0:
 		sc38.scroll_vertical = 30; await _frames(2)
@@ -714,6 +715,7 @@ func _r4() -> void:
 		ok(before38 > 0 and sc38b != null and absi(sc38b.scroll_vertical - before38) <= 2, "R-4 (H38): after a hover rebuild the ticket keeps its scroll (%d, was %d)" % [sc38b.scroll_vertical if sc38b != null else -1, before38])
 	else:
 		ok(false, "R-4 (H38): the ticket after a failed test scrolls (max %.0f, height %.0f)" % [sc38.get_v_scroll_bar().max_value if sc38 != null else -1.0, sc38.size.y if sc38 != null else -1.0])
+	wb.ui.show_details = false; wb.changed.emit(); await _frames(3)
 	# H32 (hand play 12-07): 220 uF plays at 1 kHz (the panel is green) and fails the 100 Hz row; the panel line names its tone and the Test's bass
 	await _power(false)
 	ok(bool(wb.backend.set_value(cap, 220e-6).get("ok", false)), "R-4: a 220 uF capacitor goes in")
