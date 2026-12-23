@@ -401,7 +401,10 @@ func _refresh(force := false) -> void:
 	var ui = wb.ui
 	var ink := Color(0.10, 0.10, 0.11); var dim := Color(0.32, 0.30, 0.28); var red := Color(0.62, 0.14, 0.08); var green := Color(0.12, 0.42, 0.18)
 	var head := HBoxContainer.new(); box.add_child(head)
-	var tl: Label = ui._lab(head, str(wb.backend.ticket.get("title", "Repair")), 22, ink, ui.f_semi)
+	# interface pass 12-23: the ticket over this card has the job's name; the card is headed by what the gadget does now
+	var st := _status()
+	var sheet: bool = is_crt() and wb.backend.safety_pending()
+	var tl: Label = ui._lab(head, str(wb.backend.ticket.get("title", "Repair")) if sheet else st[0], 24, ink if sheet else (green if st[2] else (red if st[0] != "Off" else dim)), ui.f_semi, not sheet)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ui._link(head, "How it works", func(): show_concept(0), true).size_flags_vertical = Control.SIZE_SHRINK_CENTER   # a way to more, not the card's action: a text link
 	if is_crt() and wb.backend.safety_pending():
@@ -414,10 +417,8 @@ func _refresh(force := false) -> void:
 		ui._key(box, str(cc.get("button", "I have read every step")), read_card, "", true)
 		return
 	# what the gadget does now
-	var st := _status()
-	ui._lab(box, st[0], 18, green if st[2] else (red if st[0] != "Off" else dim), ui.f_semi, true)
 	if is_crt(): _safety_rows(ui, ink, dim, red, green)
-	if st[1] != "": ui._lab(box, st[1], 16, ink, null, true)
+	if st[1] != "": ui._lab(box, st[1], 18, ink, null, true)
 	if gadget.kind == "boombox": _levels(ui, ink)
 
 ## The cell the live reading is taken on (the Cell switch of the pager job): "1.5 V", "1.1 V".

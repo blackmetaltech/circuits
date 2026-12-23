@@ -333,7 +333,7 @@ func _row(parent: Node, text: String, hint: String, cb: Callable, hint_col := Co
 ## The repair ticket: a paper card, typed, with the customer's words in handwriting and a red stamp when the job passes.
 ## Audit A1 (11-30): the card never scales its type (it did, to 11 px, and ran off the screen). Its content sits in a scroll box
 ## whose height is the room above the tool rail (and `_card_cap` at most, for the result), so a long ticket scrolls.
-const TICKET_W := 500.0
+const TICKET_W := 480.0   ## clear of the scope screen in the work view (5-1: it starts at x 515)
 var _card_cap := 0.0
 func _paper(pos: Vector2, w: float) -> VBoxContainer:
 	_fonts2()
@@ -553,7 +553,7 @@ func _title() -> void:
 	# 12-06 (Sigrid: a flat strip down the whole left edge, the bench a crop behind it): a plate the size of its keys, set in from the
 	# corner, so the bench shows on every side of it
 	var sw := clampf(vs.x * 0.25, 420.0, 560.0)
-	var phone := BenchMobile.form() == "phone"   # a phone on its side is 390 dp tall: the five keys with their lines do not fit, so the lines go
+	var phone: bool = BenchMobile.form() == "phone"   # a phone on its side is 390 dp tall: the five keys with their lines do not fit, so the lines go
 	if phone: sw = clampf(vs.x * 0.30, 420.0, 760.0)
 	strip.custom_minimum_size = Vector2(sw, 0); strip.position = Vector2(maxf(vs.x * 0.045, 24.0) + _sl(), (maxf(vs.y * 0.08, 24.0) if not phone else 20.0) + _st())
 	v.add_theme_constant_override("separation", 10)
@@ -725,6 +725,7 @@ func _spec_row(v: Control, s: Dictionary, n: int, done: bool) -> void:
 	var val := _lab(line, "", sz, INK, f_semi); val.name = "SpecValue"; val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	val.visible = false   # shown once there is a value (a "—" placeholder read as a stray dash and cost a line per check: Q9)
 	var where := _ink(col, "", 16, INK_DIM, f_sans, false); where.name = "SpecWhere"; where.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; where.visible = false
+	val.set_meta("words", name.to_lower())   # a row that names its test itself ("Fan with pin low") does not say it twice
 	_spec_vals[str(s.id)] = [mark, val, where]
 
 var show_details := false   ## the ticket's second-rank lines (the money, the stakes, what the bench does by itself) are open
@@ -754,7 +755,8 @@ func _job_card() -> void:
 	_card_cap = 0.0
 	var head := HBoxContainer.new(); v.add_child(head)
 	var kind_word := "Exam" if bool(t.get("eb", false)) else ("Repair" if bool(bench.backend.bench_q.get("fault", false)) else "Job")   # H49: every ticket was headed "Repair ticket"
-	var h1 := _ink(head, "%s ticket %s" % [kind_word, str(t.get("id", ""))], 17, RED_INK, f_type, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var phone: bool = BenchMobile.form() == "phone" and not bench.case_closed() and not bench.handed   # a phone's ticket: one heading line, the check, what the bench said; the customer's words and the fixed parts wait in Details
+	var h1 := _ink(head, "%s ticket %s" % [kind_word, str(t.get("id", ""))] if not phone else str(t.get("title", "")), 17 if not phone else 28, RED_INK if not phone else INK, f_type if not phone else f_semi, false); h1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not done and not bench.handed: _ink(head, str(t.get("price_text", "")), 17, INK, f_type, false)   # a result shows what was paid instead of the fee
 	# a phone's screen is a third of the ticket's design height: the ticket folds to its heading and back, so the bench can be seen whole
 	# (a tab on the ticket's right edge, so the heading keeps its one line)
@@ -764,7 +766,7 @@ func _job_card() -> void:
 		var paper: Control = v.get_meta("paper")
 		tab.position = paper.position + Vector2(paper.custom_minimum_size.x + 10.0, 6.0)
 		_key(tab, "Show" if ticket_folded else "Fold", func(): ticket_folded = not ticket_folded; _rebuild()).name = "FoldKey"
-	_ink(v, str(t.get("title", "")), 28, INK, f_semi, false)
+	if not phone: _ink(v, str(t.get("title", "")), 28, INK, f_semi, false)
 	if ticket_folded and can_fold:
 		if done or not bench.last_failure.is_empty(): _ink(v, "Passed. Show the ticket to hand it back." if done else str(bench.last_failure.get("title", "")), 18, RED_INK, f_semi)
 		return
@@ -778,7 +780,7 @@ func _job_card() -> void:
 	elif bool(t.get("eb", false)) and not bench.case_closed():
 		# an exam is a textbook problem: the paper must say the network to predict (Noor could not tell what to build)
 		_exam_card(v, t)   # H25: every given is on it, at the top, before Lock in
-	elif str(t.get("ask", "")) != "" and not bench.handed and bench.last_failure.is_empty():
+	elif str(t.get("ask", "")) != "" and not bench.handed and bench.last_failure.is_empty() and not phone:
 		_ink(v, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, INK_NOTE, f_hand)
 	if bench.case_closed() and not bench.handed:
 		_ink(v, bench.arrival_line(), 18, INK, f_sans)
@@ -813,7 +815,6 @@ func _job_card() -> void:
 		shown.append(s)
 	for s in shown: _spec_row(v, s, shown.size(), done)
 	_failure(v, short)
-	var phone := BenchMobile.form() == "phone"   # a phone's ticket has room for the check and what the bench said: the fixed parts wait in Details
 	if str(t.get("on_board", "")) != "" and not done and not phone and bench.last_failure.is_empty(): _ink(v, str(t.on_board), 18, INK_DIM, f_sans)   # 0.7 (Leo): the key values of the fixed parts, at spec size
 	_dial_live(v)
 	_predict_slip(v, t)
@@ -824,7 +825,7 @@ func _job_card() -> void:
 	if primers: _link(links, "How it works", func(): bench.show_primers(), true).name = "HowItWorks"
 	var dk := _link(links, "Less" if show_details else "Details", func(): show_details = not show_details; _rebuild(), true); dk.name = "DetailsKey"
 	var dv := VBoxContainer.new(); dv.name = "Details"; dv.add_theme_constant_override("separation", 6); dv.visible = show_details; v.add_child(dv)
-	if not bench.last_failure.is_empty() and str(t.get("ask", "")) != "" and not bool(t.get("eb", false)): _ink(dv, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, INK_NOTE, f_hand)
+	if (phone or not bench.last_failure.is_empty()) and str(t.get("ask", "")) != "" and not bool(t.get("eb", false)): _ink(dv, "%s: \"%s\"" % [str(t.get("customer", "")), str(t.get("ask", ""))], 21, INK_NOTE, f_hand)
 	if (phone or not bench.last_failure.is_empty()) and str(t.get("on_board", "")) != "": _ink(dv, str(t.on_board), 18, INK_DIM, f_sans)
 	# 0.6 (D-money-06): build cost is a score, scored with the stars; it never leaves the wallet, so it is not on the money line
 	var pay := str(t.get("pay_text", "")).trim_prefix("fee ")
@@ -1373,7 +1374,7 @@ func _refresh_live() -> void:
 			txt = bench.spec_text(id, float(meas[id]))
 			# R10 (11-30): the engine reports the worst condition's value; say which test it is from, so it is not read against the live card
 			var m_in: Dictionary = res.get("measuredIn", {})
-			if m_in.has(id): where_txt = "in the %s test" % str(m_in[id])
+			if m_in.has(id) and not str(val.get_meta("words", "")).contains(str(m_in[id]).to_lower()): where_txt = "in the %s test" % str(m_in[id])
 		var where: Label = _spec_vals[id][2]
 		val.text = nb_units(txt); val.visible = txt != ""; where.text = where_txt; where.visible = where_txt != ""
 		if specs.has(id):
