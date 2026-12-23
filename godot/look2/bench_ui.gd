@@ -1737,7 +1737,7 @@ class SchematicView extends Control:
 		var s := 48.0
 		var card: float = ui.TICKET_W * float(ui.fs(20)) / 20.0 + 90.0 + ui._sl() + (170.0 if BenchMobile.form() == "phone" else 0.0)
 		var area := Rect2(card, 130.0 + ui._st(), size.x - card - 60.0 - ui._sr(), ui._canvas_h() - ui._rail_h - 60.0 - 130.0 - ui._st())
-		var need := used.size * s + Vector2(230.0, 110.0)   # the end labels ("COLL  44.19 mV") and the rows over and under
+		var need := used.size * s + Vector2(380.0, 110.0)   # the end labels ("COLL  44.19 mV") and the rows over and under
 		zoom = clampf(minf(area.size.x / need.x, area.size.y / need.y), 0.4, 1.7)
 		var off := area.get_center() - (used.get_center() * s) * zoom
 		view = Rect2((area.position - off) / zoom, area.size / zoom)
