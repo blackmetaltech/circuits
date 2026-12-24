@@ -198,7 +198,7 @@ func _low_tier() -> void:
 
 func _env() -> void:
 	var we := WorldEnvironment.new(); env = Environment.new()
-	var sky := Sky.new(); var pm := PanoramaSkyMaterial.new()
+	var sky := Sky.new(); var pm := PanoramaSkyMaterial.new(); pano = pm
 	pm.panorama = load("res://look2/assets/hdri/artist_workshop_1k.hdr"); pm.energy_multiplier = 0.35
 	sky.sky_material = pm; env.sky = sky
 	env.background_mode = Environment.BG_SKY
@@ -241,7 +241,50 @@ func refresh_reflections(after := 1.2) -> void:
 	reflections.position.y += 0.0001 if reflections_renders % 2 == 0 else -0.0001
 	reflections_renders += 1
 
+## The room round the bench (look2/rooms.gd). The workshop is the first one and is built here; the bench on it is the same everywhere.
+var room_root: Node3D          ## everything that changes with the room
+var room_id := ""
+var room_pick := ""            ## the Settings choice: "" is a room for each chapter
+var mat_top: StandardMaterial3D
+var pano: PanoramaSkyMaterial
+
 func _room() -> void:
+	var cf := ConfigFile.new()
+	if cf.load("user://look2.cfg") == OK: room_pick = str(cf.get_value("look", "room", ""))
+	if OS.get_environment("CB_ROOM") != "": room_pick = OS.get_environment("CB_ROOM")
+	_esd_mat()
+	_lamp()
+	_drawers()
+	_props()
+	set_room(room_pick if room_pick != "" else "workshop")
+
+## Settings: a room for every job, or "" for each chapter's own.
+func pick_room(id: String) -> void:
+	room_pick = id
+	if OS.get_environment("CB_NOSAVE") == "":
+		var cf := ConfigFile.new(); cf.load("user://look2.cfg"); cf.set_value("look", "room", id); BmSave.write_text("user://look2.cfg", cf.encode_to_text())
+	set_room(id if id != "" else "workshop")
+	changed.emit()
+
+## The room of the job on the bench (or the one picked).
+func _room_for_job() -> void: set_room(room_pick if room_pick != "" else (BenchRoom.for_ticket(ticket_id) if mode == "job" else (str(Testbed.device(testbed_device).get("room", "workshop")) if testbed_device != "" else "workshop")))
+
+func set_room(id: String) -> void:
+	var r := BenchRoom.info(id); id = str(r.id)
+	if id == room_id: return
+	room_id = id
+	if room_root != null: room_root.queue_free()
+	if id == "workshop": room_root = Node3D.new(); add_child(room_root); _workshop()
+	else:
+		var br := BenchRoom.new(); room_root = br; add_child(br); br.build(id, quality, desktop_renderer())
+	room_root.name = "Room"
+	for l: SpotLight3D in [lamp, lamp_core]: l.light_energy = (1.0 if l == lamp else 4.5) * float(r.lamp_k); l.light_color = (r.lamp as Color) if l == lamp else (r.lamp as Color).lerp(Color.WHITE, 0.4 if id != "workshop" else 0.0)
+	if id == "workshop": lamp_core.light_color = Color(1.0, 0.86, 0.68)
+	pano.energy_multiplier = float(r.sky); env.ambient_light_energy = float(r.amb); env.tonemap_exposure = float(r.expo); mat_top.albedo_color = r.mat
+	if quality == "high" and desktop_renderer(): env.volumetric_fog_enabled = float(r.fog) > 0.0; env.volumetric_fog_density = maxf(float(r.fog), 0.001)
+	refresh_reflections(0.1)
+
+func _workshop() -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_texture = load("res://look2/assets/tex/wood_table_001_diff_2k.jpg")
 	wood.normal_enabled = true; wood.normal_texture = load("res://look2/assets/tex/wood_table_001_nor_gl_2k.jpg")
@@ -251,33 +294,29 @@ func _room() -> void:
 	wood.uv1_scale = Vector3(0.7, 0.7, 0.7); wood.uv1_triplanar = true; wood.uv1_world_triplanar = true
 	wood.albedo_color = Color(0.95, 0.9, 0.85); wood.normal_scale = 1.4
 	# desk
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(1.9, 0.045, 0.85), 0.006, 2), wood, Vector3(0, -0.0225, -0.05))
+	MeshKit.add(room_root, MeshKit.rounded_box(Vector3(1.9, 0.045, 0.85), 0.006, 2), wood, Vector3(0, -0.0225, -0.05))
 	for sx in [-0.9, 0.9]:
 		for sz in [-0.42, 0.32]:
-			MeshKit.add(self, MeshKit.rounded_box(Vector3(0.06, 0.73, 0.06), 0.004), MeshKit.m("anodised"), Vector3(sx, -0.41, sz))
+			MeshKit.add(room_root, MeshKit.rounded_box(Vector3(0.06, 0.73, 0.06), 0.004), MeshKit.m("anodised"), Vector3(sx, -0.41, sz))
 	# room: walls, floor, ceiling (the camera never sees a void)
 	var plaster := StandardMaterial3D.new()
 	plaster.albedo_texture = load("res://look2/assets/tex/painted_plaster_wall_diff_1k.jpg"); plaster.albedo_color = Color(0.62, 0.60, 0.56)
 	plaster.normal_enabled = true; plaster.normal_texture = load("res://look2/assets/tex/painted_plaster_wall_nor_gl_1k.jpg")
 	plaster.roughness = 0.9; plaster.uv1_triplanar = true; plaster.uv1_world_triplanar = true; plaster.uv1_scale = Vector3(0.6, 0.6, 0.6)
 	var floor_m := MeshKit.mat(Color(0.10, 0.09, 0.085), 0.8, 0.0, {"normal": 0.4, "triplanar": true, "uv_scale": 4.0})
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(5, 0.02, 5), 0.002), floor_m, Vector3(0, -0.79, 0.5))
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(5, 3, 0.05), 0.002), plaster, Vector3(0, 0.7, -0.52))
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(0.05, 3, 5), 0.002), plaster, Vector3(-2.2, 0.7, 0.5))
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(0.05, 3, 5), 0.002), plaster, Vector3(2.2, 0.7, 0.5))
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(5, 3, 0.05), 0.002), plaster, Vector3(0, 0.7, 2.6))
-	MeshKit.add(self, MeshKit.rounded_box(Vector3(5, 0.05, 5), 0.002), plaster, Vector3(0, 2.2, 0.5))
+	MeshKit.add(room_root, MeshKit.rounded_box(Vector3(5, 0.02, 5), 0.002), floor_m, Vector3(0, -0.79, 0.5))
+	MeshKit.add(room_root, MeshKit.rounded_box(Vector3(5, 3, 0.05), 0.002), plaster, Vector3(0, 0.7, -0.52))
+	MeshKit.add(room_root, MeshKit.rounded_box(Vector3(0.05, 3, 5), 0.002), plaster, Vector3(-2.2, 0.7, 0.5))
+	MeshKit.add(room_root, MeshKit.rounded_box(Vector3(0.05, 3, 5), 0.002), plaster, Vector3(2.2, 0.7, 0.5))
+	MeshKit.add(room_root, MeshKit.rounded_box(Vector3(5, 3, 0.05), 0.002), plaster, Vector3(0, 0.7, 2.6))
+	MeshKit.add(room_root, MeshKit.rounded_box(Vector3(5, 0.05, 5), 0.002), plaster, Vector3(0, 2.2, 0.5))
 	# window at the back right: night sky, moonlight rim
-	var win := MeshKit.add(self, QuadMesh.new(), _night_sky_mat(), Vector3(1.15, 0.62, -0.494))
+	var win := MeshKit.add(room_root, QuadMesh.new(), _night_sky_mat(), Vector3(1.15, 0.62, -0.494))
 	(win.mesh as QuadMesh).size = Vector2(0.9, 0.7)
 	for f in [[Vector3(1.15, 0.97, -0.49), Vector3(0.96, 0.035, 0.04)], [Vector3(1.15, 0.27, -0.49), Vector3(0.96, 0.035, 0.06)], [Vector3(0.68, 0.62, -0.49), Vector3(0.035, 0.74, 0.04)], [Vector3(1.62, 0.62, -0.49), Vector3(0.035, 0.74, 0.04)], [Vector3(1.15, 0.62, -0.49), Vector3(0.02, 0.7, 0.03)]]:
-		MeshKit.add(self, MeshKit.rounded_box(f[1], 0.004), MeshKit.mat(Color(0.16, 0.15, 0.14), 0.7), f[0])
+		MeshKit.add(room_root, MeshKit.rounded_box(f[1], 0.004), MeshKit.mat(Color(0.16, 0.15, 0.14), 0.7), f[0])
 	var moon := DirectionalLight3D.new(); moon.light_color = Color(0.55, 0.65, 0.9); moon.light_energy = 0.12; moon.rotation_degrees = Vector3(-30, 140, 0); moon.shadow_enabled = quality != "low"
-	add_child(moon)
-	_esd_mat()
-	_lamp()
-	_drawers()
-	_props()
+	room_root.add_child(moon)
 	_pegboard()
 	_shelf()
 
@@ -308,7 +347,7 @@ func _esd_mat() -> void:
 	img.generate_mipmaps()   # minified without mips the mat print sparkles
 	var tex := ImageTexture.create_from_image(img)
 	var m := MeshKit.mat(Color.WHITE, 0.78, 0.0, {"normal": 0.25})
-	m.albedo_texture = tex; m.uv1_scale = Vector3(1, 1, 1)
+	m.albedo_texture = tex; m.uv1_scale = Vector3(1, 1, 1); mat_top = m
 	var mat_mesh := MeshKit.rounded_box(Vector3(0.66, 0.003, 0.46), 0.0012, 2)
 	MeshKit.add(self, mat_mesh, m, Vector3(0, 0.0015, 0.07))
 	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(3.2, 3.2, 3.2)
@@ -416,7 +455,7 @@ func _props() -> void:
 		MeshKit.add(self, MeshKit.tube(PackedVector3Array([Vector3(0.18, 0.004, 0.27), Vector3(0.30, 0.004 + 0.0, 0.27 + s * 0.006)]), 0.0016, 6), MeshKit.m("steel"))
 
 func _shelf() -> void:
-	var sh := Node3D.new(); sh.position = Vector3(0.62, 0.40, -0.43); add_child(sh)
+	var sh := Node3D.new(); sh.position = Vector3(0.62, 0.40, -0.43); room_root.add_child(sh)
 	MeshKit.add(sh, MeshKit.rounded_box(Vector3(0.6, 0.018, 0.16), 0.003), MeshKit.mat(Color(0.30, 0.22, 0.15), 0.6, 0.0, {"normal": 0.4}))
 	var items := [["RADIO", Vector3(0.16, 0.10, 0.08), Color(0.42, 0.30, 0.20)], ["SYNTH", Vector3(0.18, 0.05, 0.10), Color(0.15, 0.16, 0.18)], ["CHARGER", Vector3(0.06, 0.07, 0.05), Color(0.85, 0.85, 0.83)], ["LED STRIP", Vector3(0.09, 0.04, 0.09), Color(0.20, 0.22, 0.25)]]
 	var x := -0.26
@@ -430,7 +469,7 @@ func _shelf() -> void:
 		x += sz.x * 0.5 + 0.03
 
 func _pegboard() -> void:
-	var pb := Node3D.new(); pb.position = Vector3(-0.3, 0.46, -0.49); add_child(pb)
+	var pb := Node3D.new(); pb.position = Vector3(-0.3, 0.46, -0.49); room_root.add_child(pb)
 	var pbm := MeshKit.mat(Color(0.22, 0.2, 0.17), 0.8, 0.0, {"normal": 0.3})
 	MeshKit.add(pb, MeshKit.rounded_box(Vector3(1.2, 0.6, 0.012), 0.002), pbm)
 	var holes := MultiMesh.new(); holes.transform_format = MultiMesh.TRANSFORM_3D
@@ -885,6 +924,7 @@ func _title_still(on: bool) -> void:
 
 func _after_open() -> void:
 	_title_still(false)
+	_room_for_job()
 	hover_tip = ""; _pick_hl = {}; _pad_tip_shown = false   # 0.6: the last ticket's tip stayed on the rail into the next job
 	for c in board_root.get_children(): c.queue_free()
 	parts3d.clear(); wires3d.clear(); _sig_parts = ""; _sig_wires = ""; last_failure = {}

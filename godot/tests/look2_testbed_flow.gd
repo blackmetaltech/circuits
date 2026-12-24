@@ -141,6 +141,14 @@ func _run() -> void:
 		wb.backend.step(0.05); await process_frame
 	var at5: bool = bool(wb.backend.frame.get("parts", []).any(func(p): return p.has("relay") and bool(p.relay.get("operated", false))))
 	ok(not at2 and at5, "break 470 uF: the relay is still out at 2.5 s and in by 5.5 s (Ravi: 4.22 s; out %s, in %s)" % [str(not at2), str(at5)])
+	# 0.9: six more devices, each loads with its reference fix, runs with nothing burnt, and takes both its breaks; each stands in its own room
+	for id: String in ["flash", "arcade", "bench_supply", "synth", "mic", "generator"]:
+		for k: Dictionary in Testbed.device(id).breaks:
+			ok(Testbed.load_device(wb, id) and wb.room_id == str(Testbed.device(id).room), "%s loads, in its room (%s)" % [id, wb.room_id])
+			await _power_and_run(20)
+			ok(_smoked_ids().is_empty(), "%s runs with nothing burnt" % id)
+			ok(Testbed.apply_break(wb, str(k.id)), "%s takes the break %s (%s)" % [id, str(k.id), wb.note.left(60)])
+			Testbed.set_running(wb, true); await _frames(10)
 	# pause and step
 	Testbed.load_device(wb, "torch"); await _power_and_run(30)
 	Testbed.set_running(wb, false); await _frames(2)

@@ -26,6 +26,15 @@ test card (a shader) and the discharge tools. Kenney and Quaternius packs were n
 | `Kalam-Regular.ttf` | Google Fonts | SIL OFL 1.1 (`OFL-Kalam.txt`) |
 | `ShareTechMono-Regular.ttf` | Google Fonts | SIL OFL 1.1 (`OFL-ShareTechMono.txt`) |
 
+## Rooms (`godot/look2/rooms.gd`, branch claude/3d-pass)
+Made for this game by scripts in `tools/forge/`; nothing downloaded.
+| File | Source |
+|---|---|
+| `look2/assets/rooms/*.glb` | modelled by `tools/forge/room_props.py` (Blender as a Python module) |
+| `look2/assets/views/neon.jpg`, `orbit.jpg` | painted by `tools/forge/views.py` |
+| `look2/assets/views/valley.jpg`, `lagoon.jpg` | screenshots of our own game GRID (levels L04 and L01) |
+| `look2/assets/tex/pine_diff_1k.jpg` | the CC0 `wood_table_001` picture recoloured |
+
 ## Sound (both looks, `godot/stall/stall_sfx.gd`)
 No audio files. Every cue is synthesised at run time from a short recipe of sine, triangle, square and noise sweeps (`StallSfx.RECIPES`),
 written for this game; nothing is sampled or downloaded, so there is no third-party licence. The new look (0.4.0) plays the same

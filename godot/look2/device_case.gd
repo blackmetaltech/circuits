@@ -75,6 +75,12 @@ const TESTBED := {
 	"tb-charger": ["VOLTEX", "PHONE CHARGER  230 V IN  5 V", Color(0.93, 0.93, 0.91), Color(0.20, 0.45, 0.85)],
 	"tb-dimmer": ["LUMINA", "LAMP DIMMER  12 V LED", Color(0.36, 0.25, 0.16), Color(0.92, 0.80, 0.55)],
 	"tb-relay_timer": ["TIMEX-R", "RELAY TIMER  12 V  2 S", Color(0.18, 0.30, 0.22), Color(0.92, 0.60, 0.12)],
+	"tb-flash": ["OPTIKA", "FLASH TIMER  10 V  1 S", Color(0.12, 0.12, 0.13), Color(0.80, 0.80, 0.78)],
+	"tb-arcade": ["COIN-OP", "BUTTON BOARD  5 V", Color(0.42, 0.06, 0.08), Color(0.98, 0.78, 0.16)],
+	"tb-bench_supply": ["STEADY", "SUPPLY  9 V IN  3.3 V OUT", Color(0.70, 0.71, 0.70), Color(0.16, 0.50, 0.34)],
+	"tb-synth": ["ORBIT 1", "PREAMP  9 V  LINE IN", Color(0.16, 0.13, 0.22), Color(0.95, 0.45, 0.20)],
+	"tb-mic": ["VOCE", "MIC PREAMP  12 V", Color(0.14, 0.20, 0.30), Color(0.75, 0.78, 0.82)],
+	"tb-generator": ["WAVEFORM", "GENERATOR  1 KHZ", Color(0.50, 0.52, 0.48), Color(0.86, 0.36, 0.14)],
 }
 
 ## Cases whose colour is strong enough to blow out in the lamp (1-4 orange, 6-1 red, 3-2 magenta, 3-3 lime): value 60 %, roughness 0.8.

@@ -2,6 +2,11 @@
 
 All notable changes to CIRCUITS (called NODE until v0.1.0). The release workflow publishes the section whose heading contains `[x.y.z]`.
 
+## Unreleased · rooms and devices (branch `claude/3d-pass`)
+### Added
+- Four rooms besides the workshop, each with its own light, bench top, view and things standing about: a field station on an island, a log cabin over a mountain valley, a repair stall on a night market street in the rain, and the electronics rack of an orbital station. The room changes with the chapter; Settings has a Room line that keeps one for every job.
+- The testbed has twelve devices. New: camera flash timer, arcade button, adjustable supply, synth preamp, microphone preamp and function generator, each with two ways to break it. Each device stands in a room of its own.
+
 ## Unreleased · interface pass (branch `claude/ui-pass`)
 The 2D interface says less at once. Nothing about the bench, the engine or the jobs changed.
 

@@ -627,7 +627,7 @@ func _title() -> void:
 		var fill := Control.new(); fill.custom_minimum_size = Vector2(0, 12 if not phone else 2); v.add_child(fill)
 		v.add_child(list)
 		if cont != "": _row(list, "Jobs", "The next open job" if not phone else "", func(): bench.start_job()).name = "Jobs"
-		_row(list, "Testbed", "Six devices to break" if not phone else "", func(): Testbed.load_device(bench, "torch"))
+		_row(list, "Testbed", "Twelve devices to break" if not phone else "", func(): Testbed.load_device(bench, "torch"))
 		_row(list, "Free bench", "Any part, any instrument" if not phone else "", func(): bench.start_free())
 		_row(list, "Settings", "", func(): title_settings = true; _rebuild())
 		if not BenchMobile.is_mobile(): _row(list, "Quit", "", func(): bench.get_tree().quit())   # a phone app is left with Home or Back, which asks first
@@ -642,6 +642,7 @@ func _title() -> void:
 			var qq: String = q
 			var qb := _ghost(grow, qq.capitalize(), func(): bench.set_quality_saved(qq), false, bench.quality == qq); qb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			if first == null or bench.quality == qq: first = qb
+		_row(list, "Room", "By chapter" if bench.room_pick == "" else str(BenchRoom.info(bench.room_pick).name), func(): bench.pick_room(_next_room()), dim if bench.room_pick == "" else AMBER).name = "RoomKey"
 		_row(list, "Sound", "On" if bench.sfx.enabled else "Off", func(): bench.set_sound(not bench.sfx.enabled), AMBER if bench.sfx.enabled else dim).name = "SoundKey"
 		_row(list, "Cute parts", "On" if bench.cute else "Off", func(): bench.set_cute(not bench.cute), AMBER if bench.cute else dim).name = "CuteKey"
 		# export, import and snapshots of every save (the BLACKMETAL kit's panel; the classic stall's settings page has the same key)
@@ -654,6 +655,11 @@ func _title() -> void:
 		_ghost(v, "Back", func(): title_settings = false; _rebuild())
 	first.call_deferred("grab_focus")
 	_lab(v, "v%s" % str(ProjectSettings.get_setting("application/config/version", "")), 15, Color(0.56, 0.60, 0.65), f_mono)
+
+## The Room line steps through: a room for each chapter, then each room for every job.
+func _next_room() -> String:
+	var ids := [""]; for r: Dictionary in BenchRoom.ROOMS: ids.append(r.id)
+	return ids[(ids.find(bench.room_pick) + 1) % ids.size()]
 
 ## 0.5 testbed: the loaded device, its breaks, time controls. Every button is an edit or an engine call the player could make by
 ## hand; the card only gathers them.

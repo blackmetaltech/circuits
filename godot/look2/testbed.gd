@@ -7,21 +7,21 @@ extends RefCounted
 ## happens next. Numbers in the notes are the engine's own (5-1's 2000 V kick, 1-1's 604 mA), quoted from its tests.
 
 const DEVICES := [
-	{"id": "torch", "ticket": "1-1", "name": "Pocket torch", "what": "A 9 V battery lights a red LED through a 470 ohm resistor.",
+	{"id": "torch", "room": "cabin", "ticket": "1-1", "name": "Pocket torch", "what": "A 9 V battery lights a red LED through a 470 ohm resistor.",
 		"breaks": [
 			{"id": "bridge", "name": "Wire across the resistor", "what": "The LED sits straight on 9 V. Watch its current.",
 				"do": [["wire", [2, 5], [6, 5]]]},
 			{"id": "small_r", "name": "Swap in 47 ohm", "what": "Ten times the current through the LED.",
 				"do": [["value_at", 2, 5, 47]]},
 		]},
-	{"id": "station", "ticket": "2-1", "name": "Weather station input", "what": "A divider brings 9 V down to 3.3 V for the ADC, with the ADC's 10 kilohm attached.",
+	{"id": "station", "room": "lagoon", "ticket": "2-1", "name": "Weather station input", "what": "A divider brings 9 V down to 3.3 V for the ADC, with the ADC's 10 kilohm attached.",
 		"breaks": [
 			{"id": "unloaded", "name": "Fit the builder's divider", "what": "5.6k over 3.3k: right with nothing attached, low with the ADC on it.",
 				"do": [["value_at", 4, 2, 5600], ["value_at", 8, 4, 3300]]},
 			{"id": "short_top", "name": "Short the top resistor", "what": "The ADC input sees the whole supply.",
 				"do": [["wire", [4, 2], [8, 2]]]},
 		]},
-	{"id": "fan", "ticket": "5-1", "name": "Fan driver", "what": "A 5 V pin switches a 12 V fan through a transistor, with a diode across the fan.",
+	{"id": "fan", "room": "lagoon", "ticket": "5-1", "name": "Fan driver", "what": "A 5 V pin switches a 12 V fan through a transistor, with a diode across the fan.",
 		"breaks": [
 			{"id": "no_diode", "name": "Remove the flyback diode", "what": "When the transistor turns off, the fan's coil kicks back. Watch the scope.",
 				"do": [["delete", "1n4007"]]},
@@ -29,26 +29,69 @@ const DEVICES := [
 				"do": [["delete", "res-cf"], ["wire", [4, 7], [8, 7]]]},
 		]},
 	# 0.6 (D-testbed-06): the phone charger stage that 0.5 cut, and two everyday devices loaded on a host ticket's bench
-	{"id": "charger", "ticket": "4-1", "safety": true, "name": "Phone charger stage", "what": "Mains through a transformer, a bridge of four diodes and a 1000 µF capacitor: smooth DC for the phone.",
+	{"id": "charger", "room": "workshop", "ticket": "4-1", "safety": true, "name": "Phone charger stage", "what": "Mains through a transformer, a bridge of four diodes and a 1000 µF capacitor: smooth DC for the phone.",
 		"breaks": [
 			{"id": "no_cap", "name": "Remove the smoothing capacitor", "what": "The bridge alone gives bumps at 100 Hz, not DC. Watch the scope.",
 				"do": [["delete", "cap-el"]]},
 			{"id": "one_diode", "name": "Lose one diode", "what": "Half the bridge is gone: one bump every 20 ms instead of 10.",
 				"do": [["delete", "1n4007"]]},
 		]},
-	{"id": "dimmer", "ticket": "5-2", "board": "dimmer", "name": "Lamp dimmer", "what": "The knob sets a voltage; a transistor and a 10 ohm resistor turn it into current for the LED strip. Wheel over the knob.",
+	{"id": "dimmer", "room": "market", "ticket": "5-2", "board": "dimmer", "name": "Lamp dimmer", "what": "The knob sets a voltage; a transistor and a 10 ohm resistor turn it into current for the LED strip. Wheel over the knob.",
 		"breaks": [
 			{"id": "short_re", "name": "Short the emitter resistor", "what": "Nothing holds the current down now. The transistor turns fully on and only the strip limits it: about 0.28 A, more than the 0.22 A the knob gives at its top.",
 				"do": [["wire", [18, 12], [22, 12]]]},
 			{"id": "wiper_off", "name": "Wiper wire off", "what": "The base floats: the strip goes dark whatever the knob says.",
 				"do": [["unwire_at", [10, 8]]]},
 		]},
-	{"id": "relay_timer", "ticket": "1-3", "board": "relay_timer", "name": "Relay timer", "what": "4.7 k charges 220 µF; a transistor follows it; at 40 mA, about 2 s after power-on, the relay clicks and switches the heater on.",
+	{"id": "relay_timer", "room": "cabin", "ticket": "1-3", "board": "relay_timer", "name": "Relay timer", "what": "4.7 k charges 220 µF; a transistor follows it; at 40 mA, about 2 s after power-on, the relay clicks and switches the heater on.",
 		"breaks": [
 			{"id": "no_cap", "name": "Remove the capacitor", "what": "Nothing to charge: the relay clicks at once.",
 				"do": [["delete", "cap-el"]]},
 			{"id": "big_c", "name": "Swap 220 µF for 470 µF", "what": "About twice the capacitance, so about twice the wait: the relay clicks at about 4.2 s instead of 2 s.",
 				"do": [["value_at", 6, 6, 0.00047]]},
+		]},
+	# 0.9: six more, each a job's own board with its reference fix built (src/engine/testbed09.test.ts holds the numbers)
+	{"id": "flash", "ticket": "3-1", "room": "workshop", "name": "Camera flash timer", "what": "A 10 kilohm resistor fills a 100 µF capacitor. After about a second it is 63 % full, and the ready light comes on.",
+		"breaks": [
+			{"id": "small_c", "name": "Fit 22 µF", "what": "Less to fill, so the light comes on after about 0.2 s, long before the flash is ready.",
+				"do": [["value_at", 14, 4, 0.000022]]},
+			{"id": "short_r", "name": "Wire across the resistor", "what": "Nothing slows the charge now: the capacitor is full at once.",
+				"do": [["wire", [4, 2], [8, 2]]]},
+		]},
+	{"id": "arcade", "ticket": "3-2", "room": "market", "name": "Arcade button", "what": "The button's contact chatters for about 2 ms on every press. The capacitor smooths that into one clean press.",
+		"breaks": [
+			{"id": "no_cap", "name": "Remove the capacitor", "what": "Every bounce of the contact reaches the game as a press of its own. Watch the scope.",
+				"do": [["delete", "cap-cer"]]},
+			{"id": "slow", "name": "Fit 1 µF", "what": "Three times the capacitance: still clean, but the game feels the button late.",
+				"do": [["value_at", 14, 9, 0.000001]]},
+		]},
+	{"id": "bench_supply", "ticket": "4-4", "room": "lagoon", "name": "Adjustable supply", "what": "An LM317 holds 1.25 V across one resistor. The second resistor lifts that to 3.30 V at the output.",
+		"breaks": [
+			{"id": "no_r2", "name": "Lift the lower resistor", "what": "Nothing holds the ADJ pin down. The output climbs from 3.3 V to about 7 V, and a 3.3 V board on it would be dead.",
+				"do": [["delete_at", 4, 12]]},
+			{"id": "short_r2", "name": "Short the lower resistor", "what": "ADJ sits at ground, so only the chip's own 1.25 V is left.",
+				"do": [["wire", [4, 12], [8, 12]]]},
+		]},
+	{"id": "synth", "ticket": "5-4", "room": "market", "name": "Synth preamp", "what": "One transistor turns the synth's 0.1 V into about 1 V. Two resistors hold the base at the right voltage, and the emitter resistor fixes the gain.",
+		"breaks": [
+			{"id": "short_re", "name": "Short the emitter resistor", "what": "Nothing limits the gain. The output slams between 0.1 V and 7.9 V at the collector: that is fuzz.",
+				"do": [["wire", [12, 11], [12, 15]]]},
+			{"id": "no_bias", "name": "Remove the lower bias resistor", "what": "The base is pulled too high, the transistor stays full on, and the music is gone.",
+				"do": [["delete_at", 8, 9]]},
+		]},
+	{"id": "mic", "ticket": "6-1", "room": "station", "name": "Microphone preamp", "what": "An op-amp turns the microphone's 10 mV into 470 mV. The gain is 470 k over 10 k, and nothing else in the chip matters.",
+		"breaks": [
+			{"id": "no_rf", "name": "Remove the feedback resistor", "what": "With no way back from the output, the op-amp swings from one end to the other, 10.5 V either way.",
+				"do": [["delete_at", 7, 4]]},
+			{"id": "low_gain", "name": "Swap 470 k for 47 k", "what": "A tenth of the resistance, a tenth of the gain: 46 mV out.",
+				"do": [["value_at", 7, 4, 47000]]},
+		]},
+	{"id": "generator", "ticket": "6-6", "room": "station", "name": "Function generator", "what": "An op-amp and a 22 nF capacitor add up a square wave as it goes, and the sum is a triangle of 2 V.",
+		"breaks": [
+			{"id": "no_rf", "name": "Remove the resistor across the capacitor", "what": "The square carries 50 mV of DC. With nothing to drain it, the capacitor adds that up too and the triangle slides down to -10.5 V.",
+				"do": [["delete_at", 7, 2]]},
+			{"id": "big_c", "name": "Fit 47 nF", "what": "About twice the capacitance, so about half the triangle: 0.96 V.",
+				"do": [["value_at", 7, 4, 0.000000047]]},
 		]},
 ]
 
@@ -119,6 +162,11 @@ static func apply_break(wb, brk: String) -> bool:
 					for p in b.parts: if str(p.partId) == str(step[1]): uid = str(p.uid); break
 					if uid == "": ok = false
 					else: b.delete_part(uid)
+				"delete_at":   # the part whose origin pad is (x, y) comes off
+					var du := ""
+					for p in b.parts: if int(p.get("x", -1)) == int(step[1]) and int(p.get("y", -1)) == int(step[2]): du = str(p.uid)
+					if du == "": ok = false
+					else: b.delete_part(du)
 				"place": ok = bool(b.place({"partId": step[1], "value": step[2], "variant": step[3], "kind": "R"}, int(step[4]), int(step[5]), int(step[6])).get("ok", false)) and ok
 				"unwire_at":   # the wire with an end on pad (x, y) comes off
 					var wid := ""
