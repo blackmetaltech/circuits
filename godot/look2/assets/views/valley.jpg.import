@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ctwflv72rhvxa"
-path="res://.godot/imported/valley.jpg-e0bf8ae3e0a89e61941522ef3cebf380.ctex"
+path.s3tc="res://.godot/imported/valley.jpg-e0bf8ae3e0a89e61941522ef3cebf380.s3tc.ctex"
+path.etc2="res://.godot/imported/valley.jpg-e0bf8ae3e0a89e61941522ef3cebf380.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://look2/assets/views/valley.jpg"
-dest_files=["res://.godot/imported/valley.jpg-e0bf8ae3e0a89e61941522ef3cebf380.ctex"]
+dest_files=["res://.godot/imported/valley.jpg-e0bf8ae3e0a89e61941522ef3cebf380.s3tc.ctex", "res://.godot/imported/valley.jpg-e0bf8ae3e0a89e61941522ef3cebf380.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
