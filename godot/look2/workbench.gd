@@ -439,12 +439,12 @@ func _props() -> void:
 		MeshKit.add(spool, fl, MeshKit.mat(Color(0.75, 0.2, 0.12), 0.5), Vector3(0, yy, 0))
 	var core := CylinderMesh.new(); core.top_radius = 0.022; core.bottom_radius = 0.022; core.height = 0.036
 	MeshKit.add(spool, core, MeshKit.m("solder"), Vector3(0, 0.022, 0))
-	# mug
+	# mug: thrown in one piece, a foot, a wall, a rounded lip, and the hollow inside
 	var mug := Node3D.new(); mug.position = Vector3(-0.42, 0, 0.30); add_child(mug)
-	var mb := CylinderMesh.new(); mb.top_radius = 0.042; mb.bottom_radius = 0.04; mb.height = 0.1; mb.radial_segments = 32
-	MeshKit.add(mug, mb, MeshKit.mat(Color(0.18, 0.2, 0.22), 0.35, 0.0, {"clearcoat": 0.6}), Vector3(0, 0.05, 0))
-	var tea := CylinderMesh.new(); tea.top_radius = 0.038; tea.bottom_radius = 0.038; tea.height = 0.002
-	MeshKit.add(mug, tea, MeshKit.mat(Color(0.18, 0.09, 0.04), 0.1), Vector3(0, 0.092, 0))
+	var prof := PackedVector2Array([Vector2(0.0, 0.004), Vector2(0.030, 0.004), Vector2(0.032, 0.0), Vector2(0.036, 0.0), Vector2(0.0395, 0.004), Vector2(0.041, 0.012), Vector2(0.041, 0.0965), Vector2(0.0403, 0.0990), Vector2(0.0388, 0.1), Vector2(0.0373, 0.0990), Vector2(0.0366, 0.0965), Vector2(0.0364, 0.014), Vector2(0.032, 0.008), Vector2(0.0, 0.007)])
+	MeshKit.add(mug, MeshKit.lathe(prof, 48), MeshKit.mat(Color(0.18, 0.2, 0.22), 0.35, 0.0, {"clearcoat": 0.6}))
+	var tea := CylinderMesh.new(); tea.top_radius = 0.0368; tea.bottom_radius = 0.0368; tea.height = 0.002
+	MeshKit.add(mug, tea, MeshKit.mat(Color(0.18, 0.09, 0.04), 0.1), Vector3(0, 0.080, 0))
 	var handle := PackedVector3Array()
 	for i in 13:
 		var a := -PI / 2 + PI * float(i) / 12.0

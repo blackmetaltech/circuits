@@ -184,6 +184,18 @@ static func tube(pts_in: PackedVector3Array, radius: float, sides := 10, caps :=
 	am.set_meta("path", pts); am.set_meta("radius", radius)   # 0.7: the centre line, for the wire check (tests/look2_wires_flow.gd)
 	return am
 
+## A turned shape: the profile (radius, height), walked with the surface on its right-hand side going out and up, spun round the y axis.
+static func lathe(prof: PackedVector2Array, sides := 40) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var n := prof.size(); var nr := PackedVector2Array()
+	for i in n:
+		var t := (prof[mini(i + 1, n - 1)] - prof[i]).normalized() + (prof[i] - prof[maxi(i - 1, 0)]).normalized(); nr.append(Vector2(t.y, -t.x).normalized())
+	for i in n - 1:
+		for k in sides:
+			for q: Vector2i in [Vector2i(i, k), Vector2i(i, k + 1), Vector2i(i + 1, k), Vector2i(i, k + 1), Vector2i(i + 1, k + 1), Vector2i(i + 1, k)]:
+				var a := TAU * (q.y % sides) / sides; var c := cos(a); var s := sin(a); var p := prof[q.x]; var m := nr[q.x]
+				st.set_normal(Vector3(m.x * c, m.y, m.x * s)); st.set_uv(Vector2(float(q.y) / sides * 4.0, float(q.x) / (n - 1) * 2.0)); st.add_vertex(Vector3(p.x * c, p.y, p.x * s))
+	st.generate_tangents(); return st.commit()
+
 ## Round off a Manhattan polyline's corners (radius rad, steps per corner) so wires and leads bend like real wire.
 static func round_corners(pts: PackedVector3Array, rad: float, steps := 4) -> PackedVector3Array:
 	if pts.size() < 3: return pts
