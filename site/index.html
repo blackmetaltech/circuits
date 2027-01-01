@@ -30,10 +30,10 @@
 <main>
 <section class="hero wrap" id="top">
   <div class="hero-text">
-    <p class="kicker">A repair bench game</p>
+    <p class="kicker">Electronics repair simulator</p>
     <h1>CIRCUITS</h1>
-    <p class="tag-line">Fix broken electronics on your own bench.</p>
-    <p class="lede">Customers bring broken devices. You open the case, measure, find the faulty part, fix it and hand it back. A circuit simulator sets every number you read.</p>
+    <p class="tag-line">Fix broken electronics on your own workbench.</p>
+    <p class="lede">Customers drop off dead gadgets with a repair ticket. Pop the case open, probe it with your meter and scope, swap the bad part, and hand it back. Every reading comes from a live circuit solver.</p>
     <p class="cta"><a class="btn go" id="dl-main" href="https://github.com/blackmetaltech/circuits/releases/latest"><b id="dl-main-label">Download v0.8.0</b><span id="dl-main-sub">Linux, Windows, macOS, Android · free</span></a> <a class="btn" href="wiki/">Wiki</a></p>
   </div>
   <figure class="screen hero-clip">
@@ -41,23 +41,23 @@
       <source src="assets/job-loop.webm" type="video/webm">
       <source src="assets/job-loop.mp4" type="video/mp4">
     </video>
-    <figcaption>One job, start to finish: a camera flash that fires too soon.</figcaption>
+    <figcaption>A full repair from ticket to pass: a camera flash firing way too early.</figcaption>
   </figure>
 </section>
 
 <section class="band" id="job">
   <div class="wrap">
-    <h2>How a job goes</h2>
-    <p class="sub">Every job has a paper ticket: what the customer says, what the bench will test, and what it pays.</p>
+    <h2>How a job works</h2>
+    <p class="sub">Each job comes with a paper ticket listing the customer's complaint, what the bench test checks, and what it pays.</p>
     <ol class="steps">
       <li><figure class="screen"><img src="assets/step-arrives.jpg" alt="A camera flash sits closed on the bench next to its repair ticket" width="960" height="540" loading="lazy"></figure>
-        <p><b>The device arrives.</b> Read the ticket. The customer waits at the counter.</p></li>
+        <p><b>Take the ticket.</b> See what's broken while the customer waits at the counter.</p></li>
       <li><figure class="screen"><img src="assets/step-measure.jpg" alt="The meter reads 2.76 V at the weather station's output, below the 3.3 V it should give" width="960" height="540" loading="lazy"></figure>
-        <p><b>Open it and measure.</b> Put the meter or the scope on it before you change anything.</p></li>
+        <p><b>Open it and probe.</b> Check voltages and waveforms with the meter and scope before swapping parts blindly.</p></li>
       <li><figure class="screen"><img src="assets/step-fix.jpg" alt="Top view of the flash board in its open case after the timing capacitor was changed" width="960" height="540" loading="lazy"></figure>
-        <p><b>Fix it.</b> Swap the wrong value, add the missing part, rewire. Then run the bench test.</p></li>
+        <p><b>Make the fix.</b> Swap wrong values, replace blown components, or rewire the board, then hit bench test.</p></li>
       <li><figure class="screen"><img src="assets/step-pass.jpg" alt="Top view after a pass: current beads on the wires and the ticket stamped passed" width="1280" height="720" loading="lazy"></figure>
-        <p><b>Hand it back.</b> Pass first time and the customer tips. A burnt part comes out of your pay.</p></li>
+        <p><b>Collect your pay.</b> Nail it on the first try for a tip — burn a part and the replacement comes out of your cut.</p></li>
     </ol>
   </div>
 </section>
@@ -66,7 +66,7 @@
   <div class="wrap split">
     <div>
       <h2>The testbed</h2>
-      <p class="sub">Six working devices to take apart. Probe them live, break them on purpose, then pause and step time to see what happened.</p>
+      <p class="sub">Six working circuits you can poke, probe, and intentionally break. Pause and step time to see what happens when you yank a flyback diode or overload a divider.</p>
       <ul class="devices">
         <li><img src="assets/tb-torch.jpg" alt="" width="240" height="240" loading="lazy"><b>Pocket torch</b><span>An LED, a resistor, a 9 V battery.</span></li>
         <li><img src="assets/tb-station.jpg" alt="" width="240" height="240" loading="lazy"><b>Weather station input</b><span>A divider feeding an ADC.</span></li>
@@ -115,8 +115,8 @@
 
 <section class="band dark" id="repairs">
     <div class="wrap">
-      <h2>Repairs on old gadgets</h2>
-      <p class="sub">Seven jobs on things people still love, each with one fault: a cassette player, a CD player, a television, a boombox, a handheld game, a video recorder and a pager. Measure before you replace anything.</p>
+      <h2>Vintage gadget repairs</h2>
+      <p class="sub">Seven standalone repair jobs — cassette player, CD player, CRT TV, boombox, handheld game, VCR, and pager — each with a single real fault to track down.</p>
       <ol class="tickets repairs">
         <li class="tk"><img src="assets/rep-R-4.jpg" alt="The boombox repair fixed: the open coupling capacitor replaced, both speakers play, the scope shows a clean sine" width="1280" height="720" loading="lazy"><div><p class="tk-no">R-4</p><h3>Boombox</h3><p>One speaker is silent. Trace the signal against the good channel to the open coupling capacitor.</p></div></li>
         <li class="tk"><img src="assets/rep-R-5.jpg" alt="The handheld game repair fixed: the lit game screen above its board, with the new battery spring" width="1280" height="720" loading="lazy"><div><p class="tk-no">R-5</p><h3>Handheld game</h3><p>It dims and restarts when the sound comes on. A corroded battery spring drops volts under load.</p></div></li>
@@ -139,29 +139,29 @@
 <section class="band" id="download">
   <div class="wrap">
     <h2>Download</h2>
-    <p class="sub">Free. Unzip and play. Six chapters, 30 jobs and seven repair jobs are built; chapters 7 and 8 are planned.</p>
+    <p class="sub">Free — unzip and play. Includes six chapters (30 jobs), seven vintage gadget repairs, the testbed, and the free bench. Chapters 7 and 8 are on the roadmap.</p>
     <div class="platforms">
       <a class="plat" id="dl-linux" href="https://github.com/blackmetaltech/circuits/releases/latest"><b>Linux</b><span>x86_64 · tar.gz</span></a>
       <a class="plat" id="dl-windows" href="https://github.com/blackmetaltech/circuits/releases/latest"><b>Windows</b><span>x64 · zip</span></a>
       <a class="plat" id="dl-macos" href="https://github.com/blackmetaltech/circuits/releases/latest"><b>macOS</b><span>Apple silicon and Intel · zip</span></a>
       <a class="plat" id="dl-android" href="https://github.com/blackmetaltech/circuits/releases/download/v0.8.0/CIRCUITS-0.8.0-android-debug.apk"><b>Android (APK)</b><span>v0.8.0 · debug-signed</span></a>
     </div>
-    <p class="small">Android: allow installing from unknown sources, then open the APK. It is signed with a debug key. All builds and checksums: <a href="https://github.com/blackmetaltech/circuits/releases/latest">releases on GitHub</a>. <span id="dl-ver"></span></p>
+    <p class="small">Android: allow installing from unknown sources, then open the APK (signed with a debug key). All builds and checksums are on <a href="https://github.com/blackmetaltech/circuits/releases/latest">GitHub Releases</a>. <span id="dl-ver"></span></p>
   </div>
 </section>
 
 <section class="band dark" id="wiki">
   <div class="wrap wiki-cta">
     <div>
-      <h2>The wiki</h2>
-      <p class="sub">Every job, what the bench tests before it pays, the parts in each box, and the controls.</p>
+      <h2>Player wiki</h2>
+      <p class="sub">Every job, bench test criteria, parts catalog, and controls.</p>
     </div>
     <a class="btn go" href="wiki/">Open the wiki</a>
   </div>
 </section>
 </main>
 
-<footer class="foot wrap"><p>From <a href="https://blackmetal.tech">blackmetal.tech</a>, a small house that replaces textbooks with games. <a href="https://github.com/blackmetaltech/circuits">Source on GitHub</a>.</p></footer>
+<footer class="foot wrap"><p>Made by <a href="https://blackmetal.tech">blackmetal.tech</a>. <a href="https://github.com/blackmetaltech/circuits">Source on GitHub</a>.</p></footer>
 <script src="app.js" defer></script>
 </body>
 </html>

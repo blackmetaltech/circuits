@@ -1,12 +1,12 @@
 keys,en
-NODE_TAGLINE,Build it · measure it · understand it
-NODE_BLURB,"Customers bring broken circuits to your repair stall. Wire up a fix on the bench, power it on and read the scope."
+NODE_TAGLINE,Electronics repair bench · probe, fix, and test
+NODE_BLURB,"Customers drop off broken electronics at your bench. Open them up, probe with your meter and scope, swap the bad part, and test it live."
 MODE_LEARNER,LEARNER
-MODE_LEARNER_DESC,"New to circuits · the bench explains itself"
+MODE_LEARNER_DESC,"New to electronics · guided hints along the way"
 MODE_ENGINEER,ENGINEER
-MODE_ENGINEER_DESC,"I know the basics · fewer hints, same physics"
+MODE_ENGINEER_DESC,"Know the basics · fewer hints, same circuit solver"
 MODE_SANDBOX,SANDBOX
-MODE_SANDBOX_DESC,Just give me the bench
+MODE_SANDBOX_DESC,Open workbench · build freely
 DOCK_LEVEL,TICKET
 DOCK_CODEX,CODEX
 TICK_BUTTON,NEXT ▶

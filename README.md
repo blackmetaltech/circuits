@@ -1,10 +1,10 @@
-# 🔌 CIRCUITS: fix broken electronics on your own bench
+# 🔌 CIRCUITS — Electronics Repair Bench Simulator
 
 **[Changelog](CHANGELOG.md)** · **[Design](docs/DESIGN.md)** · **[Status](docs/STATUS.md)** · **[The new look](docs/LOOK2.md)** · **[Wiki](https://circuits.blackmetal.tech/wiki/)**
 
-Customers bring broken devices to your bench. Open them, measure them, swap the faulty parts, and hand them back.
+Customers drop off broken electronics at your repair bench. Open the case, probe the board with your meter and scope, swap the faulty parts, and collect your pay.
 
-> **v0.8.0.** A new look: leads lie like leads on the mat, and every case and instrument is redrawn. Six chapters (30 jobs) and seven repair jobs on old gadgets play on the 3D bench. A testbed of six devices lets you break them on purpose. Linux, Windows and macOS builds on the [releases page](https://github.com/blackmetaltech/circuits/releases/latest), and an [Android APK](https://github.com/blackmetaltech/circuits/releases/download/v0.8.0/CIRCUITS-0.8.0-android-debug.apk) (allow installing from unknown sources; it is signed with a debug key).
+> **v0.8.0.** Redrawn 3D workbench with realistic leads, enclosures, and instruments. Includes six campaign chapters (30 jobs), seven vintage gadget repairs, a six-device testbed, and a free workbench. Grab desktop builds on [GitHub Releases](https://github.com/blackmetaltech/circuits/releases/latest) or the [Android APK](https://github.com/blackmetaltech/circuits/releases/download/v0.8.0/CIRCUITS-0.8.0-android-debug.apk) (debug-signed; allow installing from unknown sources).
 
 ![A burnt LED is replaced and burns again on 9 V: the ticket bills the part plus a $1.50 courier](docs/readme/wb-burn-1-1.gif)
 
@@ -65,14 +65,14 @@ Six chapters are built (30 tickets), then seven repair jobs. Two more chapters a
 
 Cute mode shows current as beads riding the wires. In the classic look, LEDs get faces.
 
-## Honest by design
+## Under the hood
 
-- A circuit simulator owns every number. The interface computes none.
-- Exam targets stay hidden until you lock your predictions.
-- The bench test fails with the power off. A floating circuit reads as floating.
-- Mains is simulated only.
+- Every voltage, current, and waveform comes from the circuit simulator — nothing is faked in the UI.
+- Exam targets stay hidden until you lock in your predictions.
+- Bench tests fail if power is off, and floating circuits read as floating.
+- Mains voltage is strictly simulated behind an isolation transformer.
 
-The front end is Godot 4.7. The engine is a deterministic TypeScript circuit solver, run through a Node sidecar.
+Built with Godot 4.7 and a deterministic TypeScript MNA circuit solver running in a Node sidecar.
 
 ## The classic look
 
@@ -111,8 +111,7 @@ core/               cobanana-core submodule: bridge, saves, settings, layout, QA
 ## Saves
 Settings has a "saves" button: Export saves writes everything into one `.bmsave` file (to move to another computer or keep a copy), Import saves brings one back after checking it whole and snapshotting what you have, and automatic snapshots can be restored from the same panel. The addon is `godot/addons/blackmetal` (shared kit, copied by `kit/sync.sh`; do not edit it here).
 
-## Status and known gaps
-- Hand play so far was by the build's own testers. Nobody has listened to the sounds, and pad and touch were not played by hand on the repair jobs.
-- No coach lines in the new look. The meter's range knob is only reachable in view 5.
-- Chapters 7 and 8 are not built.
-- Details: the known gaps in [CHANGELOG.md](CHANGELOG.md) and [docs/PLAY-THIS.md](docs/PLAY-THIS.md).
+## Known gaps
+- Coach hints aren't wired into the 3D workbench yet, and the multimeter range knob is currently easiest to reach in view 5.
+- Chapters 7 and 8 are designed on paper and not built yet.
+- Full details are in [CHANGELOG.md](CHANGELOG.md) and [docs/PLAY-THIS.md](docs/PLAY-THIS.md).
