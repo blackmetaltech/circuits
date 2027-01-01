@@ -13,11 +13,11 @@
       const linux = find(/linux.*\.(zip|tar\.gz)$/i), win = find(/windows.*\.zip$/i), mac = find(/mac.*\.zip$/i);
       if (linux) { $("dl-linux").href = linux.browser_download_url; $("dl-linux").querySelector("span").textContent = `x86_64 · ${/\.tar\.gz$/i.test(linux.name) ? "tar.gz" : "zip"} · ${mb(linux)}`; }
       if (win) { $("dl-windows").href = win.browser_download_url; $("dl-windows").querySelector("span").textContent = `x64 · zip · ${mb(win)}`; }
-      if (mac) { $("dl-macos").href = mac.browser_download_url; $("dl-macos").querySelector("span").textContent = `universal · zip · ${mb(mac)} · untested`; }
+      if (mac) { $("dl-macos").href = mac.browser_download_url; $("dl-macos").querySelector("span").textContent = `universal · zip · ${mb(mac)}`; }
       $("dl-ver").textContent = `Latest: ${rel.tag_name}.`;
       $("dl-main-label").textContent = `Download ${rel.tag_name}`;
       const mine = os === "windows" ? win : os === "linux" ? linux : os === "macos" ? mac : null;
-      if (mine) { $("dl-main").href = mine.browser_download_url; $("dl-main-sub").textContent = `${{ windows: "Windows", linux: "Linux", macos: "macOS (untested)" }[os]} · free`; }
+      if (mine) { $("dl-main").href = mine.browser_download_url; $("dl-main-sub").textContent = `${{ windows: "Windows", linux: "Linux", macos: "macOS" }[os]} · free`; }
     })
     .catch(() => {});
 })();
